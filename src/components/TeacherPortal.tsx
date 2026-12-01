@@ -1,29 +1,32 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
-  Banknote,
   BookOpen,
   Calendar,
-  Clock,
+  CheckCircle2,
+  ClipboardCheck,
+  Download,
   FileText,
   GraduationCap,
-  Hourglass,
-  Landmark,
   LayoutDashboard,
   Lock,
+  Mail,
+  MapPin,
   MessageSquare,
+  Paperclip,
+  Phone,
   Plus,
   Settings,
   ShieldCheck,
   Star,
   UserCircle,
+  Users,
   Video,
-  Wallet,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ACCESS_MODULE_LABELS } from '../data';
-import { RoleModuleAccess } from '../types';
-import { Badge, Btn, StatCard, ThemeColorPicker } from './UI';
+import { RoleModuleAccess, Student } from '../types';
+import { Badge, Btn, Modal, StatCard, ThemeColorPicker } from './UI';
 
 export const TeacherPortal: React.FC = () => {
   const {
@@ -34,6 +37,8 @@ export const TeacherPortal: React.FC = () => {
     courses,
     classes,
     students,
+    assignments,
+    setAssignments,
     chats,
     setChats,
     addToast,
@@ -51,7 +56,32 @@ export const TeacherPortal: React.FC = () => {
   const [activeChat, setActiveChat] = useState(chats[0]);
   const [msgText, setMsgText] = useState('');
   const [materials, setMaterials] = useState(['Tafsir_Al_Jalalayn_Notes.pdf', 'Hidayatun_Nahw_Irab_Slides.pptx']);
+  const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  const [gradeDrafts, setGradeDrafts] = useState<Record<string, { score: string; feedback: string }>>({});
   const [profileForm, setProfileForm] = useState({ name: me.name, tz: me.tz, city: me.city, country: me.country, bio: me.bio });
+
+  const myCourses = courses.filter(
+    (c) => c.teacherId === me.id || (c.books || []).some((b) => b.teacherId === me.id)
+  );
+  const myCourseIds = myCourses.map((c) => c.id);
+  const myAssignedBooksCount = myCourses.reduce(
+    (acc, c) => acc + (c.books || []).filter((b) => b.teacherId === me.id).length,
+    0
+  );
+  const myStudents = students.filter(
+    (s) => s.courses.some((cid) => myCourseIds.includes(cid)) || (s.assignedTeacherIds || []).includes(me.id)
+  );
+  const myClasses = classes.filter((cl) => cl.teacherId === me.id || myCourseIds.includes(cl.courseId));
+  const myAssignments = assignments.filter(
+    (a) =>
+      a.teacherId === me.id ||
+      a.teacher === me.name ||
+      myCourses.some(
+        (c) =>
+          c.title.toLowerCase().includes(a.course.toLowerCase()) ||
+          a.course.toLowerCase().includes(c.title.toLowerCase())
+      )
+  );
 
   useEffect(() => {
     setProfileForm({ name: me.name, tz: me.tz, city: me.city, country: me.country, bio: me.bio });
@@ -62,9 +92,9 @@ export const TeacherPortal: React.FC = () => {
     { key: 'profile', label: 'My Profile', icon: <UserCircle className="w-4 h-4 shrink-0" /> },
     { key: 'courses', label: 'My Courses', icon: <BookOpen className="w-4 h-4 shrink-0" />, perm: 'courses' },
     { key: 'students', label: 'My Students', icon: <GraduationCap className="w-4 h-4 shrink-0" />, perm: 'students' },
+    { key: 'assignments', label: `Assignments (${myAssignments.length})`, icon: <ClipboardCheck className="w-4 h-4 shrink-0" />, perm: 'assignments' },
     { key: 'classes', label: 'Classes', icon: <Video className="w-4 h-4 shrink-0" />, perm: 'classroom' },
     { key: 'calendar', label: 'Calendar', icon: <Calendar className="w-4 h-4 shrink-0" />, perm: 'calendar' },
-    { key: 'earnings', label: 'Earnings', icon: <Wallet className="w-4 h-4 shrink-0" />, perm: 'earnings' },
     { key: 'messages', label: 'Messages', icon: <MessageSquare className="w-4 h-4 shrink-0" />, perm: 'messages' },
     { key: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4 shrink-0" /> },
   ];
@@ -91,12 +121,22 @@ export const TeacherPortal: React.FC = () => {
     <div className="flex min-h-[calc(100vh-64px)]">
       <aside className="w-60 bg-brand-800 text-white hidden md:flex flex-col p-3 space-y-1 shrink-0">
         <div className="p-3 mb-2 rounded-2xl bg-white/10">
-          <div className="text-xs text-brand-glow font-bold">TEACHER PORTAL</div>
-          <div className="font-bold text-sm truncate mt-0.5">{me.name}</div>
-          <div className="text-[11px] text-brand-100 mt-0.5 truncate">{me.title}</div>
-          <div className="text-[11px] text-brand-100 mt-1">Profile Completion: 96%</div>
-          <div className="h-1.5 bg-white/20 rounded-full mt-1 overflow-hidden">
-            <div className="h-full bg-brand-400 w-[96%]"></div>
+          <div className="flex items-center gap-2.5">
+            {me.photoUrl ? (
+              <img src={me.photoUrl} alt={me.name} className="w-10 h-10 rounded-xl object-cover border border-white/20 shrink-0" />
+            ) : (
+              <div className={`w-10 h-10 rounded-xl ${me.color} text-white font-bold text-xs flex items-center justify-center shrink-0`}>
+                {me.initials}
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="text-[10px] text-brand-glow font-bold">TEACHER PORTAL</div>
+              <div className="font-bold text-sm truncate">{me.name}</div>
+            </div>
+          </div>
+          <div className="text-[11px] text-brand-100 mt-1.5 truncate">{me.title}</div>
+          <div className="text-[11px] text-brand-100 mt-1">
+            {myCourses.length} Courses · {myAssignedBooksCount} Books · {myStudents.length} Students
           </div>
         </div>
         {nav.map((item) => (
@@ -139,7 +179,7 @@ export const TeacherPortal: React.FC = () => {
                 </p>
               </div>
               {allowed('classroom') ? (
-                <Btn variant="gold" onClick={() => openTeacherRoom('cl1')}>
+                <Btn variant="gold" onClick={() => openTeacherRoom(myClasses[0]?.id || classes[0]?.id || 'cl1')}>
                   <span>Launch Live Classroom</span>
                   <ArrowRight className="w-4 h-4" />
                 </Btn>
@@ -151,15 +191,20 @@ export const TeacherPortal: React.FC = () => {
               )}
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <StatCard label="My Active Students" value={me.students} delta="97% avg attendance" icon={<GraduationCap className="w-5 h-5" />} />
+              <StatCard label="My Enrolled Students" value={myStudents.length} delta={`Across ${myCourses.length} active courses`} icon={<GraduationCap className="w-5 h-5" />} />
               <StatCard
-                label="Monthly Earnings"
-                value={allowed('earnings') ? `$${me.monthlyEarnings || me.earned}` : 'Restricted'}
-                delta={allowed('earnings') ? `$${me.pending} pending` : 'Managed by Admin'}
-                icon={<Wallet className="w-5 h-5" />}
+                label="Courses & Books Taught"
+                value={`${myCourses.length} / ${myAssignedBooksCount}`}
+                delta="Courses & books assigned"
+                icon={<BookOpen className="w-5 h-5" />}
+              />
+              <StatCard
+                label="Student Assignments"
+                value={myAssignments.filter((a) => a.status === 'Submitted').length}
+                delta={`${myAssignments.length} total submissions · ${myClasses.length} classes`}
+                icon={<ClipboardCheck className="w-5 h-5" />}
                 accent="gold"
               />
-              <StatCard label="Teaching Hours (Month)" value="112 hrs" delta="Across 4 courses" icon={<Clock className="w-5 h-5" />} />
               <StatCard
                 label="Scholar Rating"
                 value={
@@ -174,22 +219,24 @@ export const TeacherPortal: React.FC = () => {
             </div>
             {allowed('classroom') && (
               <div className="bg-white dark:bg-stone-900 p-5 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-3">
-                <h3 className="font-bold text-sm">Today's & Upcoming Classes</h3>
-                {classes
-                  .filter((c) => c.teacherId === me.id || c.status === 'Live')
-                  .map((cl) => (
+                <h3 className="font-bold text-sm">Today's & Upcoming Classes ({myClasses.length})</h3>
+                {myClasses.length === 0 ? (
+                  <p className="text-xs text-stone-500">No live or scheduled classes assigned yet.</p>
+                ) : (
+                  myClasses.map((cl) => (
                     <div key={cl.id} className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-stone-50 dark:bg-stone-800 text-xs">
                       <div>
                         <div className="font-bold">{cl.title}</div>
                         <div className="text-stone-500">
-                          {cl.date} · {cl.time} · {cl.type}
+                          {cl.course} {cl.bookTitle ? `· Book: ${cl.bookTitle}` : ''} · {cl.date} {cl.time} · {cl.type}
                         </div>
                       </div>
                       <Btn size="sm" onClick={() => openTeacherRoom(cl.id)}>
                         Start / Join Class
                       </Btn>
                     </div>
-                  ))}
+                  ))
+                )}
               </div>
             )}
           </div>
@@ -216,9 +263,13 @@ export const TeacherPortal: React.FC = () => {
               className="lg:col-span-2 bg-white dark:bg-stone-900 p-6 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-4 text-xs"
             >
               <div className="flex items-center gap-4">
-                <div className={`w-16 h-16 rounded-2xl ${me.color} text-white font-bold text-xl flex items-center justify-center shrink-0`}>
-                  {me.initials}
-                </div>
+                {me.photoUrl ? (
+                  <img src={me.photoUrl} alt={me.name} className="w-16 h-16 rounded-2xl object-cover border border-stone-200 dark:border-stone-700 shrink-0" />
+                ) : (
+                  <div className={`w-16 h-16 rounded-2xl ${me.color} text-white font-bold text-xl flex items-center justify-center shrink-0`}>
+                    {me.initials}
+                  </div>
+                )}
                 <div>
                   <h2 className="text-xl font-extrabold">{me.name}</h2>
                   <p className="text-brand-600 dark:text-brand-300 font-semibold">{me.title}</p>
@@ -307,18 +358,83 @@ export const TeacherPortal: React.FC = () => {
 
         {tab === 'courses' && (
           <div className="space-y-4">
-            <h2 className="text-xl font-extrabold">My Courses & Material Library</h2>
+            <div>
+              <h2 className="text-xl font-extrabold">My Assigned Courses & Books ({myCourses.length})</h2>
+              <p className="text-xs text-stone-500">
+                Courses you lead or books specifically assigned to you by the Seminary Admin.
+              </p>
+            </div>
             <div className="grid md:grid-cols-2 gap-4">
-              {courses
-                .filter((c) => c.teacherId === 't1')
-                .map((c) => (
-                  <div key={c.id} className="bg-white dark:bg-stone-900 p-5 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-2">
-                    <div className="font-bold">{c.title}</div>
-                    <div className="text-xs text-stone-500">
-                      {c.students} Enrolled · ${c.price}/mo
+              {myCourses.length === 0 ? (
+                <div className="md:col-span-2 bg-white dark:bg-stone-900 p-6 rounded-2xl border border-stone-200 dark:border-stone-800 text-xs text-stone-500">
+                  No courses or books have been assigned to you yet. Ask Admin to assign a course or book.
+                </div>
+              ) : (
+                myCourses.map((c) => {
+                  const myBooksInCourse = (c.books || []).filter((b) => b.teacherId === me.id);
+                  const courseStudents = students.filter((s) => s.courses.includes(c.id));
+                  const matchingClass = classes.find((cl) => cl.courseId === c.id && cl.teacherId === me.id) || classes.find((cl) => cl.courseId === c.id);
+                  return (
+                    <div key={c.id} className="bg-white dark:bg-stone-900 p-5 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-3">
+                      <div className="flex flex-wrap justify-between items-start gap-2">
+                        <div>
+                          <div className="flex flex-wrap gap-1.5 mb-1.5">
+                            <Badge variant="camel">{c.category}</Badge>
+                            {c.teacherId === me.id && <Badge variant="gold">Lead Instructor</Badge>}
+                          </div>
+                          <div className="font-bold text-base">{c.title}</div>
+                        </div>
+                      </div>
+                      <div className="text-xs text-stone-500 flex flex-wrap items-center gap-3">
+                        <span className="inline-flex items-center gap-1">
+                          <Users className="w-3.5 h-3.5 text-brand-600" />
+                          {courseStudents.length} Active Students in Roster ({c.students} cohort)
+                        </span>
+                        <span>· {c.schedule}</span>
+                      </div>
+
+                      <div className="space-y-1.5 pt-1">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                          Books in This Course ({(c.books || []).length})
+                        </div>
+                        {(c.books || []).map((bk) => {
+                          const isMine = bk.teacherId === me.id;
+                          return (
+                            <div
+                              key={bk.id}
+                              className={`p-2.5 rounded-xl text-xs border flex flex-wrap items-center justify-between gap-2 ${
+                                isMine
+                                  ? 'bg-brand-50 dark:bg-brand-900/40 border-brand-300 dark:border-brand-700'
+                                  : 'bg-stone-50 dark:bg-stone-800/60 border-stone-200 dark:border-stone-800'
+                              }`}
+                            >
+                              <div>
+                                <div className="font-bold">{bk.title}</div>
+                                <div className="text-[11px] text-stone-500">
+                                  {isMine ? 'Assigned to You' : `Taught by: ${bk.teacherName}`} {bk.schedule ? `· ${bk.schedule}` : ''}
+                                </div>
+                              </div>
+                              {isMine && <Badge variant="camel">Your Book</Badge>}
+                            </div>
+                          );
+                        })}
+                        {myBooksInCourse.length === 0 && (
+                          <div className="text-[11px] text-stone-500">You coordinate this course overall.</div>
+                        )}
+                      </div>
+
+                      {allowed('classroom') && matchingClass && (
+                        <div className="pt-1 flex justify-end">
+                          <Btn size="sm" onClick={() => openTeacherRoom(matchingClass.id)}>
+                            <Video className="w-3.5 h-3.5" />
+                            Launch Course Classroom
+                          </Btn>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })
+              )}
             </div>
             <div className="bg-white dark:bg-stone-900 p-5 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-3">
               <div className="flex justify-between items-center">
@@ -349,39 +465,191 @@ export const TeacherPortal: React.FC = () => {
 
         {tab === 'students' && (
           <div className="space-y-4">
-            <h2 className="text-xl font-extrabold">My Assigned Students</h2>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {students.slice(0, 6).map((s) => (
-                <div key={s.id} className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-2 text-xs">
-                  <div className="font-bold text-sm">{s.name}</div>
-                  <div className="text-stone-500">
-                    {s.city}, {s.country} · Attendance: {s.attendance}%
-                  </div>
-                  <div className="flex gap-2 pt-1">
-                    <Btn size="sm" variant="outline" onClick={() => addToast(`Progress note saved for ${s.name}`)}>
-                      Add Note
-                    </Btn>
-                    <Btn size="sm" onClick={() => setTab('messages')}>
-                      Message
-                    </Btn>
-                  </div>
-                </div>
-              ))}
+            <div>
+              <h2 className="text-xl font-extrabold">My Students ({myStudents.length})</h2>
+              <p className="text-xs text-stone-500">
+                Students enrolled in the courses and books you teach. Click "View Profile" to inspect any student's full dossier.
+              </p>
             </div>
+            {myStudents.length === 0 ? (
+              <div className="bg-white dark:bg-stone-900 p-6 rounded-2xl border border-stone-200 dark:border-stone-800 text-xs text-stone-500">
+                No students are currently enrolled in your assigned courses.
+              </div>
+            ) : (
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {myStudents.map((s) => {
+                  const sharedCourses = myCourses.filter((c) => s.courses.includes(c.id));
+                  const booksWithMe = sharedCourses.flatMap((c) =>
+                    (c.books || []).filter((b) => b.teacherId === me.id).map((b) => b.title)
+                  );
+                  const isDirectAssigned = (s.assignedTeacherIds || []).includes(me.id);
+                  return (
+                    <div key={s.id} className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-3 text-xs flex flex-col justify-between">
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-3">
+                          <div className={`w-10 h-10 rounded-xl ${s.color} text-white font-bold flex items-center justify-center shrink-0`}>
+                            {s.initials}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-bold text-sm truncate">{s.name}</div>
+                            <div className="text-[11px] text-stone-500 truncate">
+                              {s.city}, {s.country} · {s.guardian}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          <Badge variant="camel">Attendance {s.attendance}%</Badge>
+                          <Badge variant="gold">Progress {s.progress}%</Badge>
+                          <Badge variant={s.status === 'Active' ? 'neutral' : 'red'}>{s.status}</Badge>
+                          {isDirectAssigned && <Badge variant="camel">Admin Assigned</Badge>}
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 space-y-1">
+                          <div className="font-bold text-[11px] text-brand-700 dark:text-brand-300">Studying With You:</div>
+                          <div className="text-[11px] text-stone-600 dark:text-stone-300">
+                            {sharedCourses.length > 0
+                              ? sharedCourses.map((c) => c.title).join(', ')
+                              : 'Assigned directly to your mentorship by Admin'}
+                          </div>
+                          {booksWithMe.length > 0 && (
+                            <div className="text-[11px] text-stone-500">
+                              Books: {booksWithMe.join(', ')}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex gap-2 pt-1">
+                        <Btn size="sm" variant="primary" className="flex-1" onClick={() => setSelectedStudent(s)}>
+                          View Profile
+                        </Btn>
+                        <Btn size="sm" variant="outline" onClick={() => setTab('messages')}>
+                          Message
+                        </Btn>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Full Student Profile Modal for Teacher */}
+            <Modal open={!!selectedStudent} onClose={() => setSelectedStudent(null)} title={`Student Profile — ${selectedStudent?.name || ''}`} maxWidth="max-w-2xl">
+              {selectedStudent && (() => {
+                const sharedCourses = courses.filter(
+                  (c) => selectedStudent.courses.includes(c.id) && myCourseIds.includes(c.id)
+                );
+                const otherEnrolledCourses = courses.filter(
+                  (c) => selectedStudent.courses.includes(c.id) && !myCourseIds.includes(c.id)
+                );
+                return (
+                  <div className="space-y-4 text-xs">
+                    <div className="flex items-center gap-4 p-4 rounded-2xl bg-brand-50 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800">
+                      <div className={`w-14 h-14 rounded-2xl ${selectedStudent.color} text-white font-bold text-lg flex items-center justify-center shrink-0`}>
+                        {selectedStudent.initials}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-lg font-extrabold">{selectedStudent.name}</h3>
+                        <div className="text-stone-500 flex flex-wrap gap-3 mt-0.5">
+                          <span className="inline-flex items-center gap-1"><Mail className="w-3.5 h-3.5" />{selectedStudent.email}</span>
+                          <span className="inline-flex items-center gap-1"><Phone className="w-3.5 h-3.5" />{selectedStudent.phone}</span>
+                          <span className="inline-flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{selectedStudent.city}, {selectedStudent.country}</span>
+                        </div>
+                      </div>
+                      <div className="flex flex-col items-end gap-1">
+                        <Badge variant={selectedStudent.status === 'Active' ? 'camel' : 'red'}>{selectedStudent.status}</Badge>
+                        {(selectedStudent.assignedTeacherIds || []).includes(me.id) && (
+                          <Badge variant="gold">Direct Mentorship</Badge>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800">
+                        <div className="text-stone-500">Attendance</div>
+                        <div className="font-extrabold text-base">{selectedStudent.attendance}%</div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800">
+                        <div className="text-stone-500">Avg Progress</div>
+                        <div className="font-extrabold text-base">{selectedStudent.progress}%</div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800">
+                        <div className="text-stone-500">Cohort / Guardian</div>
+                        <div className="font-bold mt-0.5">{selectedStudent.guardian}</div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800">
+                        <div className="text-stone-500">Language & Joined</div>
+                        <div className="font-bold mt-0.5 uppercase">{selectedStudent.lang} · {selectedStudent.joined}</div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="font-bold text-sm text-brand-700 dark:text-brand-300">
+                        Courses & Books Studying With You ({sharedCourses.length})
+                      </div>
+                      {sharedCourses.length === 0 ? (
+                        <div className="p-3 rounded-xl border border-brand-200 dark:border-brand-800 bg-white dark:bg-stone-900 text-stone-500">
+                          Directly assigned to your faculty supervision by Admin.
+                        </div>
+                      ) : (
+                        sharedCourses.map((c) => (
+                          <div key={c.id} className="p-3 rounded-xl border border-brand-200 dark:border-brand-800 bg-white dark:bg-stone-900 space-y-1.5">
+                            <div className="font-bold">{c.title}</div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {(c.books || [])
+                                .filter((b) => b.teacherId === me.id)
+                                .map((b) => (
+                                  <Badge key={b.id} variant="camel">
+                                    Book: {b.title}
+                                  </Badge>
+                                ))}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+
+                    {otherEnrolledCourses.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="font-bold text-stone-500">Other Academy Courses Enrolled ({otherEnrolledCourses.length})</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {otherEnrolledCourses.map((c) => (
+                            <Badge key={c.id} variant="neutral">{c.title}</Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex justify-end gap-2 pt-2">
+                      <Btn size="sm" variant="outline" onClick={() => addToast(`Progress note saved for ${selectedStudent.name}`)}>
+                        Save Academic Note
+                      </Btn>
+                      <Btn
+                        size="sm"
+                        onClick={() => {
+                          setSelectedStudent(null);
+                          setTab('messages');
+                        }}
+                      >
+                        Message Student
+                      </Btn>
+                    </div>
+                  </div>
+                );
+              })()}
+            </Modal>
           </div>
         )}
 
         {tab === 'classes' && (
           <div className="space-y-4">
             <div className="flex justify-between items-center">
-              <h2 className="text-xl font-extrabold">Class Management</h2>
+              <h2 className="text-xl font-extrabold">My Classrooms & Schedule ({myClasses.length})</h2>
               <Btn size="sm" onClick={() => addToast('New recurring class scheduled (Demo)')}>
                 <Plus className="w-3.5 h-3.5" />
                 Schedule Class
               </Btn>
             </div>
             <div className="space-y-2">
-              {classes.slice(0, 8).map((cl) => (
+              {myClasses.map((cl) => (
                 <div
                   key={cl.id}
                   className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-800 flex flex-wrap justify-between items-center gap-2 text-xs"
@@ -389,7 +657,7 @@ export const TeacherPortal: React.FC = () => {
                   <div>
                     <div className="font-bold text-sm">{cl.title}</div>
                     <div className="text-stone-500">
-                      {cl.date} {cl.time} · {cl.type}
+                      {cl.course} {cl.bookTitle ? `· Book: ${cl.bookTitle}` : ''} · {cl.date} {cl.time} · {cl.type}
                     </div>
                   </div>
                   <div className="flex gap-2">
@@ -421,15 +689,147 @@ export const TeacherPortal: React.FC = () => {
           </div>
         )}
 
-        {tab === 'earnings' && (
+        {tab === 'assignments' && (
           <div className="space-y-4">
-            <h2 className="text-xl font-extrabold">Teacher Earnings & Payouts</h2>
-            <div className="grid sm:grid-cols-3 gap-4">
-              <StatCard label="Total Lifetime Earnings" value="$28,450" icon={<Landmark className="w-5 h-5" />} />
-              <StatCard label="This Month" value={`$${me.earned}`} icon={<Banknote className="w-5 h-5" />} accent="gold" />
-              <StatCard label="Available for Payout" value={`$${me.pending}`} icon={<Hourglass className="w-5 h-5" />} />
+            <div className="flex flex-wrap justify-between items-center gap-3">
+              <div>
+                <h2 className="text-xl font-extrabold">Student Assignments & Submissions ({myAssignments.length})</h2>
+                <p className="text-xs text-stone-500">
+                  Review homework, photos, PDFs, and notes uploaded by your students and post grades directly.
+                </p>
+              </div>
+              <Badge variant="gold">
+                {myAssignments.filter((a) => a.status === 'Submitted').length} Awaiting Review
+              </Badge>
             </div>
-            <Btn onClick={() => addToast(`Payout request for $${me.pending} submitted (Demo)`)}>Request Payout</Btn>
+
+            {myAssignments.length === 0 ? (
+              <div className="bg-white dark:bg-stone-900 p-6 rounded-2xl border border-stone-200 dark:border-stone-800 text-xs text-stone-500">
+                No student assignment submissions assigned to you yet.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {myAssignments.map((a) => {
+                  const draft = gradeDrafts[a.id] ?? { score: a.score || '', feedback: a.feedback || '' };
+                  const isImageAttachment = Boolean(a.fileUrl && a.fileType?.startsWith('image/'));
+                  return (
+                    <div
+                      key={a.id}
+                      className="bg-white dark:bg-stone-900 p-5 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-3 text-xs"
+                    >
+                      <div className="flex flex-wrap justify-between items-start gap-3">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-extrabold text-sm">{a.title}</span>
+                            <Badge variant={a.status === 'Graded' ? 'camel' : a.status === 'Submitted' ? 'gold' : 'neutral'}>
+                              {a.status}
+                            </Badge>
+                          </div>
+                          <div className="text-stone-500">
+                            Student: <strong className="text-stone-800 dark:text-stone-200">{a.studentName || 'Enrolled Student'}</strong> · Course: {a.course} ·{' '}
+                            {a.submittedAt ? `Submitted: ${a.submittedAt}` : `Due: ${a.due}`}
+                          </div>
+                          {a.studentNote && (
+                            <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 text-stone-700 dark:text-stone-200 mt-1">
+                              <strong>Student Note:</strong> {a.studentNote}
+                            </div>
+                          )}
+                        </div>
+                        {a.score && (
+                          <Badge variant="camel">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Score: {a.score}
+                          </Badge>
+                        )}
+                      </div>
+
+                      {a.fileName && (
+                        <div className="p-3 rounded-xl bg-brand-50/60 dark:bg-brand-950/30 border border-brand-200 dark:border-brand-800 flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            {isImageAttachment && a.fileUrl ? (
+                              <img
+                                src={a.fileUrl}
+                                alt={a.fileName}
+                                className="w-16 h-16 rounded-xl object-cover border border-brand-200 dark:border-brand-700 shrink-0"
+                              />
+                            ) : (
+                              <div className="w-10 h-10 rounded-xl bg-brand-100 dark:bg-brand-900 flex items-center justify-center shrink-0">
+                                <Paperclip className="w-4 h-4 text-brand-700 dark:text-brand-300" />
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <div className="font-bold truncate">{a.fileName}</div>
+                              <div className="text-[11px] text-stone-500">{a.fileType || 'Attached Assignment File'}</div>
+                            </div>
+                          </div>
+                          {a.fileUrl ? (
+                            <a
+                              href={a.fileUrl}
+                              download={a.fileName}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 font-bold text-brand-700 dark:text-brand-300 hover:bg-stone-50"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              Download File
+                            </a>
+                          ) : (
+                            <Badge variant="neutral">Attached: {a.fileName}</Badge>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="grid sm:grid-cols-4 gap-2 pt-1">
+                        <input
+                          value={draft.score}
+                          onChange={(e) =>
+                            setGradeDrafts((prev) => ({
+                              ...prev,
+                              [a.id]: { score: e.target.value, feedback: draft.feedback },
+                            }))
+                          }
+                          placeholder="Score (e.g. 95/100)"
+                          className="px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                        />
+                        <input
+                          value={draft.feedback}
+                          onChange={(e) =>
+                            setGradeDrafts((prev) => ({
+                              ...prev,
+                              [a.id]: { score: draft.score, feedback: e.target.value },
+                            }))
+                          }
+                          placeholder="Scholar remarks / feedback for student..."
+                          className="sm:col-span-2 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                        />
+                        <Btn
+                          size="sm"
+                          onClick={() => {
+                            if (!draft.score.trim() && !draft.feedback.trim()) {
+                              addToast('Enter a score or feedback before saving');
+                              return;
+                            }
+                            setAssignments((prev) =>
+                              prev.map((item) =>
+                                item.id === a.id
+                                  ? {
+                                      ...item,
+                                      status: 'Graded',
+                                      score: draft.score.trim() || item.score || 'Reviewed',
+                                      feedback: draft.feedback.trim() || item.feedback || 'Reviewed by scholar',
+                                    }
+                                  : item
+                              )
+                            );
+                            addToast(`Grade & feedback sent to ${a.studentName || 'student'}`);
+                          }}
+                        >
+                          Save Grade & Feedback
+                        </Btn>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 

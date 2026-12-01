@@ -1,6 +1,8 @@
 import React, { createContext, useContext } from 'react';
 import { I18N } from '../data';
 import {
+  AcademicProgram,
+  Assignment,
   AuthUser,
   BlogPost,
   ChatThread,
@@ -11,7 +13,9 @@ import {
   LiveClass,
   Payment,
   PortalMode,
+  PublicInquiry,
   RoleModuleAccess,
+  SiteConfig,
   Student,
   Teacher,
   ThemeMode,
@@ -26,6 +30,18 @@ export interface AppContextValue {
   logoutUser: () => void;
   heroBanner: HeroBannerConfig;
   setHeroBanner: React.Dispatch<React.SetStateAction<HeroBannerConfig>>;
+  siteConfig: SiteConfig;
+  setSiteConfig: React.Dispatch<React.SetStateAction<SiteConfig>>;
+  programs: AcademicProgram[];
+  setPrograms: React.Dispatch<React.SetStateAction<AcademicProgram[]>>;
+  inquiries: PublicInquiry[];
+  setInquiries: React.Dispatch<React.SetStateAction<PublicInquiry[]>>;
+  enrollDrawerOpen: boolean;
+  setEnrollDrawerOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  enrollProgramId: string;
+  setEnrollProgramId: React.Dispatch<React.SetStateAction<string>>;
+  askMeOpen: boolean;
+  setAskMeOpen: React.Dispatch<React.SetStateAction<boolean>>;
   roleAccess: Record<'teacher' | 'student', RoleModuleAccess>;
   setRoleAccess: React.Dispatch<React.SetStateAction<Record<'teacher' | 'student', RoleModuleAccess>>>;
   userAccessOverrides: Record<string, Partial<RoleModuleAccess>>;
@@ -47,6 +63,9 @@ export interface AppContextValue {
   courses: Course[];
   setCourses: React.Dispatch<React.SetStateAction<Course[]>>;
   classes: LiveClass[];
+  setClasses: React.Dispatch<React.SetStateAction<LiveClass[]>>;
+  assignments: Assignment[];
+  setAssignments: React.Dispatch<React.SetStateAction<Assignment[]>>;
   payments: Payment[];
   chats: ChatThread[];
   setChats: React.Dispatch<React.SetStateAction<ChatThread[]>>;

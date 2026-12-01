@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, CheckCircle2, CreditCard, LogIn, LogOut, Menu, Moon, Sparkles, Sun, UserCheck, Video, X } from 'lucide-react';
+import { Bell, CheckCircle2, LogIn, LogOut, Menu, Moon, Sparkles, Sun, UserCheck, Video, X } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { PublicSite } from './components/PublicSite';
 import { StudentPortal } from './components/StudentPortal';
@@ -9,11 +9,15 @@ import { VirtualClassroom } from './components/VirtualClassroom';
 import { AppCtx } from './context/AppContext';
 import {
   I18N,
+  INITIAL_ASSIGNMENTS,
   INITIAL_BLOGS,
   INITIAL_CHATS,
   INITIAL_CLASSES,
   INITIAL_COURSES,
+  INITIAL_INQUIRIES,
   INITIAL_PAYMENTS,
+  INITIAL_PROGRAMS,
+  INITIAL_SITE_CONFIG,
   INITIAL_STUDENTS,
   INITIAL_TEACHERS,
 } from './data';
@@ -83,7 +87,14 @@ export default function App() {
   const [teachers, setTeachers] = useState(INITIAL_TEACHERS);
   const [students, setStudents] = useState(INITIAL_STUDENTS);
   const [courses, setCourses] = useState(INITIAL_COURSES);
-  const [classes] = useState(INITIAL_CLASSES);
+  const [classes, setClasses] = useState(INITIAL_CLASSES);
+  const [programs, setPrograms] = useState(INITIAL_PROGRAMS);
+  const [siteConfig, setSiteConfig] = useState(INITIAL_SITE_CONFIG);
+  const [inquiries, setInquiries] = useState(INITIAL_INQUIRIES);
+  const [enrollDrawerOpen, setEnrollDrawerOpen] = useState(false);
+  const [enrollProgramId, setEnrollProgramId] = useState(INITIAL_PROGRAMS[0]?.id || 'prog-alim');
+  const [askMeOpen, setAskMeOpen] = useState(false);
+  const [assignments, setAssignments] = useState(INITIAL_ASSIGNMENTS);
   const [payments] = useState(INITIAL_PAYMENTS);
   const [chats, setChats] = useState(INITIAL_CHATS);
   const [selectedCourseId, setSelectedCourseId] = useState('c1');
@@ -171,6 +182,20 @@ export default function App() {
       }
     }
     if (pk === 'classroom') {
+      if (currentUser?.role === 'student') {
+        const myStudent = students.find((s) => s.id === currentUser.profileId) || students[0];
+        const myClasses = classes.filter((cl) => myStudent.courses.includes(cl.courseId));
+        if (myClasses.length === 0) {
+          addToast('Please choose and enroll in a course first to unlock your classroom');
+          setPortal('student');
+          return;
+        }
+        const preferred =
+          myClasses.find((cl) => cl.id === activeClassId) ||
+          myClasses.find((cl) => cl.status === 'Live') ||
+          myClasses[0];
+        setActiveClassId(preferred.id);
+      }
       setClassroomReturnPortal(portal === 'classroom' ? (currentUser?.role || 'student') : portal);
     }
     setPortal(pk);
@@ -199,7 +224,28 @@ export default function App() {
     return list;
   })();
 
-  const toggleEnroll = (cid: string) => setEnrolledIds((p) => (p.includes(cid) ? p.filter((x) => x !== cid) : [...p, cid]));
+  const activeStudent = currentUser?.role === 'student' ? students.find((s) => s.id === currentUser.profileId) || students[0] : null;
+  const effectiveEnrolledIds = activeStudent ? activeStudent.courses : enrolledIds;
+
+  const toggleEnroll = (cid: string) => {
+    if (activeStudent) {
+      const already = activeStudent.courses.includes(cid);
+      const nextCourses = already ? activeStudent.courses.filter((x) => x !== cid) : [...activeStudent.courses, cid];
+      setStudents((prev) => prev.map((s) => (s.id === activeStudent.id ? { ...s, courses: nextCourses } : s)));
+      setEnrolledIds(nextCourses);
+      if (!already) {
+        setClasses((prev) =>
+          prev.map((cl) =>
+            cl.courseId === cid && !cl.students.includes(activeStudent.name)
+              ? { ...cl, students: [...cl.students, activeStudent.name] }
+              : cl
+          )
+        );
+      }
+    } else {
+      setEnrolledIds((p) => (p.includes(cid) ? p.filter((x) => x !== cid) : [...p, cid]));
+    }
+  };
   const openTrialModal = (title: string) => setTrialModalTitle(title);
 
   const ctxVal = {
@@ -216,6 +262,18 @@ export default function App() {
     logoutUser,
     heroBanner,
     setHeroBanner,
+    siteConfig,
+    setSiteConfig,
+    programs,
+    setPrograms,
+    inquiries,
+    setInquiries,
+    enrollDrawerOpen,
+    setEnrollDrawerOpen,
+    enrollProgramId,
+    setEnrollProgramId,
+    askMeOpen,
+    setAskMeOpen,
     roleAccess,
     setRoleAccess,
     userAccessOverrides,
@@ -237,6 +295,9 @@ export default function App() {
     courses,
     setCourses,
     classes,
+    setClasses,
+    assignments,
+    setAssignments,
     payments,
     chats,
     setChats,
@@ -250,7 +311,7 @@ export default function App() {
     setActiveClassId,
     classroomReturnPortal,
     setClassroomReturnPortal,
-    enrolledIds,
+    enrolledIds: effectiveEnrolledIds,
     toggleEnroll,
     openTrialModal,
   };
@@ -265,10 +326,16 @@ export default function App() {
             <div className="bg-brand-800 text-white text-[11px] md:text-xs py-2 px-4 text-center font-medium flex items-center justify-center gap-3">
               <span className="inline-flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-brand-glow shrink-0" />
-                <span>{t.banner}</span>
+                <span>{siteConfig.topBannerText}</span>
               </span>
-              <button onClick={() => openTrialModal('Alimiyyah & Short Course Academic Consultation')} className="underline text-brand-glow font-bold whitespace-nowrap">
-                Apply Now
+              <button
+                onClick={() => {
+                  setPortal('public');
+                  setEnrollDrawerOpen(true);
+                }}
+                className="underline text-brand-glow font-bold whitespace-nowrap"
+              >
+                {siteConfig.topBannerCta}
               </button>
             </div>
           )}
@@ -287,14 +354,12 @@ export default function App() {
                       ['/courses', t.courses],
                       ['/teachers', t.teachers],
                       ['/about', t.about],
-                      ['/pricing', t.pricing],
-                      ['/blog', t.blog],
                       ['/contact', t.contact],
                     ].map(([r, l]) => (
                       <button
                         key={r}
                         onClick={() => navigate(r)}
-                        className={`px-3 py-2 rounded-xl transition whitespace-nowrap shrink-0 ${
+                        className={`px-2.5 py-2 rounded-xl transition whitespace-nowrap shrink-0 ${
                           route === r ? 'bg-brand-100 dark:bg-brand-900 text-brand-700 dark:text-brand-glow font-bold' : 'hover:bg-stone-100 dark:hover:bg-stone-800'
                         }`}
                       >
@@ -367,10 +432,6 @@ export default function App() {
                             <UserCheck className="w-4 h-4 text-amber-600 shrink-0" />
                             <span>Signed in as {currentUser.name} ({currentUser.role})</span>
                           </div>
-                          <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 flex items-center gap-2">
-                            <CreditCard className="w-4 h-4 text-sky-600 shrink-0" />
-                            <span>Invoice INV-2026-881 paid via Stripe</span>
-                          </div>
                         </div>
                       )}
                     </div>
@@ -384,10 +445,22 @@ export default function App() {
                     </div>
                   </>
                 ) : (
-                  <Btn size="sm" className="hidden sm:inline-flex" onClick={() => navigate('/auth')}>
-                    <LogIn className="w-3.5 h-3.5" />
-                    {t.login}
-                  </Btn>
+                  <div className="hidden sm:flex items-center gap-2">
+                    <Btn
+                      size="sm"
+                      variant="gold"
+                      onClick={() => {
+                        setPortal('public');
+                        setEnrollDrawerOpen(true);
+                      }}
+                    >
+                      Enroll Now
+                    </Btn>
+                    <Btn size="sm" onClick={() => navigate('/auth')}>
+                      <LogIn className="w-3.5 h-3.5" />
+                      {t.login}
+                    </Btn>
+                  </div>
                 )}
 
                 <button
@@ -421,19 +494,31 @@ export default function App() {
                     </div>
                   </>
                 ) : (
-                  <Btn size="sm" className="w-full" onClick={() => navigate('/auth')}>
-                    <LogIn className="w-3.5 h-3.5" />
-                    Sign In to Portal & Classroom
-                  </Btn>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Btn
+                      size="sm"
+                      variant="gold"
+                      onClick={() => {
+                        setMobileMenu(false);
+                        setPortal('public');
+                        setEnrollDrawerOpen(true);
+                      }}
+                    >
+                      Enroll Now
+                    </Btn>
+                    <Btn size="sm" onClick={() => navigate('/auth')}>
+                      <LogIn className="w-3.5 h-3.5" />
+                      Sign In
+                    </Btn>
+                  </div>
                 )}
                 <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-stone-100 dark:border-stone-800">
                   {[
-                    ['/', 'Home'],
-                    ['/courses', 'Courses'],
-                    ['/teachers', 'Scholars'],
-                    ['/about', 'About'],
-                    ['/pricing', 'Tuition'],
-                    ['/contact', 'Contact'],
+                    ['/', t.home],
+                    ['/courses', t.courses],
+                    ['/teachers', t.teachers],
+                    ['/about', t.about],
+                    ['/contact', t.contact],
                   ].map(([r, l]) => (
                     <button key={r} onClick={() => navigate(r)} className="p-2 rounded-lg bg-stone-50 dark:bg-stone-800 font-semibold">
                       {l}
@@ -457,18 +542,19 @@ export default function App() {
               <div className="max-w-7xl mx-auto px-4 py-12 grid sm:grid-cols-2 lg:grid-cols-4 gap-8 text-xs">
                 <div className="space-y-3">
                   <Logo dark />
-                  <p className="text-stone-400 leading-relaxed">
-                    International online Islamic seminary uniting classical Dars-e-Nizami, Al-Azhar & Madinah scholarship with modern structured short courses.
-                  </p>
+                  <p className="text-stone-400 leading-relaxed">{siteConfig.footerTagline}</p>
+                  <div className="text-[11px] text-stone-400 space-y-1">
+                    <div>{siteConfig.contactEmail}</div>
+                    <div>{siteConfig.contactPhone}</div>
+                  </div>
                 </div>
                 <div className="space-y-2">
                   <div className="font-bold text-white uppercase tracking-wider">Seminary & Courses</div>
                   {[
-                    ['/about', 'About Us'],
-                    ['/courses', 'Alimiyyah & Short Courses'],
-                    ['/teachers', 'Faculty Directory'],
-                    ['/pricing', 'Tuition Plans'],
-                    ['/blog', 'Academic Journal'],
+                    ['/courses', 'Programs & Courses'],
+                    ['/teachers', 'Scholars Directory'],
+                    ['/about', 'About & Vision'],
+                    ['/contact', 'Contact Admissions'],
                   ].map(([r, l]) => (
                     <button key={r} onClick={() => navigate(r)} className="block hover:text-brand-glow">
                       {l}

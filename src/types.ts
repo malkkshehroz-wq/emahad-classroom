@@ -31,6 +31,50 @@ export interface HeroBannerConfig {
   subtitle: string;
 }
 
+export interface AcademicProgram {
+  id: string;
+  title: string;
+  subtitle: string;
+  duration: string;
+  level: string;
+  format: string;
+  description: string;
+  highlights: string[];
+  courseIds: string[];
+  featured: boolean;
+  visible: boolean;
+}
+
+export interface SiteConfig {
+  academyName: string;
+  topBannerText: string;
+  topBannerCta: string;
+  badgeLine: string;
+  pillars: { title: string; desc: string }[];
+  contactEmail: string;
+  contactPhone: string;
+  whatsappNumber: string;
+  campusLocation: string;
+  officeHours: string;
+  aboutBadge: string;
+  aboutHeadline: string;
+  aboutBody: string;
+  aboutVision: string;
+  footerTagline: string;
+  stats: { num: string; label: string }[];
+}
+
+export interface PublicInquiry {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  programInterest?: string;
+  message: string;
+  date: string;
+  status: 'New' | 'Replied';
+}
+
 export interface Teacher {
   id: string;
   name: string;
@@ -40,6 +84,7 @@ export interface Teacher {
   city: string;
   initials: string;
   color: string;
+  photoUrl?: string;
   title: string;
   bio: string;
   academic: string[];
@@ -78,12 +123,22 @@ export interface Student {
   status: string;
   payStatus: string;
   courses: string[];
+  assignedTeacherIds?: string[];
   joined: string;
 }
 
 export interface CourseModule {
   title: string;
   lessons: string[];
+}
+
+export interface CourseBook {
+  id: string;
+  title: string;
+  author?: string;
+  teacherId: string;
+  teacherName: string;
+  schedule?: string;
 }
 
 export interface Course {
@@ -108,6 +163,7 @@ export interface Course {
   objectives: string[];
   outcomes: string[];
   curriculum: CourseModule[];
+  books: CourseBook[];
 }
 
 export interface LiveClass {
@@ -115,6 +171,7 @@ export interface LiveClass {
   title: string;
   courseId: string;
   course: string;
+  bookTitle?: string;
   teacherId: string;
   teacher: string;
   students: string[];
@@ -134,10 +191,18 @@ export interface Assignment {
   title: string;
   course: string;
   teacher: string;
+  teacherId?: string;
+  studentId?: string;
+  studentName?: string;
   due: string;
   status: string;
   score: string;
   feedback: string;
+  fileName?: string;
+  fileUrl?: string;
+  fileType?: string;
+  studentNote?: string;
+  submittedAt?: string;
 }
 
 export interface Payment {

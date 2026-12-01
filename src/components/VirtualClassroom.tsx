@@ -70,10 +70,16 @@ const KITAB_TEXTS = [
 ];
 
 export const VirtualClassroom: React.FC = () => {
-  const { classes, activeClassId, setActiveClassId, setPortal, classroomReturnPortal, setClassroomReturnPortal, addToast } = useApp();
-  const cls = classes.find((c) => c.id === activeClassId) || classes[0];
-  const liveClasses = classes.filter((c) => c.status === 'Live');
+  const { classes, activeClassId, setActiveClassId, setPortal, classroomReturnPortal, setClassroomReturnPortal, currentUser, students, addToast } = useApp();
   const isAdminObserver = classroomReturnPortal === 'admin';
+  const isStudentUser = currentUser?.role === 'student' && !isAdminObserver;
+  const activeStudent = isStudentUser ? students.find((s) => s.id === currentUser.profileId) || students[0] : null;
+  const studentAllowedClasses = activeStudent ? classes.filter((c) => activeStudent.courses.includes(c.courseId)) : classes;
+  const cls =
+    (isStudentUser
+      ? studentAllowedClasses.find((c) => c.id === activeClassId) || studentAllowedClasses[0]
+      : classes.find((c) => c.id === activeClassId) || classes[0]) || classes[0];
+  const liveClasses = classes.filter((c) => c.status === 'Live');
 
   const LAYOUT_MODES = [
     'Normal Video',
@@ -348,6 +354,23 @@ export const VirtualClassroom: React.FC = () => {
     { key: 'rect', label: 'Rect', icon: <Square className="w-3.5 h-3.5" /> },
     { key: 'circle', label: 'Circle', icon: <Circle className="w-3.5 h-3.5" /> },
   ];
+
+  if (isStudentUser && studentAllowedClasses.length === 0) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-brand-deep text-white p-6">
+        <div className="max-w-md w-full bg-brand-stage border border-stone-800 rounded-3xl p-6 text-center space-y-4">
+          <Lock className="w-10 h-10 text-brand-glow mx-auto" />
+          <h2 className="text-xl font-extrabold">No Enrolled Classroom Unlocked</h2>
+          <p className="text-xs text-stone-300">
+            You can only join classrooms for courses you have selected. Choose your course in the Student Portal first.
+          </p>
+          <Btn variant="gold" onClick={exitClassroom} className="w-full">
+            Return to Student Portal
+          </Btn>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-screen flex flex-col bg-brand-deep text-white overflow-hidden">
