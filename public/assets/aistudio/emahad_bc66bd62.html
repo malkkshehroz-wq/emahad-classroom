@@ -1,0 +1,2495 @@
+
+
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Darul Hikmah International Academy — Complete Islamic Online Education Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Noto+Nastaliq+Urdu:wght@400;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            emeraldBrand: { 50: '#ECFDF5', 100: '#D1FAE5', 500: '#10B981', 600: '#059669', 700: '#047857', 800: '#065F46', 900: '#064E3B', 950: '#022C22' },
+            navyBrand: { 700: '#334155', 800: '#1E293B', 900: '#0F172A', 950: '#090E1A' },
+            goldBrand: { 100: '#FEF3C7', 300: '#FCD34D', 400: '#D4AF37', 500: '#C59B27', 600: '#A17C1A' },
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', '"IBM Plex Sans Arabic"', 'Inter', 'sans-serif'],
+            arabic: ['Amiri', 'serif'],
+            urdu: ['"Noto Nastaliq Urdu"', '"IBM Plex Sans Arabic"', 'serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body { font-family: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', Inter, sans-serif; }
+    [dir='rtl'][lang='ur'] body { font-family: 'Noto Nastaliq Urdu', 'IBM Plex Sans Arabic', sans-serif; line-height: 1.95; }
+    .islamic-grid {
+      background-image: radial-gradient(rgba(212, 175, 55, 0.16) 1px, transparent 1px), radial-gradient(rgba(6, 78, 59, 0.08) 1px, transparent 1px);
+      background-size: 26px 26px; background-position: 0 0, 13px 13px;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(100,116,139,0.35); border-radius: 9999px; }
+  </style>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-[#FAF9F6] text-slate-800 dark:bg-[#0B1120] dark:text-slate-100 transition-colors duration-200">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useMemo, createContext, useContext } = React;
+
+    // ==================== 1. TRANSLATIONS & I18N ====================
+    const I18N = {
+      en: {
+        brand: 'Darul Hikmah', sub: 'International Islamic Academy',
+        banner: 'Ramadan & 2027 Cohorts Open — Book a Free 1-on-1 Quran & Arabic Assessment Today',
+        home: 'Home', courses: 'Courses', teachers: 'Teachers', about: 'About', pricing: 'Pricing', blog: 'Blog', contact: 'Contact',
+        login: 'Login', register: 'Register', trial: 'Book Free Trial', explore: 'Explore Courses',
+        heroTitle: 'Authentic Islamic & Quranic Education for the Modern Global Family',
+        heroDesc: 'Master Quran with Tajweed, Hifz, Classical Arabic, and Islamic Studies live with Al-Azhar, Madinah, and certified scholars inside our interactive virtual classroom.',
+        searchPh: 'Search Quran, Tajweed, Arabic, Fiqh, or Teachers...',
+      },
+      ar: {
+        brand: 'دار الحكمة', sub: 'الأكاديمية الإسلامية الدولية',
+        banner: 'التسجيل مفتوح لدفعات 2027 — احجز حصتك التجريبية المجانية الآن',
+        home: 'الرئيسية', courses: 'الدورات', teachers: 'المعلمون', about: 'عن الأكاديمية', pricing: 'الباقات', blog: 'المدونة', contact: 'اتصل بنا',
+        login: 'دخول', register: 'تسجيل', trial: 'حصة مجانية', explore: 'تصفح الدورات',
+        heroTitle: 'تعليم قرآني وشرعي أصيل للأسرة المسلمة حول العالم',
+        heroDesc: 'تعلّم القرآن بالتجويد والحفظ واللغة العربية والعلوم الشرعية مباشرة مع نخبة من العلماء المجازين داخل فصل افتراضي تفاعلي متطور.',
+        searchPh: 'ابحث عن القرآن، التجويد، العربية، الفقه...',
+      },
+      ur: {
+        brand: 'دارالحکمہ', sub: 'انٹرنیشنل اسلامک اکیڈمی',
+        banner: 'نئے سیشن کے داخلے جاری ہیں — آج ہی مفت ٹرائل کلاس بک کریں',
+        home: 'ہوم', courses: 'کورسز', teachers: 'اساتذہ', about: 'تعارف', pricing: 'فیس پلان', blog: 'بلاگ', contact: 'رابطہ',
+        login: 'لاگ ان', register: 'رجسٹریشن', trial: 'مفت ٹرائل کلاس', explore: 'کورسز دیکھیں',
+        heroTitle: 'جدید عالمی خاندانوں کے لیے مستند قرآنی اور اسلامی تعلیم',
+        heroDesc: 'تجوید، حفظ، عربی زبان اور علومِ اسلامیہ مستند اور بااجازہ اساتذہ سے براہِ راست جدید آن لائن کلاس روم میں سیکھیں۔',
+        searchPh: 'قرآن، تجوید، عربی، فقہ یا اساتذہ تلاش کریں...',
+      },
+    };
+
+    // ==================== 2. CONSISTENT DEMO DATA ====================
+    // 10 Teachers
+    const INITIAL_TEACHERS = [
+      { id: 't1', name: 'Shaykh Dr. Abdullah Al-Mansoor', email: 'abdullah@darulhikmah.edu', phone: '+20 100 412 8891', country: 'Egypt', city: 'Cairo', initials: 'AM', color: 'bg-emerald-800', title: 'Senior Qira’at & Tajweed Scholar', bio: 'Al-Azhar PhD with 16 years teaching Quranic sciences internationally with connected Sanad.', academic: ['PhD Quranic Exegesis (Al-Azhar)', 'BA Usul al-Din'], islamic: ['Ijazah in 10 Qira’at', 'Sanad Mutasil Hafs & Warsh'], exp: 16, specs: ['Tajweed Mastery', 'Ten Qira’at', 'Advanced Hifz'], langs: ['Arabic', 'English'], subjects: ['Quran & Tajweed', 'Hifz'], rating: 4.98, reviews: 312, rate: 28, students: 148, classes: 2450, status: 'Approved', verified: true, avail: ['Mon 14:00-20:00', 'Wed 14:00-20:00', 'Sat 09:00-17:00'], tz: 'GMT+2', earned: 3420, pending: 640 },
+      { id: 't2', name: 'Ustadha Maryam Bint Yusuf', email: 'maryam@darulhikmah.edu', phone: '+44 7700 900412', country: 'UK', city: 'London', initials: 'MY', color: 'bg-amber-700', title: 'Female Hifz & Qaida Specialist', bio: 'Dedicated female educator specializing in sisters and children aged 5–16 using gentle memory methods.', academic: ['MSc Educational Psychology (UCL)', 'PGCE Primary'], islamic: ['Ijazah in Hafs ‘an Asim', 'Jazariyyah Certified'], exp: 11, specs: ['Kids Quran', 'Sisters Hifz', 'Noorani Qaida'], langs: ['English', 'Arabic', 'Urdu'], subjects: ['Quran & Tajweed', 'Kids Academy', 'Hifz'], rating: 4.96, reviews: 249, rate: 24, students: 112, classes: 1890, status: 'Approved', verified: true, avail: ['Mon-Fri 15:00-21:00'], tz: 'GMT+0', earned: 2890, pending: 420 },
+      { id: 't3', name: 'Dr. Tariq Al-Harbi', email: 'tariq@darulhikmah.edu', phone: '+966 55 812 9044', country: 'Saudi Arabia', city: 'Madinah', initials: 'TH', color: 'bg-slate-800', title: 'Classical Arabic & Balagha Prof.', bio: 'Islamic University of Madinah alumnus helping non-native speakers master Fusha Arabic.', academic: ['PhD Arabic Linguistics', 'MA Arabic Rhetoric'], islamic: ['Madinah Arabic Master Cert'], exp: 14, specs: ['Classical Arabic', 'Nahw & Sarf'], langs: ['Arabic', 'English'], subjects: ['Arabic Language'], rating: 4.94, reviews: 198, rate: 30, students: 134, classes: 1710, status: 'Approved', verified: true, avail: ['Tue-Sat 13:00-21:00'], tz: 'GMT+3', earned: 3150, pending: 510 },
+      { id: 't4', name: 'Mufti Bilal Qureshi', email: 'bilal@darulhikmah.edu', phone: '+92 300 842 1190', country: 'Pakistan', city: 'Lahore', initials: 'BQ', color: 'bg-teal-800', title: 'Fiqh, Hadith & Islamic Studies', bio: 'Scholar of comparative Fiqh teaching structured foundations adapted for modern learners.', academic: ['MPhil Islamic Jurisprudence', 'LLB Shariah'], islamic: ['Shahadat-ul-Alamiyyah', 'Takhassus fil Fiqh'], exp: 12, specs: ['Fiqh of Worship', 'Hadith Sciences'], langs: ['Urdu', 'English', 'Arabic'], subjects: ['Fiqh & Hadith', 'Islamic Studies'], rating: 4.92, reviews: 164, rate: 22, students: 175, classes: 1520, status: 'Approved', verified: true, avail: ['Mon-Sat 16:00-23:00'], tz: 'GMT+5', earned: 2640, pending: 380 },
+      { id: 't5', name: 'Ustadha Fatima Al-Zahra', email: 'fatima@darulhikmah.edu', phone: '+212 661 234 890', country: 'Morocco', city: 'Rabat', initials: 'FZ', color: 'bg-emerald-900', title: 'Arabic Immersion & Seerah', bio: 'Trilingual instructor focused on conversational Arabic and Seerah storytelling for youth.', academic: ['MA Applied Linguistics'], islamic: ['Ijazah in Arba’in Nawawiyyah'], exp: 8, specs: ['Conversational Arabic', 'Seerah'], langs: ['Arabic', 'English', 'French'], subjects: ['Arabic Language', 'Islamic Studies'], rating: 4.89, reviews: 112, rate: 20, students: 89, classes: 940, status: 'Approved', verified: true, avail: ['Mon-Thu 14:00-20:00'], tz: 'GMT+1', earned: 1980, pending: 290 },
+      { id: 't6', name: 'Qari Hamza Al-Sindi', email: 'hamza@darulhikmah.edu', phone: '+1 647 555 0198', country: 'Canada', city: 'Toronto', initials: 'HS', color: 'bg-indigo-900', title: 'Hifz Revision & Maqamat Coach', bio: 'Helps working adults complete and retain Hifz with structured 20-minute daily anchors.', academic: ['BSc Computer Engineering'], islamic: ['Hafiz-ul-Quran', 'Ijazah Hafs'], exp: 9, specs: ['Adult Hifz', 'Muraja’ah'], langs: ['English', 'Urdu', 'Arabic'], subjects: ['Hifz', 'Quran & Tajweed'], rating: 4.91, reviews: 138, rate: 25, students: 74, classes: 1180, status: 'Approved', verified: true, avail: ['Mon-Fri 06:00-11:00'], tz: 'GMT-5', earned: 2310, pending: 310 },
+      { id: 't7', name: 'Ustadha Aisha Siddiqui', email: 'aisha@darulhikmah.edu', phone: '+971 50 381 2241', country: 'UAE', city: 'Dubai', initials: 'AS', color: 'bg-rose-900', title: 'Early Childhood Tarbiyah Lead', bio: 'Creates joyful visual lessons on Salah, Duas, and Prophet stories for young learners aged 4–9.', academic: ['BA Early Childhood Ed.'], islamic: ['Diploma Islamic Pedagogy'], exp: 7, specs: ['Kids Tarbiyah', 'Duas & Adhkar'], langs: ['English', 'Urdu'], subjects: ['Kids Academy', 'Islamic Studies'], rating: 4.95, reviews: 176, rate: 19, students: 120, classes: 1310, status: 'Approved', verified: true, avail: ['Tue-Sun 13:00-19:00'], tz: 'GMT+4', earned: 2120, pending: 215 },
+      { id: 't8', name: 'Shaykh Yusuf Al-Ghazali', email: 'yusuf@darulhikmah.edu', phone: '+90 532 771 4402', country: 'Turkey', city: 'Istanbul', initials: 'YG', color: 'bg-stone-800', title: 'Aqeedah & Islamic History', bio: 'Guides advanced students through classical Islamic civilization and Aqeedah Tahawiyyah.', academic: ['MA Islamic History'], islamic: ['Ijazah Aqeedah Tahawiyyah'], exp: 10, specs: ['Aqeedah', 'History', 'Tazkiyah'], langs: ['Arabic', 'English', 'Turkish'], subjects: ['Islamic Studies', 'Fiqh & Hadith'], rating: 4.87, reviews: 91, rate: 26, students: 68, classes: 840, status: 'Approved', verified: true, avail: ['Mon/Wed/Fri 17:00-22:00'], tz: 'GMT+3', earned: 1850, pending: 260 },
+      { id: 't9', name: 'Hafiz Usman Farooq', email: 'usman@darulhikmah.edu', phone: '+92 321 904 3311', country: 'Pakistan', city: 'Islamabad', initials: 'UF', color: 'bg-cyan-900', title: 'Nazra & Tajweed Foundations', bio: 'Patient structured instructor for beginners transitioning from Qaida to fluent recitation.', academic: ['BA Islamic Studies (IIUI)'], islamic: ['Wifaq-ul-Madaris Hifz'], exp: 5, specs: ['Nazra', 'Makharij'], langs: ['Urdu', 'English'], subjects: ['Quran & Tajweed'], rating: 4.82, reviews: 44, rate: 16, students: 42, classes: 410, status: 'Pending', verified: false, avail: ['Mon-Sat 18:00-23:00'], tz: 'GMT+5', earned: 980, pending: 190 },
+      { id: 't10', name: 'Ustadha Khadijah Al-Noor', email: 'khadijah@darulhikmah.edu', phone: '+60 12 448 9021', country: 'Malaysia', city: 'Kuala Lumpur', initials: 'KN', color: 'bg-emerald-700', title: 'Quranic Arabic & Tadabbur', bio: 'Bridges Arabic grammar directly to daily Surah comprehension for adult learners.', academic: ['MA Quran & Sunnah (IIUM)'], islamic: ['Certified Tadabbur Mentor'], exp: 6, specs: ['Quranic Arabic', 'Tadabbur'], langs: ['English', 'Arabic'], subjects: ['Arabic Language', 'Quran & Tajweed'], rating: 4.85, reviews: 62, rate: 21, students: 53, classes: 520, status: 'Pending', verified: false, avail: ['Tue-Sat 09:00-15:00'], tz: 'GMT+8', earned: 1120, pending: 150 },
+    ];
+
+    // 20 Students
+    const INITIAL_STUDENTS = [
+      ['Zayd Ibn Omar', 'USA', 'Chicago', 'Omar Al-Khattab', 'en', 96, 88, 'Active', 'Up to Date'],
+      ['Amina Rahman', 'UK', 'Birmingham', 'Tariq Rahman', 'en', 98, 92, 'Active', 'Up to Date'],
+      ['Rayyan Siddiqui', 'Canada', 'Mississauga', 'Nadia Siddiqui', 'en', 91, 79, 'Active', 'Up to Date'],
+      ['Hafsa Malik', 'Pakistan', 'Lahore', 'Imran Malik', 'ur', 95, 86, 'Active', 'Up to Date'],
+      ['Yusuf Al-Sharif', 'UAE', 'Abu Dhabi', 'Self', 'ar', 89, 81, 'Active', 'Due'],
+      ['Maryam Khan', 'Australia', 'Sydney', 'Sajid Khan', 'en', 99, 95, 'Active', 'Up to Date'],
+      ['Ibrahim Patel', 'UK', 'Manchester', 'Bilal Patel', 'en', 84, 72, 'Active', 'Up to Date'],
+      ['Sumayyah Noor', 'Malaysia', 'Shah Alam', 'Self', 'en', 93, 90, 'Active', 'Up to Date'],
+      ['Hamza Abdullah', 'Saudi Arabia', 'Jeddah', 'Abdullah Al-Otaibi', 'ar', 90, 84, 'Active', 'Up to Date'],
+      ['Zainab Farooq', 'Pakistan', 'Karachi', 'Farooq Ahmed', 'ur', 97, 91, 'Active', 'Up to Date'],
+      ['Adam Al-Hakim', 'Germany', 'Berlin', 'Karim Al-Hakim', 'en', 88, 76, 'Active', 'Due'],
+      ['Safiyyah Ali', 'USA', 'Houston', 'Self', 'en', 94, 89, 'Active', 'Up to Date'],
+      ['Daniyal Raza', 'Pakistan', 'Islamabad', 'Raza Hussain', 'ur', 78, 65, 'Suspended', 'Due'],
+      ['Khadija Hassan', 'Egypt', 'Alexandria', 'Self', 'ar', 92, 85, 'Active', 'Up to Date'],
+      ['Bilal Chowdhury', 'UK', 'London', 'Salman Chowdhury', 'en', 96, 93, 'Active', 'Up to Date'],
+      ['Ruqayyah Mansoor', 'Canada', 'Ottawa', 'Mansoor Ali', 'en', 91, 82, 'Active', 'Up to Date'],
+      ['Sulaiman Tariq', 'Qatar', 'Doha', 'Tariq Al-Thani', 'ar', 95, 87, 'Active', 'Up to Date'],
+      ['Asma Begum', 'Singapore', 'Singapore', 'Self', 'en', 97, 94, 'Active', 'Up to Date'],
+      ['Musa Al-Farsi', 'USA', 'Dallas', 'Faisal Al-Farsi', 'en', 86, 74, 'Active', 'Up to Date'],
+      ['Noor-ul-Ain Zahid', 'UAE', 'Sharjah', 'Zahid Mahmood', 'ur', 93, 88, 'Active', 'Up to Date'],
+    ].map((s, i) => ({
+      id: `s${i + 1}`, name: s[0], email: `${s[0].toLowerCase().replace(/[^a-z]/g, '.')}@student.edu`,
+      phone: `+1 555 01${String(i + 10)}`, country: s[1], city: s[2], guardian: s[3],
+      initials: s[0].split(' ').map(p => p[0]).slice(0, 2).join(''),
+      color: ['bg-emerald-700', 'bg-slate-700', 'bg-amber-700', 'bg-teal-800', 'bg-indigo-800'][i % 5],
+      lang: s[4], attendance: s[5], progress: s[6], status: s[7], payStatus: s[8],
+      courses: [`c${(i % 15) + 1}`, `c${((i + 3) % 15) + 1}`], joined: `2026-0${(i % 9) + 1}-14`,
+    }));
+
+    // 15 Courses
+    const INITIAL_COURSES = [
+      ['c1', 'Al-Azhar Tajweed Mastery & Makharij', 'Quran & Tajweed', 't1', 'Shaykh Dr. Abdullah Al-Mansoor', 'Intermediate', 'One-to-One', 'Arabic / English', 89, 12, 24, 4.98, 214, true, 'Published', 'from-emerald-900 to-teal-800'],
+      ['c2', 'Structured Quran Memorization (1-on-1 Hifz)', 'Hifz', 't6', 'Qari Hamza Al-Sindi', 'Intermediate', 'One-to-One', 'English / Urdu', 99, 24, 48, 4.94, 168, true, 'Published', 'from-slate-900 to-emerald-900'],
+      ['c3', 'Noorani Qaida & First Juz for Kids', 'Kids Academy', 't2', 'Ustadha Maryam Bint Yusuf', 'Beginner', 'One-to-One', 'English / Urdu', 69, 8, 16, 4.97, 305, true, 'Published', 'from-amber-700 to-emerald-800'],
+      ['c4', 'Madinah Arabic Track: Level 1 to Fluency', 'Arabic Language', 't3', 'Dr. Tariq Al-Harbi', 'Beginner', 'Group', 'Arabic / English', 79, 12, 24, 4.93, 256, true, 'Published', 'from-slate-900 to-indigo-950'],
+      ['c5', 'Fiqh of Worship & Daily Purification', 'Fiqh & Hadith', 't4', 'Mufti Bilal Qureshi', 'Intermediate', 'Group', 'English / Urdu', 65, 8, 16, 4.91, 189, false, 'Published', 'from-teal-900 to-slate-900'],
+      ['c6', 'Ijazah Preparation Program (Hafs ‘an Asim)', 'Quran & Tajweed', 't1', 'Shaykh Dr. Abdullah Al-Mansoor', 'Advanced', 'One-to-One', 'Arabic / English', 129, 20, 40, 4.99, 78, true, 'Published', 'from-emerald-950 to-amber-900'],
+      ['c7', 'Quranic Arabic & Surah Comprehension', 'Arabic Language', 't10', 'Ustadha Khadijah Al-Noor', 'Beginner', 'Group', 'English', 75, 10, 20, 4.88, 142, false, 'Published', 'from-emerald-800 to-slate-800'],
+      ['c8', 'Seerah of the Noble Prophet ﷺ & Companions', 'Islamic Studies', 't5', 'Ustadha Fatima Al-Zahra', 'Beginner', 'Group', 'English / Arabic', 59, 8, 16, 4.90, 224, true, 'Published', 'from-amber-800 to-stone-900'],
+      ['c9', 'Sisters Complete Tajweed & Juz Amma Track', 'Quran & Tajweed', 't2', 'Ustadha Maryam Bint Yusuf', 'Beginner', 'Group', 'English / Urdu', 69, 12, 24, 4.96, 195, false, 'Published', 'from-rose-900 to-emerald-900'],
+      ['c10', '40 Hadith Al-Nawawi: Commentary & Practice', 'Fiqh & Hadith', 't4', 'Mufti Bilal Qureshi', 'Intermediate', 'Group', 'English / Urdu', 62, 10, 20, 4.92, 134, false, 'Published', 'from-cyan-950 to-slate-900'],
+      ['c11', 'Little Believers: Salah, Duas & Akhlaq (Ages 4–8)', 'Kids Academy', 't7', 'Ustadha Aisha Siddiqui', 'Beginner', 'Group', 'English', 55, 8, 16, 4.95, 276, true, 'Published', 'from-emerald-700 to-amber-700'],
+      ['c12', 'Nahw & Sarf: Classical Arabic Grammar Intensive', 'Arabic Language', 't3', 'Dr. Tariq Al-Harbi', 'Advanced', 'One-to-One', 'Arabic / English', 105, 16, 32, 4.94, 88, false, 'Published', 'from-indigo-950 to-slate-900'],
+      ['c13', 'Aqeedah Al-Tahawiyyah & Spiritual Tazkiyah', 'Islamic Studies', 't8', 'Shaykh Yusuf Al-Ghazali', 'Advanced', 'Group', 'English / Arabic', 85, 12, 24, 4.89, 102, false, 'Published', 'from-stone-900 to-emerald-950'],
+      ['c14', 'Working Adults 20-Min Daily Hifz & Muraja’ah', 'Hifz', 't6', 'Qari Hamza Al-Sindi', 'Intermediate', 'One-to-One', 'English', 92, 16, 32, 4.93, 118, false, 'Published', 'from-slate-800 to-teal-900'],
+      ['c15', 'Nazra Quran Fluency for Teenagers', 'Quran & Tajweed', 't9', 'Hafiz Usman Farooq', 'Beginner', 'One-to-One', 'Urdu / English', 58, 12, 24, 4.84, 64, false, 'Pending Approval', 'from-teal-800 to-emerald-950'],
+    ].map(c => ({
+      id: c[0], title: c[1], category: c[2], teacherId: c[3], teacherName: c[4], level: c[5], classType: c[6],
+      language: c[7], price: c[8], weeks: c[9], sessions: c[10], rating: c[11], students: c[12], featured: c[13],
+      status: c[14], gradient: c[15], schedule: 'Tue & Thu · Live Interactive Sessions',
+      desc: `Comprehensive ${c[5].toLowerCase()} mastery curriculum led by ${c[4]} with live interactive whiteboard, recitations, weekly assessments, and verified certification.`,
+      objectives: ['Master core principles with live scholar feedback', 'Build consistent daily study & recitation discipline', 'Complete graded assessments and oral evaluations'],
+      outcomes: ['Confident practical mastery of course syllabus', 'Official Darul Hikmah Completion Certificate', 'Recorded session library & PDF revision pack'],
+      curriculum: [
+        { title: 'Module 1: Foundations & Assessment', lessons: ['Orientation & Diagnostic Evaluation', 'Articulation & Core Rules', 'Guided Practice Session'] },
+        { title: 'Module 2: Intermediate Application', lessons: ['Applied Textual Drills', 'Live Peer & Teacher Correction', 'Midterm Oral Assessment'] },
+        { title: 'Module 3: Mastery & Certification', lessons: ['Advanced Synthesis & Fluency', 'Final Examination & Viva', 'Certification Ceremony'] },
+      ],
+    }));
+
+    // 10 Upcoming Classes + 5 Completed Classes
+    const INITIAL_CLASSES = [
+      // 10 Upcoming (1 live right now for instant classroom test)
+      { id: 'cl1', title: 'Surah Al-Mulk Makharij & Ghunnah Drill', courseId: 'c1', course: 'Al-Azhar Tajweed Mastery', teacherId: 't1', teacher: 'Shaykh Dr. Abdullah Al-Mansoor', students: ['Zayd Ibn Omar'], type: 'One-to-One', status: 'Live', date: '2026-12-01', time: '22:45', mins: 45, rec: 'Recording', att: 2 },
+      { id: 'cl2', title: 'Juz 29 Hifz Revision & Anchor Test', courseId: 'c2', course: 'Structured Quran Memorization', teacherId: 't6', teacher: 'Qari Hamza Al-Sindi', students: ['Amina Rahman'], type: 'One-to-One', status: 'Upcoming', date: '2026-12-01', time: '23:30', mins: 45, rec: 'Scheduled', att: 0 },
+      { id: 'cl3', title: 'Noorani Qaida Lesson 8: Tanween', courseId: 'c3', course: 'Noorani Qaida for Kids', teacherId: 't2', teacher: 'Ustadha Maryam Bint Yusuf', students: ['Rayyan Siddiqui'], type: 'Trial', status: 'Upcoming', date: '2026-12-02', time: '16:00', mins: 30, rec: 'Scheduled', att: 0 },
+      { id: 'cl4', title: 'Madinah Book 1: Nominal Sentences', courseId: 'c4', course: 'Madinah Arabic Track', teacherId: 't3', teacher: 'Dr. Tariq Al-Harbi', students: ['Hafsa Malik', 'Yusuf Al-Sharif', 'Sumayyah Noor', 'Adam Al-Hakim'], type: 'Group', status: 'Upcoming', date: '2026-12-02', time: '18:00', mins: 60, rec: 'Scheduled', att: 0 },
+      { id: 'cl5', title: 'Fiqh of Salah: Pillars & Sunnahs', courseId: 'c5', course: 'Fiqh of Worship', teacherId: 't4', teacher: 'Mufti Bilal Qureshi', students: ['Maryam Khan', 'Bilal Chowdhury', 'Asma Begum'], type: 'Group', status: 'Upcoming', date: '2026-12-02', time: '20:00', mins: 60, rec: 'Scheduled', att: 0 },
+      { id: 'cl6', title: 'Ijazah Sanad Recitation: Surah Al-Baqarah', courseId: 'c6', course: 'Ijazah Preparation Program', teacherId: 't1', teacher: 'Shaykh Dr. Abdullah Al-Mansoor', students: ['Safiyyah Ali'], type: 'One-to-One', status: 'Upcoming', date: '2026-12-03', time: '15:00', mins: 60, rec: 'Scheduled', att: 0 },
+      { id: 'cl7', title: 'Makkan Seerah Open Community Webinar', courseId: 'c8', course: 'Seerah of the Noble Prophet ﷺ', teacherId: 't5', teacher: 'Ustadha Fatima Al-Zahra', students: ['Zayd Ibn Omar', 'Maryam Khan', 'Bilal Chowdhury'], type: 'Webinar', status: 'Upcoming', date: '2026-12-03', time: '19:00', mins: 75, rec: 'Scheduled', att: 0 },
+      { id: 'cl8', title: 'Little Believers: Prophet Ibrahim (AS) Story', courseId: 'c11', course: 'Little Believers Academy', teacherId: 't7', teacher: 'Ustadha Aisha Siddiqui', students: ['Rayyan Siddiqui', 'Zainab Farooq'], type: 'Group', status: 'Upcoming', date: '2026-12-04', time: '17:00', mins: 45, rec: 'Scheduled', att: 0 },
+      { id: 'cl9', title: 'Aqeedah Tahawiyyah: Attributes of Allah', courseId: 'c13', course: 'Aqeedah Al-Tahawiyyah', teacherId: 't8', teacher: 'Shaykh Yusuf Al-Ghazali', students: ['Hamza Abdullah', 'Khadija Hassan'], type: 'Group', status: 'Upcoming', date: '2026-12-04', time: '20:30', mins: 60, rec: 'Scheduled', att: 0 },
+      { id: 'cl10', title: 'Quranic Vocabulary: Surah Yasin Root Words', courseId: 'c7', course: 'Quranic Arabic', teacherId: 't10', teacher: 'Ustadha Khadijah Al-Noor', students: ['Sulaiman Tariq', 'Ruqayyah Mansoor'], type: 'Group', status: 'Upcoming', date: '2026-12-05', time: '14:00', mins: 50, rec: 'Scheduled', att: 0 },
+      // 5 Completed
+      { id: 'cl11', title: 'Noon Sakinah & Izhar Complete Review', courseId: 'c1', course: 'Al-Azhar Tajweed Mastery', teacherId: 't1', teacher: 'Shaykh Dr. Abdullah Al-Mansoor', students: ['Zayd Ibn Omar'], type: 'One-to-One', status: 'Completed', date: '2026-11-29', time: '18:00', mins: 45, rec: 'Available', att: 2 },
+      { id: 'cl12', title: 'Hifz Sabqi Evaluation: Juz 30', courseId: 'c2', course: 'Structured Quran Memorization', teacherId: 't6', teacher: 'Qari Hamza Al-Sindi', students: ['Amina Rahman'], type: 'One-to-One', status: 'Completed', date: '2026-11-28', time: '17:00', mins: 45, rec: 'Available', att: 2 },
+      { id: 'cl13', title: 'Arabic Verb Conjugation: Past Tense', courseId: 'c4', course: 'Madinah Arabic Track', teacherId: 't3', teacher: 'Dr. Tariq Al-Harbi', students: ['Hafsa Malik', 'Sumayyah Noor', 'Adam Al-Hakim'], type: 'Group', status: 'Completed', date: '2026-11-27', time: '19:00', mins: 60, rec: 'Available', att: 4 },
+      { id: 'cl14', title: 'Hadith 1–5: Sincerity & Intentions', courseId: 'c10', course: '40 Hadith Al-Nawawi', teacherId: 't4', teacher: 'Mufti Bilal Qureshi', students: ['Maryam Khan', 'Bilal Chowdhury'], type: 'Group', status: 'Completed', date: '2026-11-26', time: '20:00', mins: 60, rec: 'Available', att: 3 },
+      { id: 'cl15', title: 'Trial Assessment: Quran Fluency Check', courseId: 'c3', course: 'Noorani Qaida for Kids', teacherId: 't2', teacher: 'Ustadha Maryam Bint Yusuf', students: ['Musa Al-Farsi'], type: 'Trial', status: 'Completed', date: '2026-11-25', time: '16:30', mins: 30, rec: 'Disabled', att: 2 },
+    ];
+
+    const INITIAL_ASSIGNMENTS = [
+      { id: 'a1', title: 'Record Surah Al-Qiyamah Verses 1–20 with Tajweed', course: 'Al-Azhar Tajweed Mastery', teacher: 'Shaykh Dr. Abdullah Al-Mansoor', due: '2026-12-04', status: 'Pending', score: '', feedback: '' },
+      { id: 'a2', title: 'Madinah Book 1 Exercise Sheet #4 (PDF)', course: 'Madinah Arabic Track', teacher: 'Dr. Tariq Al-Harbi', due: '2026-12-03', status: 'Submitted', score: '', feedback: 'Under review by Dr. Tariq' },
+      { id: 'a3', title: 'Written Reflection: Conditions of Valid Wudu', course: 'Fiqh of Worship', teacher: 'Mufti Bilal Qureshi', due: '2026-11-28', status: 'Graded', score: '96/100', feedback: 'Excellent structured breakdown with Daleel references.' },
+      { id: 'a4', title: 'Hifz Muraja’ah Audio Log (Juz 29)', course: 'Structured Quran Memorization', teacher: 'Qari Hamza Al-Sindi', due: '2026-11-26', status: 'Graded', score: '94/100', feedback: 'Strong retention; watch Madd Muttasil duration.' },
+    ];
+
+    const INITIAL_PAYMENTS = [
+      { id: 'p1', inv: 'INV-2026-881', student: 'Zayd Ibn Omar', course: 'Al-Azhar Tajweed Mastery', amount: 89, method: 'Stripe', plan: 'Monthly', status: 'Completed', date: '2026-12-01' },
+      { id: 'p2', inv: 'INV-2026-880', student: 'Amina Rahman', course: 'Structured Quran Memorization', amount: 99, method: 'PayPal', plan: 'Monthly', status: 'Completed', date: '2026-11-30' },
+      { id: 'p3', inv: 'INV-2026-879', student: 'Hafsa Malik', course: 'Madinah Arabic Track', amount: 79, method: 'JazzCash', plan: 'Monthly', status: 'Completed', date: '2026-11-29' },
+      { id: 'p4', inv: 'INV-2026-878', student: 'Yusuf Al-Sharif', course: 'Madinah Arabic Track', amount: 79, method: 'Bank Transfer', plan: 'Monthly', status: 'Pending', date: '2026-11-28' },
+      { id: 'p5', inv: 'INV-2026-877', student: 'Zainab Farooq', course: 'Little Believers Academy', amount: 55, method: 'Easypaisa', plan: 'Monthly', status: 'Completed', date: '2026-11-27' },
+      { id: 'p6', inv: 'INV-2026-876', student: 'Adam Al-Hakim', course: 'Fiqh of Worship', amount: 65, method: 'Stripe', plan: 'Weekly', status: 'Failed', date: '2026-11-25' },
+    ];
+
+    const INITIAL_CERTIFICATES = [
+      { id: 'crt1', serial: 'DH-IJZ-2026-0412', student: 'Zayd Ibn Omar', course: 'Noorani Qaida & Makharij Mastery', teacher: 'Shaykh Dr. Abdullah Al-Mansoor', date: '2026-10-18', grade: 'Distinction (98%)', ijazah: 'Foundation Certificate' },
+      { id: 'crt2', serial: 'DH-FIQ-2026-0389', student: 'Zayd Ibn Omar', course: 'Fiqh of Worship Level 1', teacher: 'Mufti Bilal Qureshi', date: '2026-11-12', grade: 'Merit (96%)', ijazah: 'Verified Academic Seal' },
+    ];
+
+    const INITIAL_CHATS = [
+      { id: 'ch1', name: 'Shaykh Dr. Abdullah Al-Mansoor', role: 'Teacher', unread: 2, last: 'Remember to practice Idgham before tonight’s live class.', time: '10:15 PM', msgs: [{ id: 1, who: 'them', text: 'As-salamu alaykum Zayd! Great recitation on Surah Al-Mulk yesterday.', time: '09:40 PM' }, { id: 2, who: 'me', text: 'Wa alaykum as-salam Shaykh, JazakAllahu Khayran! I practiced the Ghunnah timings.', time: '09:52 PM' }, { id: 3, who: 'them', text: 'Remember to practice Idgham before tonight’s live class.', time: '10:15 PM' }] },
+      { id: 'ch2', name: 'Darul Hikmah Academic Support', role: 'Admin Support', unread: 0, last: 'Your December schedule has been synced to PKT.', time: 'Yesterday', msgs: [{ id: 1, who: 'them', text: 'Your December schedule has been synced to your local timezone.', time: 'Yesterday' }] },
+      { id: 'ch3', name: 'Dr. Tariq Al-Harbi', role: 'Teacher', unread: 1, last: 'Madinah Book 1 Lesson 5 slides are uploaded.', time: 'Mon', msgs: [{ id: 1, who: 'them', text: 'Madinah Book 1 Lesson 5 slides are uploaded in the portal.', time: 'Mon' }] },
+    ];
+
+    const INITIAL_BLOGS = [
+      { id: 'b1', cat: 'Tajweed', title: '5 Practical Secrets to Mastering Makharij al-Huruf Online', author: 'Shaykh Dr. Abdullah Al-Mansoor', date: 'Nov 24, 2026', read: '5 min read', body: 'Authentic Quranic recitation relies on accurate articulation points (Makharij) and letter characteristics (Sifat). Using live dual-camera audio feedback and digital articulation diagrams in our virtual classroom accelerates mastery for non-Arabic speakers...' },
+      { id: 'b2', cat: 'Parenting', title: 'Raising Confident Young Muslims in the Digital Age', author: 'Ustadha Maryam Bint Yusuf', date: 'Nov 18, 2026', read: '6 min read', body: 'When children associate Islamic learning with warmth, visual storytelling, and encouragement rather than rote pressure, their love for the Quran flourishes naturally...' },
+      { id: 'b3', cat: 'Arabic', title: 'Why Learning Classical Arabic Transforms Your Daily Salah', author: 'Dr. Tariq Al-Harbi', date: 'Nov 09, 2026', read: '4 min read', body: 'Understanding just the 300 most frequent Quranic root words unlocks over 70% of the vocabulary heard in daily prayers...' },
+    ];
+
+    const INITIAL_FAQS = [
+      { q: 'How do I book a free trial class?', a: 'Click "Book Free Trial" anywhere on the site, choose your subject and preferred time zone, and receive an instant virtual classroom preview link.' },
+      { q: 'Are teachers certified with Ijazah and university degrees?', a: 'Yes. Every instructor undergoes a 4-stage academic verification, Sanad/Ijazah review, and live pedagogical demo before approval.' },
+      { q: 'Do you offer female Quran teachers for sisters and children?', a: 'Yes! You can filter our Teacher Directory by female scholars such as Ustadha Maryam, Ustadha Fatima, Ustadha Aisha, and Ustadha Khadijah.' },
+      { q: 'Do I need Zoom or external software to attend classes?', a: 'No external software is required. Our interactive virtual classroom runs directly inside Darul Hikmah with HD video, whiteboard, slides, and recording.' },
+    ];
+
+    const ADMIN_30_SETTINGS = [
+      '1. General Settings', '2. Academy Information', '3. Logo & Branding', '4. Website Appearance', '5. Theme Settings',
+      '6. Language Settings', '7. Time Zone Settings', '8. Currency Settings', '9. Teacher Settings', '10. Student Settings',
+      '11. Course Settings', '12. Enrollment Settings', '13. Classroom Settings', '14. Video Settings', '15. Recording Settings',
+      '16. Whiteboard Settings', '17. Chat Settings', '18. Payment Settings', '19. Email Settings', '20. Notification Settings',
+      '21. Security Settings', '22. Privacy Settings', '23. Storage Settings', '24. Backup Settings', '25. Integration Settings',
+      '26. SEO Settings', '27. Maintenance Mode', '28. System Logs', '29. Audit Logs', '30. Platform Information',
+    ];
+
+    // ==================== 3. CONTEXT & SHARED UI ====================
+    const AppCtx = createContext(null);
+    const useApp = () => useContext(AppCtx);
+
+    const Logo = ({ compact = false, dark = false }) => (
+      <div className="flex items-center gap-2.5 select-none">
+        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#064E3B] to-[#0F172A] border border-goldBrand-400/50 flex items-center justify-center shadow-sm shrink-0">
+          <svg viewBox="0 0 32 32" className="w-5 h-5">
+            <rect x="7" y="7" width="18" height="18" rx="2" fill="none" stroke="#D4AF37" strokeWidth="1.6" />
+            <rect x="7" y="7" width="18" height="18" rx="2" fill="none" stroke="#10B981" strokeWidth="1.5" transform="rotate(45 16 16)" />
+            <circle cx="16" cy="16" r="3" fill="#D4AF37" />
+          </svg>
+        </div>
+        {!compact && (
+          <div className="leading-tight">
+            <div className={`font-bold text-base tracking-tight ${dark ? 'text-white' : 'text-slate-900 dark:text-white'}`}>Darul Hikmah</div>
+            <div className="text-[10px] uppercase tracking-widest text-goldBrand-600 dark:text-goldBrand-400 font-semibold">Islamic Academy</div>
+          </div>
+        )}
+      </div>
+    );
+
+    const Badge = ({ children, variant = 'neutral' }) => {
+      const cls = {
+        emerald: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
+        gold: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800',
+        red: 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200 dark:border-rose-800',
+        blue: 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300 border-sky-200 dark:border-sky-800',
+        neutral: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700',
+      }[variant] || '';
+      return <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${cls}`}>{children}</span>;
+    };
+
+    const Btn = ({ children, variant = 'primary', size = 'md', className = '', ...props }) => {
+      const v = {
+        primary: 'bg-[#064E3B] hover:bg-[#047857] text-white shadow-sm dark:bg-emerald-600 dark:hover:bg-emerald-500',
+        secondary: 'bg-[#0F172A] hover:bg-slate-800 text-white dark:bg-slate-700 dark:hover:bg-slate-600',
+        gold: 'bg-gradient-to-r from-[#C59B27] to-[#D4AF37] hover:brightness-105 text-slate-950 font-bold shadow-sm',
+        outline: 'border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200',
+        ghost: 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200',
+        danger: 'bg-rose-600 hover:bg-rose-700 text-white',
+      }[variant];
+      const s = { sm: 'px-3 py-1.5 text-xs rounded-lg', md: 'px-4 py-2 text-sm rounded-xl', lg: 'px-6 py-3 text-sm rounded-xl' }[size];
+      return <button className={`inline-flex items-center justify-center gap-2 font-semibold transition active:scale-[0.99] disabled:opacity-50 ${v} ${s} ${className}`} {...props}>{children}</button>;
+    };
+
+    const Modal = ({ open, onClose, title, children, maxWidth = 'max-w-xl' }) => {
+      if (!open) return null;
+      return (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className={`w-full ${maxWidth} bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden my-8`}>
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+              <h3 className="font-bold text-base text-slate-900 dark:text-white">{title}</h3>
+              <button onClick={onClose} className="w-8 h-8 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-500">✕</button>
+            </div>
+            <div className="p-5 max-h-[78vh] overflow-y-auto">{children}</div>
+          </div>
+        </div>
+      );
+    };
+
+    const StatCard = ({ label, value, delta, icon, accent = 'emerald' }) => (
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm hover:shadow-md transition">
+        <div className="flex items-start justify-between">
+          <div>
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</p>
+            <p className="text-2xl font-extrabold mt-1 text-slate-900 dark:text-white">{value}</p>
+          </div>
+          <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg ${accent === 'gold' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : accent === 'navy' ? 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'}`}>
+            {icon}
+          </div>
+        </div>
+        {delta && <p className="text-xs mt-3 text-emerald-600 dark:text-emerald-400 font-semibold">{delta}</p>}
+      </div>
+    );
+
+    // ==================== 4. PUBLIC WEBSITE & MARKETPLACE ====================
+    const PublicSite = () => {
+      const { route, navigate, lang, t, teachers, courses, classes, blogs, addToast, setSelectedCourseId, setSelectedTeacherId, selectedCourseId, selectedTeacherId, setPortal, openTrialModal, enrolledIds, toggleEnroll } = useApp();
+      const [searchQ, setSearchQ] = useState('');
+      const [catFilter, setCatFilter] = useState('All');
+      const [levelFilter, setLevelFilter] = useState('All');
+      const [typeFilter, setTypeFilter] = useState('All');
+      const [langFilter, setLangFilter] = useState('All');
+      const [maxPrice, setMaxPrice] = useState(150);
+      const [sortBy, setSortBy] = useState('popular');
+      const [viewMode, setViewMode] = useState('grid');
+      const [tSubjFilter, setTSubjFilter] = useState('All');
+      const [tLangFilter, setTLangFilter] = useState('All');
+      const [tCountryFilter, setTCountryFilter] = useState('All');
+      const [openFaq, setOpenFaq] = useState(0);
+      const [activeBlog, setActiveBlog] = useState(null);
+      const [introVideoTeacher, setIntroVideoTeacher] = useState(null);
+      const [authTab, setAuthTab] = useState('login');
+      const [regRole, setRegRole] = useState('student');
+      const [authDone, setAuthDone] = useState(false);
+
+      const filteredCourses = useMemo(() => {
+        return courses
+          .filter(c => c.status === 'Published')
+          .filter(c => !searchQ || c.title.toLowerCase().includes(searchQ.toLowerCase()) || c.teacherName.toLowerCase().includes(searchQ.toLowerCase()) || c.category.toLowerCase().includes(searchQ.toLowerCase()))
+          .filter(c => catFilter === 'All' || c.category === catFilter)
+          .filter(c => levelFilter === 'All' || c.level === levelFilter)
+          .filter(c => typeFilter === 'All' || c.classType === typeFilter)
+          .filter(c => langFilter === 'All' || c.language.includes(langFilter))
+          .filter(c => c.price <= maxPrice)
+          .sort((a, b) => sortBy === 'price-asc' ? a.price - b.price : sortBy === 'price-desc' ? b.price - a.price : sortBy === 'rating' ? b.rating - a.rating : b.students - a.students);
+      }, [courses, searchQ, catFilter, levelFilter, typeFilter, langFilter, maxPrice, sortBy]);
+
+      const filteredTeachers = useMemo(() => {
+        return teachers
+          .filter(x => x.status === 'Approved')
+          .filter(x => !searchQ || x.name.toLowerCase().includes(searchQ.toLowerCase()) || x.specs.join(' ').toLowerCase().includes(searchQ.toLowerCase()))
+          .filter(x => tSubjFilter === 'All' || x.subjects.includes(tSubjFilter))
+          .filter(x => tLangFilter === 'All' || x.langs.includes(tLangFilter))
+          .filter(x => tCountryFilter === 'All' || x.country === tCountryFilter);
+      }, [teachers, searchQ, tSubjFilter, tLangFilter, tCountryFilter]);
+
+      const CourseCard = ({ c }) => (
+        <div className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm hover:shadow-lg transition flex ${viewMode === 'list' && route === '/courses' ? 'flex-col md:flex-row' : 'flex-col'}`}>
+          <div className={`bg-gradient-to-br ${c.gradient} p-5 text-white relative ${viewMode === 'list' && route === '/courses' ? 'md:w-72 shrink-0' : 'h-40'} flex flex-col justify-between`}>
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold bg-white/15 backdrop-blur px-2.5 py-0.5 rounded-full">{c.category}</span>
+              <span className="text-[11px] font-bold bg-goldBrand-400 text-slate-950 px-2 py-0.5 rounded-full">{c.level}</span>
+            </div>
+            <div>
+              <div className="text-xs text-emerald-200 font-medium">{c.classType} · {c.weeks} Weeks ({c.sessions} Sessions)</div>
+              <div className="text-lg font-bold leading-snug line-clamp-1">{c.title}</div>
+            </div>
+          </div>
+          <div className="p-5 flex-1 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <div className="w-7 h-7 rounded-full bg-emerald-800 text-white text-[11px] font-bold flex items-center justify-center">{c.teacherName.split(' ').slice(0,2).map(w=>w[0]).join('')}</div>
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{c.teacherName}</span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 mb-3">{c.desc}</p>
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
+                <span className="text-amber-500 font-bold">★ {c.rating}</span>
+                <span>• {c.students} Students</span>
+                <span>• {c.language}</span>
+              </div>
+            </div>
+            <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div><span className="text-xl font-extrabold text-[#064E3B] dark:text-emerald-400">${c.price}</span><span className="text-xs text-slate-400">/mo</span></div>
+              <div className="flex gap-2">
+                <Btn size="sm" variant="outline" onClick={() => { setSelectedCourseId(c.id); navigate('/course-details'); }}>Details</Btn>
+                <Btn size="sm" onClick={() => { toggleEnroll(c.id); addToast(`Demo enrollment toggled for "${c.title}"`); }}>
+                  {enrolledIds.includes(c.id) ? 'Enrolled ✓' : 'Enroll'}
+                </Btn>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+
+      // --- COURSE DETAILS PAGE ---
+      if (route === '/course-details') {
+        const c = courses.find(x => x.id === selectedCourseId) || courses[0];
+        const tObj = teachers.find(x => x.id === c.teacherId) || teachers[0];
+        return (
+          <div className="max-w-7xl mx-auto px-4 py-10 space-y-10">
+            <button onClick={() => navigate('/courses')} className="text-sm font-semibold text-emerald-700 dark:text-emerald-400 hover:underline">← Back to Course Marketplace</button>
+            <div className={`rounded-3xl bg-gradient-to-r ${c.gradient} p-8 md:p-12 text-white shadow-xl grid lg:grid-cols-3 gap-8 items-center`}>
+              <div className="lg:col-span-2 space-y-4">
+                <div className="flex flex-wrap gap-2">
+                  <Badge variant="gold">{c.category}</Badge>
+                  <Badge variant="emerald">{c.level}</Badge>
+                  <Badge variant="neutral">{c.classType}</Badge>
+                </div>
+                <h1 className="text-3xl md:text-4xl font-extrabold">{c.title}</h1>
+                <p className="text-slate-200 max-w-2xl">{c.desc}</p>
+                <div className="flex flex-wrap gap-6 text-sm pt-2">
+                  <span>★ {c.rating} Rating</span>
+                  <span>👥 {c.students} Enrolled Students</span>
+                  <span>🗓 {c.weeks} Weeks · {c.sessions} Live Sessions</span>
+                  <span>🕒 {c.schedule}</span>
+                </div>
+              </div>
+              <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white rounded-2xl p-6 shadow-xl space-y-4">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-3xl font-extrabold">${c.price}<span className="text-sm font-normal text-slate-500">/month</span></span>
+                  <Badge variant="emerald">Trial Available</Badge>
+                </div>
+                <Btn className="w-full" size="lg" onClick={() => { toggleEnroll(c.id); addToast(`Demo enrollment confirmed for ${c.title}`); }}>
+                  {enrolledIds.includes(c.id) ? 'Enrolled in Portal ✓' : 'Enroll Now (Demo)'}
+                </Btn>
+                <Btn className="w-full" variant="gold" onClick={() => openTrialModal(c.title)}>Book Free Trial Class</Btn>
+                <p className="text-[11px] text-slate-500 text-center">Phase 1 Demo Flow — No payment processed</p>
+              </div>
+            </div>
+
+            <div className="grid lg:grid-cols-3 gap-8">
+              <div className="lg:col-span-2 space-y-8">
+                <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 grid md:grid-cols-2 gap-6">
+                  <div>
+                    <h3 className="font-bold text-lg mb-3">Course Objectives</h3>
+                    <ul className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
+                      {c.objectives.map((o, idx) => <li key={idx} className="flex gap-2"><span className="text-emerald-600">✓</span>{o}</li>)}
+                    </ul>
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-lg mb-3">Learning Outcomes</h3>
+                    <ul className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
+                      {c.outcomes.map((o, idx) => <li key={idx} className="flex gap-2"><span className="text-amber-500">★</span>{o}</li>)}
+                    </ul>
+                  </div>
+                </div>
+
+                <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 space-y-4">
+                  <h3 className="font-bold text-xl">Structured Curriculum</h3>
+                  {c.curriculum.map((m, i) => (
+                    <div key={i} className="border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+                      <div className="font-bold text-sm text-[#064E3B] dark:text-emerald-400 mb-2">{m.title}</div>
+                      <ul className="space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
+                        {m.lessons.map((l, j) => <li key={j} className="flex justify-between"><span>▶ {l}</span><span className="text-xs text-slate-400">Live + PDF</span></li>)}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-6">
+                <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 space-y-4">
+                  <h3 className="font-bold text-lg">Course Instructor</h3>
+                  <div className="flex items-center gap-3">
+                    <div className={`w-14 h-14 rounded-2xl ${tObj.color} text-white font-bold flex items-center justify-center text-lg`}>{tObj.initials}</div>
+                    <div>
+                      <div className="font-bold">{tObj.name}</div>
+                      <div className="text-xs text-slate-500">{tObj.title}</div>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">{tObj.bio}</p>
+                  <div className="flex flex-wrap gap-1.5">{tObj.islamic.map((q,i)=><Badge key={i} variant="gold">{q}</Badge>)}</div>
+                  <Btn variant="outline" className="w-full" onClick={() => { setSelectedTeacherId(tObj.id); navigate('/teacher-profile'); }}>View Full Scholar Profile</Btn>
+                </div>
+
+                <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 space-y-3">
+                  <h3 className="font-bold text-lg">Student Reviews</h3>
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs space-y-1">
+                    <div className="font-bold text-amber-500">★★★★★ 5.0 · Omar Al-Khattab (Parent)</div>
+                    <p className="text-slate-600 dark:text-slate-300">"The live whiteboard Tajweed highlights transformed my son's pronunciation within 4 weeks."</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      // --- TEACHER PROFILE PAGE ---
+      if (route === '/teacher-profile') {
+        const tObj = teachers.find(x => x.id === selectedTeacherId) || teachers[0];
+        const tCourses = courses.filter(c => c.teacherId === tObj.id);
+        return (
+          <div className="max-w-7xl mx-auto px-4 py-10 space-y-8">
+            <button onClick={() => navigate('/teachers')} className="text-sm font-semibold text-emerald-700 dark:text-emerald-400 hover:underline">← Back to Teacher Directory</button>
+            <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 border border-slate-200 dark:border-slate-800 shadow-sm grid lg:grid-cols-3 gap-8">
+              <div className="lg:col-span-2 space-y-5">
+                <div className="flex flex-wrap items-center gap-5">
+                  <div className={`w-24 h-24 rounded-3xl ${tObj.color} text-white text-3xl font-extrabold flex items-center justify-center shadow-lg`}>{tObj.initials}</div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h1 className="text-2xl md:text-3xl font-extrabold">{tObj.name}</h1>
+                      {tObj.verified && <Badge variant="emerald">✓ Verified Scholar</Badge>}
+                    </div>
+                    <p className="text-emerald-700 dark:text-emerald-400 font-semibold">{tObj.title}</p>
+                    <p className="text-xs text-slate-500 mt-1">📍 {tObj.city}, {tObj.country} · {tObj.exp} Years Experience · ★ {tObj.rating} ({tObj.reviews} Reviews)</p>
+                  </div>
+                </div>
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{tObj.bio}</p>
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70">
+                    <div className="font-bold text-sm mb-2">Islamic & Ijazah Credentials</div>
+                    <ul className="text-xs space-y-1 text-slate-600 dark:text-slate-300">{tObj.islamic.map((q,i)=><li key={i}>• {q}</li>)}</ul>
+                  </div>
+                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70">
+                    <div className="font-bold text-sm mb-2">Academic Qualifications</div>
+                    <ul className="text-xs space-y-1 text-slate-600 dark:text-slate-300">{tObj.academic.map((q,i)=><li key={i}>• {q}</li>)}</ul>
+                  </div>
+                </div>
+                <div>
+                  <div className="font-bold text-sm mb-2">Courses Taught by {tObj.name}</div>
+                  <div className="grid sm:grid-cols-2 gap-4">{tCourses.map(c => <CourseCard key={c.id} c={c} />)}</div>
+                </div>
+              </div>
+              <div className="space-y-4">
+                <div className="p-5 rounded-2xl bg-slate-900 text-white space-y-3">
+                  <div className="flex items-center justify-between"><span className="text-xs text-amber-300 font-semibold">Introduction Video</span><span className="text-xs font-mono">02:45</span></div>
+                  <div onClick={() => setIntroVideoTeacher(tObj)} className="h-36 rounded-xl bg-gradient-to-br from-emerald-900 to-slate-800 border border-white/10 flex flex-col items-center justify-center cursor-pointer hover:brightness-110 transition">
+                    <div className="w-12 h-12 rounded-full bg-goldBrand-400 text-slate-950 flex items-center justify-center text-lg font-bold shadow-lg">▶</div>
+                    <span className="text-xs mt-2">Preview Scholar Introduction</span>
+                  </div>
+                </div>
+                <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                  <div className="flex justify-between items-center"><span className="font-bold">1-on-1 Hourly Rate</span><span className="text-2xl font-extrabold text-emerald-700 dark:text-emerald-400">${tObj.rate}/hr</span></div>
+                  <div className="text-xs text-slate-500">Available Hours ({tObj.tz}):</div>
+                  <div className="flex flex-wrap gap-1.5">{tObj.avail.map((a,i)=><Badge key={i} variant="neutral">{a}</Badge>)}</div>
+                  <div className="grid grid-cols-2 gap-2 pt-2">
+                    <Btn size="sm" onClick={() => openTrialModal(`1-on-1 Trial with ${tObj.name}`)}>Request Trial</Btn>
+                    <Btn size="sm" variant="outline" onClick={() => addToast(`Demo inquiry sent to ${tObj.name}`)}>Contact</Btn>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <Modal open={!!introVideoTeacher} onClose={() => setIntroVideoTeacher(null)} title={`Scholar Intro — ${introVideoTeacher?.name}`}>
+              <div className="aspect-video rounded-xl bg-slate-950 flex flex-col items-center justify-center text-white p-6 text-center space-y-3">
+                <div className="w-16 h-16 rounded-full bg-emerald-700 flex items-center justify-center text-2xl">🎓</div>
+                <p className="font-bold">{introVideoTeacher?.name}</p>
+                <p className="text-xs text-slate-400 max-w-sm">Preview UI player for Phase 1. In production, streams the teacher's verified introduction video in HD.</p>
+              </div>
+            </Modal>
+          </div>
+        );
+      }
+
+      // --- COURSES MARKETPLACE PAGE ---
+      if (route === '/courses') {
+        const categories = ['All', 'Quran & Tajweed', 'Hifz', 'Arabic Language', 'Islamic Studies', 'Fiqh & Hadith', 'Kids Academy'];
+        return (
+          <div className="max-w-7xl mx-auto px-4 py-10 space-y-8">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+              <div>
+                <Badge variant="gold">15 Accredited Courses</Badge>
+                <h1 className="text-3xl font-extrabold mt-2">Course Marketplace</h1>
+                <p className="text-sm text-slate-500">Filter by category, level, class format, language, price, and rating.</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <select value={sortBy} onChange={e => setSortBy(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+                  <option value="popular">Sort: Popularity</option>
+                  <option value="rating">Sort: Highest Rated</option>
+                  <option value="price-asc">Sort: Price Low → High</option>
+                  <option value="price-desc">Sort: Price High → Low</option>
+                </select>
+                <Btn size="sm" variant={viewMode === 'grid' ? 'primary' : 'outline'} onClick={() => setViewMode('grid')}>Grid</Btn>
+                <Btn size="sm" variant={viewMode === 'list' ? 'primary' : 'outline'} onClick={() => setViewMode('list')}>List</Btn>
+              </div>
+            </div>
+
+            <div className="grid lg:grid-cols-4 gap-6">
+              <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-5 h-fit">
+                <div>
+                  <label className="text-xs font-bold uppercase text-slate-500">Search</label>
+                  <input value={searchQ} onChange={e => setSearchQ(e.target.value)} placeholder="Search course or scholar..." className="w-full mt-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+                </div>
+                <div>
+                  <label className="text-xs font-bold uppercase text-slate-500">Category</label>
+                  <div className="mt-2 space-y-1">
+                    {categories.map(cat => (
+                      <button key={cat} onClick={() => setCatFilter(cat)} className={`w-full text-start px-3 py-1.5 rounded-lg text-xs font-semibold transition ${catFilter === cat ? 'bg-[#064E3B] text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}>{cat}</button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs font-bold uppercase text-slate-500">Level</label>
+                  <select value={levelFilter} onChange={e => setLevelFilter(e.target.value)} className="w-full mt-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                    <option value="All">All Levels</option><option>Beginner</option><option>Intermediate</option><option>Advanced</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-bold uppercase text-slate-500">Class Format</label>
+                  <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="w-full mt-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                    <option value="All">All Formats</option><option>One-to-One</option><option>Group</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-bold uppercase text-slate-500">Max Price: ${maxPrice}/mo</label>
+                  <input type="range" min="40" max="150" value={maxPrice} onChange={e => setMaxPrice(Number(e.target.value))} className="w-full mt-2 accent-emerald-700" />
+                </div>
+                <Btn variant="outline" size="sm" className="w-full" onClick={() => { setSearchQ(''); setCatFilter('All'); setLevelFilter('All'); setTypeFilter('All'); setMaxPrice(150); }}>Reset Filters</Btn>
+              </div>
+              <div className={`lg:col-span-3 grid gap-5 ${viewMode === 'grid' ? 'md:grid-cols-2 xl:grid-cols-3' : 'grid-cols-1'}`}>
+                {filteredCourses.map(c => <CourseCard key={c.id} c={c} />)}
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      // --- TEACHER DIRECTORY ---
+      if (route === '/teachers') {
+        return (
+          <div className="max-w-7xl mx-auto px-4 py-10 space-y-6">
+            <div>
+              <Badge variant="emerald">Certified Global Faculty</Badge>
+              <h1 className="text-3xl font-extrabold mt-2">Teacher Directory</h1>
+              <p className="text-sm text-slate-500">Browse verified Al-Azhar, Madinah, and Ijazah-holding scholars.</p>
+            </div>
+            <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 grid sm:grid-cols-4 gap-3">
+              <input value={searchQ} onChange={e => setSearchQ(e.target.value)} placeholder="Search scholar or specialty..." className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+              <select value={tSubjFilter} onChange={e => setTSubjFilter(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                <option value="All">All Subjects</option><option>Quran & Tajweed</option><option>Hifz</option><option>Arabic Language</option><option>Fiqh & Hadith</option><option>Kids Academy</option>
+              </select>
+              <select value={tLangFilter} onChange={e => setTLangFilter(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                <option value="All">All Languages</option><option>English</option><option>Arabic</option><option>Urdu</option>
+              </select>
+              <select value={tCountryFilter} onChange={e => setTCountryFilter(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                <option value="All">All Countries</option><option>Egypt</option><option>UK</option><option>Saudi Arabia</option><option>Pakistan</option><option>Canada</option><option>UAE</option>
+              </select>
+            </div>
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {filteredTeachers.map(x => (
+                <div key={x.id} className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between space-y-4">
+                  <div>
+                    <div className="flex items-center gap-3">
+                      <div className={`w-14 h-14 rounded-2xl ${x.color} text-white font-bold text-lg flex items-center justify-center shrink-0`}>{x.initials}</div>
+                      <div>
+                        <div className="font-bold text-slate-900 dark:text-white">{x.name}</div>
+                        <div className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold">{x.title}</div>
+                        <div className="text-[11px] text-slate-500">📍 {x.city}, {x.country} · ★ {x.rating}</div>
+                      </div>
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-3 line-clamp-2">{x.bio}</p>
+                    <div className="flex flex-wrap gap-1.5 mt-3">{x.specs.map((s,i)=><Badge key={i} variant="neutral">{s}</Badge>)}</div>
+                  </div>
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                    <span className="font-extrabold text-[#064E3B] dark:text-emerald-400">${x.rate}/hr</span>
+                    <div className="flex gap-2">
+                      <Btn size="sm" variant="outline" onClick={() => { setSelectedTeacherId(x.id); navigate('/teacher-profile'); }}>Profile</Btn>
+                      <Btn size="sm" onClick={() => openTrialModal(`Trial with ${x.name}`)}>Book Trial</Btn>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      }
+
+      // --- ABOUT, PRICING, BLOG, CONTACT, LEGAL, AUTH PAGES ---
+      if (route === '/about') {
+        return (
+          <div className="max-w-6xl mx-auto px-4 py-12 space-y-10">
+            <div className="text-center max-w-3xl mx-auto space-y-3">
+              <Badge variant="gold">Our Mission, Vision & Methodology</Badge>
+              <h1 className="text-4xl font-extrabold">Bridging Classical Sanad with Modern EdTech</h1>
+              <p className="text-slate-600 dark:text-slate-300">Darul Hikmah International Academy preserves traditional chain-of-transmission (Sanad) scholarship while equipping families globally with a distraction-free virtual classroom.</p>
+            </div>
+            <div className="grid md:grid-cols-3 gap-6">
+              {[
+                ['Our Mission', 'Deliver authentic, warm, and accessible Quranic and Islamic education to every household worldwide.'],
+                ['Our Vision', 'Be the most trusted international Islamic academic institution combining scholarly rigor with modern SaaS excellence.'],
+                ['Teaching Methodology', 'Diagnostic placement, interactive whiteboard annotation, spaced-repetition Hifz anchors, and continuous parent progress reporting.'],
+              ].map(([h, p], i) => (
+                <div key={i} className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
+                  <h3 className="font-bold text-lg text-[#064E3B] dark:text-emerald-400">{h}</h3>
+                  <p className="text-sm text-slate-600 dark:text-slate-300">{p}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      }
+
+      if (route === '/pricing') {
+        return (
+          <div className="max-w-6xl mx-auto px-4 py-12 space-y-8">
+            <div className="text-center space-y-2">
+              <Badge variant="gold">Transparent Tuition Plans</Badge>
+              <h1 className="text-3xl font-extrabold">Flexible Plans for Families & Serious Students</h1>
+            </div>
+            <div className="grid md:grid-cols-3 gap-6">
+              {[
+                { name: 'Group Circle', price: 59, desc: 'Small interactive cohorts (max 8 students)', feats: ['2 Live Classes / Week', 'Interactive Whiteboard & Slides', 'Recorded Library Access', 'Monthly Progress Report'], pop: false },
+                { name: '1-on-1 Scholar Track', price: 89, desc: 'Dedicated personal teacher & flexible schedule', feats: ['3 Private Classes / Week', 'Custom Tajweed / Hifz Plan', '1-on-1 Virtual Classroom', 'Free Rescheduling & Sibling Discount'], pop: true },
+                { name: 'Intensive Ijazah & Hifz', price: 129, desc: 'Accelerated mastery with senior Al-Azhar scholars', feats: ['5 Private Sessions / Week', 'Sanad Evaluation & Viva', 'Priority Scholar Assignment', 'Verified Academy Certificate'], pop: false },
+              ].map((p, i) => (
+                <div key={i} className={`rounded-3xl p-7 border ${p.pop ? 'bg-[#064E3B] text-white border-goldBrand-400 shadow-xl scale-[1.02]' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'} flex flex-col justify-between space-y-6`}>
+                  <div>
+                    {p.pop && <Badge variant="gold">Most Popular</Badge>}
+                    <h3 className="text-xl font-extrabold mt-2">{p.name}</h3>
+                    <p className={`text-xs mt-1 ${p.pop ? 'text-emerald-100' : 'text-slate-500'}`}>{p.desc}</p>
+                    <div className="text-4xl font-extrabold mt-4">${p.price}<span className="text-sm font-normal opacity-75">/mo</span></div>
+                    <ul className="mt-5 space-y-2 text-sm">{p.feats.map((f, j) => <li key={j}>✓ {f}</li>)}</ul>
+                  </div>
+                  <Btn variant={p.pop ? 'gold' : 'primary'} onClick={() => openTrialModal(p.name)}>Start Free Trial</Btn>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      }
+
+      if (route === '/blog') {
+        return (
+          <div className="max-w-6xl mx-auto px-4 py-12 space-y-8">
+            <h1 className="text-3xl font-extrabold">Academy Journal & Reflections</h1>
+            <div className="grid md:grid-cols-3 gap-6">
+              {blogs.map(b => (
+                <div key={b.id} className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 flex flex-col justify-between space-y-4">
+                  <div>
+                    <Badge variant="emerald">{b.cat}</Badge>
+                    <h3 className="font-bold text-lg mt-3">{b.title}</h3>
+                    <p className="text-xs text-slate-500 mt-1">{b.author} · {b.date} · {b.read}</p>
+                    <p className="text-sm text-slate-600 dark:text-slate-300 mt-3 line-clamp-3">{b.body}</p>
+                  </div>
+                  <Btn variant="outline" size="sm" onClick={() => setActiveBlog(b)}>Read Full Article</Btn>
+                </div>
+              ))}
+            </div>
+            <Modal open={!!activeBlog} onClose={() => setActiveBlog(null)} title={activeBlog?.title || ''}>
+              <div className="space-y-3 text-sm text-slate-600 dark:text-slate-300">
+                <div className="text-xs text-slate-400">By {activeBlog?.author} · {activeBlog?.date}</div>
+                <p className="leading-relaxed">{activeBlog?.body}</p>
+                <p className="leading-relaxed">Join our upcoming live sessions to apply these methods directly with certified Darul Hikmah faculty.</p>
+              </div>
+            </Modal>
+          </div>
+        );
+      }
+
+      if (route === '/contact') {
+        return (
+          <div className="max-w-4xl mx-auto px-4 py-12">
+            <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 border border-slate-200 dark:border-slate-800 grid md:grid-cols-2 gap-8">
+              <div className="space-y-4">
+                <Badge variant="emerald">Global Admissions Desk</Badge>
+                <h1 className="text-3xl font-extrabold">Contact Us</h1>
+                <p className="text-sm text-slate-500">Questions about curriculum, family discounts, or female scholar availability? Reach our advisors 24/7.</p>
+                <div className="text-sm space-y-2 pt-2">
+                  <div>📧 admissions@darulhikmah.edu</div>
+                  <div>📞 +44 20 7946 0192 (UK) · +1 312 555 0144 (US)</div>
+                  <div>🌍 Serving 42+ Countries across all time zones</div>
+                </div>
+              </div>
+              <form onSubmit={e => { e.preventDefault(); addToast('Inquiry submitted (Demo Preview)'); }} className="space-y-3">
+                <input required placeholder="Full Name" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+                <input required type="email" placeholder="Email Address" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+                <textarea required rows="4" placeholder="How can our academic advisors help?" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"></textarea>
+                <Btn type="submit" className="w-full">Send Message</Btn>
+              </form>
+            </div>
+          </div>
+        );
+      }
+
+      if (route === '/legal') {
+        return (
+          <div className="max-w-4xl mx-auto px-4 py-12 space-y-6">
+            <h1 className="text-3xl font-extrabold">Privacy Policy, Terms & Refund Policy</h1>
+            {[
+              ['Privacy & Child Safety Policy', 'All live classes are encrypted and moderated. Female-only and youth sessions follow strict safeguarding protocols with optional parent observer access.'],
+              ['Terms & Academic Conduct', 'Students and teachers agree to uphold Islamic adab, punctuality, and academic integrity inside virtual classrooms.'],
+              ['100% Satisfaction & Refund Policy', 'Unused monthly sessions may be rescheduled up to 6 hours prior or refunded within 14 days of initial enrollment.'],
+            ].map(([h, p], i) => (
+              <div key={i} className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800">
+                <h3 className="font-bold text-lg mb-1">{h}</h3><p className="text-sm text-slate-600 dark:text-slate-300">{p}</p>
+              </div>
+            ))}
+          </div>
+        );
+      }
+
+      if (route === '/auth') {
+        return (
+          <div className="max-w-lg mx-auto px-4 py-12">
+            <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 border border-slate-200 dark:border-slate-800 shadow-lg space-y-5">
+              <div className="flex gap-2 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-xs font-bold">
+                {[['login','Login'],['register','Register'],['forgot','Forgot Password'],['verify','Email Verify']].map(([k,l]) => (
+                  <button key={k} onClick={() => { setAuthTab(k); setAuthDone(false); }} className={`flex-1 py-2 rounded-lg transition ${authTab===k ? 'bg-white dark:bg-slate-900 shadow text-[#064E3B] dark:text-emerald-400' : 'text-slate-500'}`}>{l}</button>
+                ))}
+              </div>
+              {authDone ? (
+                <div className="text-center py-6 space-y-3">
+                  <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 mx-auto flex items-center justify-center text-2xl">✓</div>
+                  <h3 className="font-bold text-lg">Registration / Verification Preview Complete</h3>
+                  <p className="text-xs text-slate-500">In Phase 1, jump directly into any portal below to explore all dashboards.</p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Btn size="sm" onClick={() => setPortal('student')}>Student Portal</Btn>
+                    <Btn size="sm" variant="secondary" onClick={() => setPortal('teacher')}>Teacher Portal</Btn>
+                    <Btn size="sm" variant="gold" onClick={() => setPortal('admin')}>Super Admin</Btn>
+                  </div>
+                </div>
+              ) : (
+                <form onSubmit={e => { e.preventDefault(); setAuthDone(true); addToast('Demo authentication flow completed'); }} className="space-y-3">
+                  {authTab === 'register' && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <Btn type="button" size="sm" variant={regRole==='student'?'primary':'outline'} onClick={()=>setRegRole('student')}>Student Account</Btn>
+                      <Btn type="button" size="sm" variant={regRole==='teacher'?'primary':'outline'} onClick={()=>setRegRole('teacher')}>Teacher Application</Btn>
+                    </div>
+                  )}
+                  {authTab === 'register' && <input required placeholder="Full Legal Name" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />}
+                  {authTab !== 'verify' && <input required type="email" placeholder="Email Address" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />}
+                  {(authTab === 'login' || authTab === 'register') && <input required type="password" placeholder="Password" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />}
+                  {authTab === 'register' && regRole === 'teacher' && <input placeholder="Ijazah / University Qualification" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />}
+                  {authTab === 'verify' && <input required placeholder="Enter 6-digit OTP Code (e.g. 482910)" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm text-center font-mono tracking-widest" />}
+                  <Btn type="submit" className="w-full">{authTab==='login'?'Sign In (Demo)':authTab==='register'?'Complete Registration':authTab==='forgot'?'Send Reset Link':'Verify Email'}</Btn>
+                </form>
+              )}
+            </div>
+          </div>
+        );
+      }
+
+      // --- HOMEPAGE (34 COMPLETE SECTIONS) ---
+      return (
+        <div className="space-y-20 pb-16">
+          {/* Hero Section + Search Bar + Islamic Visual */}
+          <section className="relative overflow-hidden bg-gradient-to-br from-[#022C22] via-[#064E3B] to-[#0F172A] text-white islamic-grid">
+            <div className="max-w-7xl mx-auto px-4 py-16 md:py-24 grid lg:grid-cols-12 gap-10 items-center">
+              <div className="lg:col-span-7 space-y-6">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-goldBrand-400/40 text-goldBrand-300 text-xs font-semibold">
+                  <span>✦</span> Accredited Online Quran, Arabic & Islamic Sciences
+                </div>
+                <h1 className="text-3xl md:text-5xl font-extrabold leading-tight">{t.heroTitle}</h1>
+                <p className="text-slate-200 text-base md:text-lg max-w-2xl">{t.heroDesc}</p>
+                <div className="flex flex-wrap gap-3">
+                  <Btn variant="gold" size="lg" onClick={() => openTrialModal('Free Assessment Class')}>{t.trial}</Btn>
+                  <Btn variant="outline" size="lg" className="!border-white/30 !text-white hover:!bg-white/10" onClick={() => navigate('/courses')}>{t.explore}</Btn>
+                </div>
+                {/* Course Search Bar */}
+                <form onSubmit={e => { e.preventDefault(); navigate('/courses'); }} className="bg-white dark:bg-slate-900 p-2 rounded-2xl shadow-xl flex flex-col sm:flex-row gap-2 max-w-xl">
+                  <input value={searchQ} onChange={e => setSearchQ(e.target.value)} placeholder={t.searchPh} className="flex-1 px-4 py-2.5 text-sm text-slate-900 dark:text-white bg-transparent outline-none" />
+                  <Btn type="submit">Search</Btn>
+                </form>
+              </div>
+              {/* Islamic Educational Visual Card */}
+              <div className="lg:col-span-5">
+                <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-3xl p-6 space-y-5 shadow-2xl">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-goldBrand-300">LIVE VIRTUAL CLASSROOM PREVIEW</span>
+                    <span className="flex items-center gap-1.5 text-xs bg-rose-500/20 text-rose-200 px-2.5 py-0.5 rounded-full"><span className="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span>Live Now</span>
+                  </div>
+                  <div className="rounded-2xl bg-[#0F172A]/90 p-5 text-center border border-goldBrand-400/20 space-y-2">
+                    <div className="font-arabic text-2xl md:text-3xl text-goldBrand-300">وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا</div>
+                    <div className="text-xs text-slate-300">"And recite the Quran with measured recitation." (73:4)</div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-3 text-center">
+                    <div className="bg-white/5 rounded-xl p-3"><div className="text-xl font-extrabold text-goldBrand-300">42+</div><div className="text-[11px] text-slate-300">Countries</div></div>
+                    <div className="bg-white/5 rounded-xl p-3"><div className="text-xl font-extrabold text-emerald-300">98.4%</div><div className="text-[11px] text-slate-300">Satisfaction</div></div>
+                    <div className="bg-white/5 rounded-xl p-3"><div className="text-xl font-extrabold text-white">1-on-1</div><div className="text-[11px] text-slate-300">& Group</div></div>
+                  </div>
+                  <Btn variant="gold" className="w-full" onClick={() => setPortal('classroom')}>Enter Interactive Classroom Demo →</Btn>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Popular Categories */}
+          <section className="max-w-7xl mx-auto px-4 space-y-6">
+            <div className="flex items-end justify-between">
+              <div><Badge variant="emerald">Academic Tracks</Badge><h2 className="text-2xl md:text-3xl font-extrabold mt-2">Popular Course Categories</h2></div>
+              <Btn variant="ghost" onClick={() => navigate('/courses')}>View All →</Btn>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+              {[['📖','Quran & Tajweed','4 Courses'],['🕌','Hifz Memorization','2 Courses'],['✍️','Arabic Language','3 Courses'],['⚖️','Fiqh & Hadith','2 Courses'],['🌙','Islamic Studies','2 Courses'],['🌟','Kids Academy','2 Courses']].map(([ic, title, cnt]) => (
+                <button key={title} onClick={() => { setCatFilter(title === 'Hifz Memorization' ? 'Hifz' : title); navigate('/courses'); }} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-600 transition text-start space-y-2 shadow-sm">
+                  <div className="text-2xl">{ic}</div>
+                  <div className="font-bold text-sm">{title}</div>
+                  <div className="text-xs text-slate-500">{cnt}</div>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {/* Featured Courses */}
+          <section className="max-w-7xl mx-auto px-4 space-y-6">
+            <div className="flex items-end justify-between">
+              <div><Badge variant="gold">Top Rated Programs</Badge><h2 className="text-2xl md:text-3xl font-extrabold mt-2">Featured Courses</h2></div>
+              <Btn variant="outline" onClick={() => navigate('/courses')}>Explore 15 Courses</Btn>
+            </div>
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {courses.filter(c => c.featured).slice(0, 6).map(c => <CourseCard key={c.id} c={c} />)}
+            </div>
+          </section>
+
+          {/* Dedicated Quran, Arabic & Islamic Studies Learning Tracks + 1-on-1 vs Group */}
+          <section className="bg-slate-900 text-white py-16">
+            <div className="max-w-7xl mx-auto px-4 space-y-10">
+              <div className="text-center max-w-2xl mx-auto space-y-2">
+                <Badge variant="gold">Structured Curriculum Pillars</Badge>
+                <h2 className="text-3xl font-extrabold">Three Core Sacred Disciplines</h2>
+              </div>
+              <div className="grid md:grid-cols-3 gap-6">
+                {[
+                  ['Quran & Tajweed Wing', 'From Noorani Qaida & fluent Nazra to full Hifz and Ten Qira’at Ijazah with connected Sanad.', 'bg-emerald-950 border-emerald-800'],
+                  ['Classical & Quranic Arabic', 'Madinah University track, Nahw, Sarf, and direct Quranic comprehension without translation.', 'bg-slate-800 border-slate-700'],
+                  ['Islamic Studies & Fiqh', 'Seerah, Aqeedah, 40 Hadith, and practical Fiqh tailored for adults, teens, and children.', 'bg-amber-950/50 border-amber-800/60'],
+                ].map(([h, d, cls]) => (
+                  <div key={h} className={`p-7 rounded-3xl border ${cls} space-y-3`}>
+                    <h3 className="text-xl font-bold text-goldBrand-300">{h}</h3>
+                    <p className="text-sm text-slate-300 leading-relaxed">{d}</p>
+                  </div>
+                ))}
+              </div>
+              <div className="grid md:grid-cols-2 gap-6">
+                <div className="p-7 rounded-3xl bg-white/5 border border-white/10 space-y-2">
+                  <h3 className="text-xl font-bold">One-to-One Personalized Coaching</h3>
+                  <p className="text-sm text-slate-300">100% teacher attention, custom pace, flexible global time zones, and private audio/whiteboard Tajweed correction.</p>
+                </div>
+                <div className="p-7 rounded-3xl bg-white/5 border border-white/10 space-y-2">
+                  <h3 className="text-xl font-bold">Interactive Small Group Circles</h3>
+                  <p className="text-sm text-slate-300">Peer motivation in curated cohorts of 4–8 students with structured Q&A, group slides, and recorded revision.</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Popular Teachers */}
+          <section className="max-w-7xl mx-auto px-4 space-y-6">
+            <div className="flex items-end justify-between">
+              <div><Badge variant="emerald">Al-Azhar & Madinah Alumni</Badge><h2 className="text-2xl md:text-3xl font-extrabold mt-2">Popular Scholars & Teachers</h2></div>
+              <Btn variant="outline" onClick={() => navigate('/teachers')}>All 10 Teachers</Btn>
+            </div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {teachers.slice(0, 4).map(x => (
+                <div key={x.id} onClick={() => { setSelectedTeacherId(x.id); navigate('/teacher-profile'); }} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 cursor-pointer hover:shadow-md transition space-y-3">
+                  <div className={`w-14 h-14 rounded-2xl ${x.color} text-white font-bold flex items-center justify-center text-lg`}>{x.initials}</div>
+                  <div>
+                    <div className="font-bold text-sm">{x.name}</div>
+                    <div className="text-xs text-emerald-700 dark:text-emerald-400">{x.title}</div>
+                  </div>
+                  <div className="text-xs text-slate-500">★ {x.rating} · {x.exp} yrs exp · {x.country}</div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* How It Works & Why Choose Us & Success Stats */}
+          <section className="max-w-7xl mx-auto px-4 grid lg:grid-cols-2 gap-10 items-center">
+            <div className="space-y-5">
+              <Badge variant="gold">Seamless Onboarding</Badge>
+              <h2 className="text-3xl font-extrabold">How Online Learning Works</h2>
+              <div className="space-y-4">
+                {[
+                  ['1. Book Free Diagnostic Trial', 'Choose your track and take a 30-minute placement assessment with a certified scholar.'],
+                  ['2. Receive Custom Study Roadmap', 'Get matched with a male or female scholar suited to your age, language, and time zone.'],
+                  ['3. Learn Inside Our Virtual Classroom', 'Attend live HD classes with interactive Quranic whiteboard, slides, and instant recordings.'],
+                ].map(([h, p]) => (
+                  <div key={h} className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    <div className="font-bold text-sm text-[#064E3B] dark:text-emerald-400">{h}</div>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">{p}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="bg-gradient-to-br from-[#064E3B] to-[#0F172A] text-white p-8 rounded-3xl space-y-6">
+              <h3 className="text-2xl font-extrabold">Global Student Success</h3>
+              <div className="grid grid-cols-2 gap-4">
+                {[['12,400+','Active & Alumni Students'],['148,000+','Live Classes Delivered'],['340+','Ijazahs & Certifications'],['4.95 / 5','Verified Parent Rating']].map(([n, l]) => (
+                  <div key={l} className="bg-white/10 rounded-2xl p-4"><div className="text-2xl font-extrabold text-goldBrand-300">{n}</div><div className="text-xs text-slate-200 mt-1">{l}</div></div>
+                ))}
+              </div>
+              <div className="text-xs text-emerald-100">Why families choose us: Verified female & male faculty · Dedicated Parent Portal · Interactive Whiteboard · Zero third-party Zoom links.</div>
+            </div>
+          </section>
+
+          {/* Testimonials & FAQ */}
+          <section className="max-w-7xl mx-auto px-4 grid lg:grid-cols-2 gap-10">
+            <div className="space-y-4">
+              <Badge variant="emerald">Parent & Student Reviews</Badge>
+              <h2 className="text-2xl font-extrabold">Trusted by Families Worldwide</h2>
+              {[
+                ['Omar Al-Khattab · Chicago, USA', 'My two children look forward to every Tajweed session with Ustadha Maryam. The built-in whiteboard makes every Makhraj visual.'],
+                ['Dr. Salma Al-Mansoor · London, UK', 'As a physician, the 20-minute structured Hifz Muraja’ah track helped me finally retain 15 Juz consistently.'],
+              ].map(([who, quote]) => (
+                <div key={who} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="text-amber-500 text-xs font-bold">★★★★★</div>
+                  <p className="text-sm text-slate-700 dark:text-slate-200">"{quote}"</p>
+                  <div className="text-xs font-bold text-slate-500">{who}</div>
+                </div>
+              ))}
+            </div>
+            <div className="space-y-4">
+              <Badge variant="gold">Help Center</Badge>
+              <h2 className="text-2xl font-extrabold">Frequently Asked Questions</h2>
+              <div className="space-y-2">
+                {INITIAL_FAQS.map((f, i) => (
+                  <div key={i} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+                    <button onClick={() => setOpenFaq(openFaq === i ? -1 : i)} className="w-full px-5 py-3.5 text-start font-bold text-sm flex justify-between items-center">
+                      <span>{f.q}</span><span>{openFaq === i ? '−' : '+'}</span>
+                    </button>
+                    {openFaq === i && <div className="px-5 pb-4 text-xs text-slate-600 dark:text-slate-300">{f.a}</div>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Free Trial CTA + Newsletter */}
+          <section className="max-w-7xl mx-auto px-4">
+            <div className="bg-gradient-to-r from-[#064E3B] to-[#047857] rounded-3xl p-8 md:p-12 text-white flex flex-col md:flex-row items-center justify-between gap-6">
+              <div className="space-y-2 max-w-xl">
+                <h2 className="text-2xl md:text-3xl font-extrabold">Experience a Live Class Free of Charge</h2>
+                <p className="text-sm text-emerald-100">Meet your scholar, test the interactive virtual classroom, and receive a personalized curriculum plan.</p>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                <Btn variant="gold" size="lg" onClick={() => openTrialModal('Free Trial Assessment')}>Book Free Trial</Btn>
+                <form onSubmit={e => { e.preventDefault(); addToast('Subscribed to Academy Newsletter!'); }} className="flex bg-white/15 rounded-xl p-1">
+                  <input required type="email" placeholder="Newsletter email..." className="bg-transparent px-3 text-xs placeholder:text-emerald-100 outline-none w-44" />
+                  <Btn size="sm" variant="secondary" type="submit">Subscribe</Btn>
+                </form>
+              </div>
+            </div>
+          </section>
+        </div>
+      );
+    };
+
+    // ==================== 5. SUPER ADMIN PANEL ====================
+    const AdminPanel = () => {
+      const { teachers, setTeachers, students, setStudents, courses, setCourses, classes, payments, addToast, setPortal, setActiveClassId } = useApp();
+      const [tab, setTab] = useState('overview');
+      const [collapsed, setCollapsed] = useState(false);
+      const [selectedTeacher, setSelectedTeacher] = useState(null);
+      const [selectedStudent, setSelectedStudent] = useState(null);
+      const [selectedClass, setSelectedClass] = useState(null);
+      const [addCourseOpen, setAddCourseOpen] = useState(false);
+      const [newCourseTitle, setNewCourseTitle] = useState('');
+      const [settingIdx, setSettingIdx] = useState(0);
+      const [settingsSaved, setSettingsSaved] = useState({});
+      const [calView, setCalView] = useState('weekly');
+      const [cmsPreview, setCmsPreview] = useState(false);
+      const [cmsSections, setCmsSections] = useState([
+        { id: 'cms1', name: 'Hero Banner & Islamic Calligraphy Stage', visible: true, headline: 'Authentic Islamic & Quranic Education' },
+        { id: 'cms2', name: 'Popular Categories & Academic Tracks', visible: true, headline: '6 Core Academy Disciplines' },
+        { id: 'cms3', name: 'Featured Courses Marketplace Grid', visible: true, headline: 'Top Accredited Courses' },
+        { id: 'cms4', name: 'Verified Scholars Showcase', visible: true, headline: 'Al-Azhar & Madinah Faculty' },
+        { id: 'cms5', name: 'Free Trial & Family Tuition Banner', visible: true, headline: 'Book Your Free Trial Today' },
+      ]);
+      const [rbac, setRbac] = useState({
+        'Super Admin': { create: true, read: true, update: true, del: true, approve: true, finance: true, reports: true },
+        'Admin': { create: true, read: true, update: true, del: false, approve: true, finance: true, reports: true },
+        'Manager': { create: true, read: true, update: true, del: false, approve: false, finance: false, reports: true },
+        'Teacher': { create: true, read: true, update: true, del: false, approve: false, finance: false, reports: false },
+        'Student': { create: false, read: true, update: false, del: false, approve: false, finance: false, reports: false },
+      });
+
+      const navItems = [
+        ['overview','📊 Dashboard'], ['teachers','👳 Teachers (10)'], ['students','🎓 Students (20)'],
+        ['roles','🛡️ Admins & Roles'], ['courses','📚 Courses (15)'], ['classes','🎥 Live Classes'],
+        ['schedule','📅 Scheduling'], ['finance','💳 Financials'], ['academics','📝 Academics'],
+        ['comms','💬 Communications'], ['cms','🎨 Website CMS'], ['settings','⚙️ 30 Settings'],
+      ];
+
+      const toggleTeacherStatus = (id, status) => {
+        setTeachers(prev => prev.map(t => t.id === id ? { ...t, status, verified: status === 'Approved' } : t));
+        addToast(`Teacher status updated to ${status}`);
+      };
+
+      return (
+        <div className="flex min-h-[calc(100vh-64px)]">
+          {/* Sidebar */}
+          <aside className={`${collapsed ? 'w-16' : 'w-64'} bg-[#0F172A] text-slate-200 transition-all duration-200 shrink-0 hidden md:flex flex-col border-e border-slate-800`}>
+            <div className="p-4 flex items-center justify-between border-b border-slate-800">
+              {!collapsed && <span className="text-xs font-extrabold tracking-widest uppercase text-goldBrand-400">Super Admin</span>}
+              <button onClick={() => setCollapsed(!collapsed)} className="p-1.5 rounded-lg hover:bg-slate-800 text-xs">{collapsed ? '→' : '←'}</button>
+            </div>
+            <div className="p-2 space-y-1 flex-1 overflow-y-auto">
+              {navItems.map(([k, l]) => (
+                <button key={k} onClick={() => setTab(k)} className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${tab === k ? 'bg-[#064E3B] text-white shadow' : 'hover:bg-slate-800/80 text-slate-300'}`}>
+                  <span>{l.split(' ')[0]}</span>
+                  {!collapsed && <span className="truncate">{l.split(' ').slice(1).join(' ')}</span>}
+                </button>
+              ))}
+            </div>
+          </aside>
+
+          {/* Main Admin Workspace */}
+          <main className="flex-1 p-4 md:p-6 space-y-6 overflow-x-hidden">
+            {/* Mobile Tab Scroller */}
+            <div className="flex md:hidden gap-2 overflow-x-auto pb-2">
+              {navItems.map(([k, l]) => (
+                <button key={k} onClick={() => setTab(k)} className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap ${tab === k ? 'bg-[#064E3B] text-white' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800'}`}>{l}</button>
+              ))}
+            </div>
+
+            {tab === 'overview' && (
+              <div className="space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div><h1 className="text-2xl font-extrabold">Super Admin Command Overview</h1><p className="text-xs text-slate-500">Live academy telemetry across students, scholars, live classes & tuition</p></div>
+                  <div className="flex gap-2">
+                    <select className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold"><option>Last 30 Days</option><option>This Quarter</option><option>This Year</option></select>
+                    <Btn size="sm" onClick={() => addToast('Executive PDF report exported (Demo)')}>Export Report</Btn>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  <StatCard label="Total Students (Active)" value={`${students.length} (19 Active)`} delta="+14% new registrations" icon="🎓" />
+                  <StatCard label="Teachers (Approved / Pending)" value={`${teachers.length} (8 / 2)`} delta="2 awaiting Ijazah review" icon="👳" accent="gold" />
+                  <StatCard label="Live / Upcoming / Completed" value="1 Live · 10 Up · 5 Done" delta="0 Cancelled today" icon="🎥" />
+                  <StatCard label="Monthly Revenue (Outstanding)" value="$48,920 ($1,420 due)" delta="$21,460 teacher payouts" icon="💳" accent="navy" />
+                </div>
+
+                {/* SVG Analytics Charts */}
+                <div className="grid lg:grid-cols-2 gap-6">
+                  <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                    <div className="flex justify-between items-center"><h3 className="font-bold text-sm">Monthly Revenue & Student Growth</h3><Badge variant="emerald">+18.4% YoY</Badge></div>
+                    <svg viewBox="0 0 400 130" className="w-full h-36">
+                      {[35, 52, 48, 70, 82, 95, 118].map((h, i) => (
+                        <g key={i}>
+                          <rect x={20 + i * 52} y={115 - h} width="26" height={h} rx="6" fill={i === 6 ? '#D4AF37' : '#064E3B'} />
+                          <text x={33 + i * 52} y="128" fontSize="9" textAnchor="middle" fill="#64748B">{['Jun','Jul','Aug','Sep','Oct','Nov','Dec'][i]}</text>
+                        </g>
+                      ))}
+                    </svg>
+                  </div>
+                  <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                    <h3 className="font-bold text-sm">Course Category Popularity & Teacher Performance</h3>
+                    {[['Quran & Tajweed', 88], ['Arabic Language', 72], ['Hifz Memorization', 65], ['Kids Academy', 81], ['Fiqh & Hadith', 54]].map(([lbl, pct]) => (
+                      <div key={lbl} className="space-y-1">
+                        <div className="flex justify-between text-xs"><span>{lbl}</span><span className="font-bold">{pct}%</span></div>
+                        <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div className="h-full bg-gradient-to-r from-[#064E3B] to-[#D4AF37]" style={{ width: `${pct}%` }}></div></div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Recent Activity & Live Class Quick Launch */}
+                <div className="grid lg:grid-cols-2 gap-6">
+                  <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                    <h3 className="font-bold text-sm">Recent Registrations & Payments</h3>
+                    {payments.slice(0, 4).map(p => (
+                      <div key={p.id} className="flex items-center justify-between text-xs py-2 border-b last:border-0 border-slate-100 dark:border-slate-800">
+                        <div><div className="font-bold">{p.student}</div><div className="text-slate-500">{p.course} · {p.method}</div></div>
+                        <div className="text-end"><div className="font-bold">${p.amount}</div><Badge variant={p.status === 'Completed' ? 'emerald' : p.status === 'Pending' ? 'gold' : 'red'}>{p.status}</Badge></div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                    <h3 className="font-bold text-sm">Today's Live & Upcoming Sessions</h3>
+                    {classes.slice(0, 4).map(cl => (
+                      <div key={cl.id} className="flex items-center justify-between text-xs py-2 border-b last:border-0 border-slate-100 dark:border-slate-800">
+                        <div><div className="font-bold">{cl.title}</div><div className="text-slate-500">{cl.teacher} · {cl.time}</div></div>
+                        <Btn size="sm" variant={cl.status === 'Live' ? 'gold' : 'outline'} onClick={() => { setActiveClassId(cl.id); setPortal('classroom'); }}>
+                          {cl.status === 'Live' ? 'Moderate Live' : 'Preview Room'}
+                        </Btn>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {tab === 'teachers' && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap justify-between items-center gap-3">
+                  <h1 className="text-2xl font-extrabold">Teachers Management (10 Scholars)</h1>
+                  <Btn size="sm" onClick={() => addToast('Add Teacher Wizard triggered (Demo)')}>+ Add New Teacher</Btn>
+                </div>
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+                  <table className="w-full text-xs text-start">
+                    <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase">
+                      <tr><th className="p-3 text-start">Scholar</th><th className="p-3 text-start">Country</th><th className="p-3 text-start">Subjects</th><th className="p-3 text-start">Students</th><th className="p-3 text-start">Earnings</th><th className="p-3 text-start">Status</th><th className="p-3 text-end">Actions</th></tr>
+                    </thead>
+                    <tbody>
+                      {teachers.map(t => (
+                        <tr key={t.id} className="border-t border-slate-100 dark:border-slate-800">
+                          <td className="p-3 font-bold">{t.name}<div className="text-[11px] font-normal text-slate-400">{t.email}</div></td>
+                          <td className="p-3">{t.country}</td>
+                          <td className="p-3">{t.subjects.join(', ')}</td>
+                          <td className="p-3">{t.students}</td>
+                          <td className="p-3 font-bold">${t.earned}</td>
+                          <td className="p-3"><Badge variant={t.status === 'Approved' ? 'emerald' : t.status === 'Pending' ? 'gold' : 'red'}>{t.status}</Badge></td>
+                          <td className="p-3 text-end space-x-1 whitespace-nowrap">
+                            <Btn size="sm" variant="outline" onClick={() => setSelectedTeacher(t)}>View</Btn>
+                            {t.status !== 'Approved' && <Btn size="sm" onClick={() => toggleTeacherStatus(t.id, 'Approved')}>Approve</Btn>}
+                            {t.status === 'Approved' && <Btn size="sm" variant="danger" onClick={() => toggleTeacherStatus(t.id, 'Suspended')}>Suspend</Btn>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <Modal open={!!selectedTeacher} onClose={() => setSelectedTeacher(null)} title={`Scholar Verification — ${selectedTeacher?.name}`}>
+                  {selectedTeacher && (
+                    <div className="space-y-3 text-xs">
+                      <p><strong>Bio:</strong> {selectedTeacher.bio}</p>
+                      <p><strong>Academic:</strong> {selectedTeacher.academic.join(' · ')}</p>
+                      <p><strong>Islamic Sanad/Ijazah:</strong> {selectedTeacher.islamic.join(' · ')}</p>
+                      <p><strong>Availability ({selectedTeacher.tz}):</strong> {selectedTeacher.avail.join(', ')}</p>
+                      <div className="flex gap-2 pt-2">
+                        <Btn size="sm" onClick={() => { toggleTeacherStatus(selectedTeacher.id, 'Approved'); setSelectedTeacher(null); }}>Approve & Verify</Btn>
+                        <Btn size="sm" variant="danger" onClick={() => { toggleTeacherStatus(selectedTeacher.id, 'Rejected'); setSelectedTeacher(null); }}>Reject</Btn>
+                      </div>
+                    </div>
+                  )}
+                </Modal>
+              </div>
+            )}
+
+            {tab === 'students' && (
+              <div className="space-y-4">
+                <h1 className="text-2xl font-extrabold">Students Management (20 Global Students)</h1>
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase">
+                      <tr><th className="p-3 text-start">Student</th><th className="p-3 text-start">Location</th><th className="p-3 text-start">Guardian</th><th className="p-3 text-start">Attendance</th><th className="p-3 text-start">Payment</th><th className="p-3 text-start">Status</th><th className="p-3 text-end">Action</th></tr>
+                    </thead>
+                    <tbody>
+                      {students.map(s => (
+                        <tr key={s.id} className="border-t border-slate-100 dark:border-slate-800">
+                          <td className="p-3 font-bold">{s.name}<div className="text-[11px] font-normal text-slate-400">{s.email}</div></td>
+                          <td className="p-3">{s.city}, {s.country}</td>
+                          <td className="p-3">{s.guardian}</td>
+                          <td className="p-3 font-bold text-emerald-600">{s.attendance}%</td>
+                          <td className="p-3"><Badge variant={s.payStatus === 'Up to Date' ? 'emerald' : 'gold'}>{s.payStatus}</Badge></td>
+                          <td className="p-3"><Badge variant={s.status === 'Active' ? 'emerald' : 'red'}>{s.status}</Badge></td>
+                          <td className="p-3 text-end space-x-1">
+                            <Btn size="sm" variant="outline" onClick={() => setSelectedStudent(s)}>History</Btn>
+                            <Btn size="sm" variant={s.status === 'Active' ? 'danger' : 'primary'} onClick={() => { setStudents(p => p.map(x => x.id === s.id ? { ...x, status: x.status === 'Active' ? 'Suspended' : 'Active' } : x)); addToast('Student account status updated'); }}>
+                              {s.status === 'Active' ? 'Suspend' : 'Activate'}
+                            </Btn>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <Modal open={!!selectedStudent} onClose={() => setSelectedStudent(null)} title={`Student Academic Dossier — ${selectedStudent?.name}`}>
+                  {selectedStudent && (
+                    <div className="space-y-2 text-xs">
+                      <div><strong>Guardian:</strong> {selectedStudent.guardian}</div>
+                      <div><strong>Enrolled Courses:</strong> {selectedStudent.courses.length} Active Tracks</div>
+                      <div><strong>Attendance Rate:</strong> {selectedStudent.attendance}% · <strong>Avg Grade:</strong> {selectedStudent.progress}%</div>
+                      <div><strong>Joined:</strong> {selectedStudent.joined}</div>
+                      <Badge variant="emerald">1 Certificate Issued (Viewable in Academics)</Badge>
+                    </div>
+                  )}
+                </Modal>
+              </div>
+            )}
+
+            {tab === 'roles' && (
+              <div className="space-y-4">
+                <h1 className="text-2xl font-extrabold">Administrators & Role Permission Matrix</h1>
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto p-4">
+                  <table className="w-full text-xs">
+                    <thead className="text-slate-500 uppercase border-b border-slate-200 dark:border-slate-800">
+                      <tr><th className="p-3 text-start">Role</th><th className="p-3">Create</th><th className="p-3">Read</th><th className="p-3">Update</th><th className="p-3">Delete</th><th className="p-3">Approve</th><th className="p-3">Financials</th><th className="p-3">Reports</th></tr>
+                    </thead>
+                    <tbody>
+                      {Object.entries(rbac).map(([role, perms]) => (
+                        <tr key={role} className="border-t border-slate-100 dark:border-slate-800">
+                          <td className="p-3 font-bold">{role}</td>
+                          {Object.keys(perms).map(pk => (
+                            <td key={pk} className="p-3 text-center">
+                              <input type="checkbox" checked={perms[pk]} onChange={() => { setRbac(prev => ({ ...prev, [role]: { ...prev[role], [pk]: !prev[role][pk] } })); addToast(`${role} ${pk} permission updated`); }} className="w-4 h-4 accent-emerald-700" />
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {tab === 'courses' && (
+              <div className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <h1 className="text-2xl font-extrabold">Course Management (15 Courses)</h1>
+                  <Btn size="sm" onClick={() => setAddCourseOpen(true)}>+ Create Course</Btn>
+                </div>
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase">
+                      <tr><th className="p-3 text-start">Course</th><th className="p-3 text-start">Category</th><th className="p-3 text-start">Instructor</th><th className="p-3 text-start">Price</th><th className="p-3 text-start">Featured</th><th className="p-3 text-start">Status</th><th className="p-3 text-end">Action</th></tr>
+                    </thead>
+                    <tbody>
+                      {courses.map(c => (
+                        <tr key={c.id} className="border-t border-slate-100 dark:border-slate-800">
+                          <td className="p-3 font-bold">{c.title}</td>
+                          <td className="p-3">{c.category}</td>
+                          <td className="p-3">{c.teacherName}</td>
+                          <td className="p-3 font-bold">${c.price}/mo</td>
+                          <td className="p-3"><button onClick={() => setCourses(p => p.map(x => x.id === c.id ? { ...x, featured: !x.featured } : x))} className="text-amber-500 font-bold">{c.featured ? '★ Featured' : '☆ Standard'}</button></td>
+                          <td className="p-3"><Badge variant={c.status === 'Published' ? 'emerald' : 'gold'}>{c.status}</Badge></td>
+                          <td className="p-3 text-end"><Btn size="sm" variant="outline" onClick={() => { setCourses(p => p.map(x => x.id === c.id ? { ...x, status: 'Published' } : x)); addToast('Course published'); }}>Publish</Btn></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <Modal open={addCourseOpen} onClose={() => setAddCourseOpen(false)} title="Create New Academy Course">
+                  <form onSubmit={e => { e.preventDefault(); if (!newCourseTitle) return; setCourses(p => [{ ...p[0], id: `c${Date.now()}`, title: newCourseTitle, status: 'Published' }, ...p]); setNewCourseTitle(''); setAddCourseOpen(false); addToast('New course created in catalog'); }} className="space-y-3">
+                    <input value={newCourseTitle} onChange={e => setNewCourseTitle(e.target.value)} required placeholder="Course Title (e.g. Advanced Qira’at Shu’bah)" className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+                    <Btn type="submit" className="w-full">Save & Publish Course</Btn>
+                  </form>
+                </Modal>
+              </div>
+            )}
+
+            {tab === 'classes' && (
+              <div className="space-y-4">
+                <h1 className="text-2xl font-extrabold">Live Class Management (10 Upcoming · 5 Completed)</h1>
+                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {classes.map(cl => (
+                    <div key={cl.id} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
+                      <div className="flex justify-between items-center">
+                        <Badge variant={cl.status === 'Live' ? 'red' : cl.status === 'Upcoming' ? 'gold' : 'emerald'}>{cl.status}</Badge>
+                        <span className="text-[11px] font-mono text-slate-400">{cl.type}</span>
+                      </div>
+                      <div className="font-bold text-sm">{cl.title}</div>
+                      <div className="text-xs text-slate-500">{cl.teacher} · {cl.date} {cl.time}</div>
+                      <div className="flex gap-2 pt-2">
+                        <Btn size="sm" variant="outline" onClick={() => setSelectedClass(cl)}>Details Drawer</Btn>
+                        <Btn size="sm" onClick={() => { setActiveClassId(cl.id); setPortal('classroom'); }}>Open Classroom</Btn>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <Modal open={!!selectedClass} onClose={() => setSelectedClass(null)} title={`Class Moderation Drawer — ${selectedClass?.title}`}>
+                  {selectedClass && (
+                    <div className="space-y-2 text-xs">
+                      <p><strong>Course:</strong> {selectedClass.course}</p>
+                      <p><strong>Teacher:</strong> {selectedClass.teacher}</p>
+                      <p><strong>Students ({selectedClass.students.length}):</strong> {selectedClass.students.join(', ')}</p>
+                      <p><strong>Recording Status:</strong> {selectedClass.rec}</p>
+                      <Btn className="w-full mt-3" onClick={() => { setActiveClassId(selectedClass.id); setPortal('classroom'); }}>Enter Room as Moderator</Btn>
+                    </div>
+                  )}
+                </Modal>
+              </div>
+            )}
+
+            {tab === 'schedule' && (
+              <div className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <h1 className="text-2xl font-extrabold">Scheduling & Conflict Engine</h1>
+                  <div className="flex gap-1">{['daily','weekly','monthly'].map(v => <Btn key={v} size="sm" variant={calView===v?'primary':'outline'} onClick={()=>setCalView(v)}>{v.toUpperCase()}</Btn>)}</div>
+                </div>
+                <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 rounded-xl p-3 text-xs flex justify-between items-center">
+                  <span>⚠️ Schedule Conflict Check: 1 Reschedule Request (Ustadha Maryam → Dec 3, 17:00 GMT)</span>
+                  <Btn size="sm" variant="gold" onClick={() => addToast('Reschedule request approved')}>Approve Slot</Btn>
+                </div>
+                <div className="grid grid-cols-7 gap-2 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+                  {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d, i) => (
+                    <div key={d} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800 min-h-[120px] space-y-1">
+                      <div className="text-xs font-bold text-center border-b border-slate-200 dark:border-slate-700 pb-1">{d}</div>
+                      {classes.filter((_, idx) => idx % 7 === i).map(c => (
+                        <div key={c.id} className="p-1.5 rounded-lg bg-[#064E3B] text-white text-[10px]">
+                          <div className="font-bold truncate">{c.time}</div>
+                          <div className="truncate opacity-80">{c.title}</div>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {tab === 'finance' && (
+              <div className="space-y-6">
+                <h1 className="text-2xl font-extrabold">Financial Management & Payment Gateways UI</h1>
+                <div className="grid sm:grid-cols-5 gap-3">
+                  {[['Stripe','Connected UI','emerald'],['PayPal','Connected UI','emerald'],['JazzCash','PKR Visual Ready','gold'],['Easypaisa','PKR Visual Ready','gold'],['Bank Transfer','IBAN Config','blue']].map(([gw, st, v]) => (
+                    <div key={gw} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
+                      <div className="font-bold text-sm">{gw}</div>
+                      <Badge variant={v}>{st}</Badge>
+                      <Btn size="sm" variant="outline" className="w-full" onClick={() => addToast(`${gw} visual configuration modal opened (Phase 1 inactive)`)}>Configure</Btn>
+                    </div>
+                  ))}
+                </div>
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase"><tr><th className="p-3 text-start">Invoice</th><th className="p-3 text-start">Student</th><th className="p-3 text-start">Course</th><th className="p-3 text-start">Gateway</th><th className="p-3 text-start">Amount</th><th className="p-3 text-start">Status</th></tr></thead>
+                    <tbody>
+                      {payments.map(p => (
+                        <tr key={p.id} className="border-t border-slate-100 dark:border-slate-800">
+                          <td className="p-3 font-mono font-bold">{p.inv}</td><td className="p-3">{p.student}</td><td className="p-3">{p.course}</td><td className="p-3">{p.method} ({p.plan})</td><td className="p-3 font-bold">${p.amount}</td>
+                          <td className="p-3"><Badge variant={p.status==='Completed'?'emerald':p.status==='Pending'?'gold':'red'}>{p.status}</Badge></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {tab === 'academics' && (
+              <div className="space-y-4">
+                <h1 className="text-2xl font-extrabold">Academics, Exams, Question Bank & Certificates</h1>
+                <div className="grid md:grid-cols-3 gap-4">
+                  <StatCard label="Pending Grading" value="14 Submissions" icon="📝" />
+                  <StatCard label="Question Bank" value="420 Verified MCQs" icon="❓" accent="gold" />
+                  <StatCard label="Verified Certificates" value="340 Issued" icon="📜" />
+                </div>
+                <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                  <h3 className="font-bold text-sm">Certificate Serial Verification Tool</h3>
+                  <div className="flex gap-2 max-w-md">
+                    <input defaultValue="DH-IJZ-2026-0412" className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono" />
+                    <Btn size="sm" onClick={() => addToast('Verified Authentic: Zayd Ibn Omar — Noorani Qaida Distinction')}>Verify Serial</Btn>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {tab === 'comms' && (
+              <div className="space-y-4">
+                <h1 className="text-2xl font-extrabold">Communications, Email Templates & Support Tickets</h1>
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                    <h3 className="font-bold text-sm">Broadcast Announcement</h3>
+                    <input placeholder="Subject (e.g. Ramadan Schedule Adjustments)" className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
+                    <textarea rows="3" placeholder="Message to all Teachers & Students..." className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"></textarea>
+                    <Btn size="sm" onClick={() => addToast('Announcement queued (Demo)')}>Send Broadcast</Btn>
+                  </div>
+                  <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
+                    <h3 className="font-bold text-sm">Support Tickets & Review Moderation</h3>
+                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs flex justify-between items-center"><span>#TK-204: Timezone shift request (UK → EST)</span><Badge variant="gold">Open</Badge></div>
+                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs flex justify-between items-center"><span>#RV-911: 5★ Parent Review awaiting publish</span><Btn size="sm" onClick={()=>addToast('Review approved')}>Approve</Btn></div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {tab === 'cms' && (
+              <div className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <h1 className="text-2xl font-extrabold">Website Visual CMS Editor</h1>
+                  <div className="flex gap-2">
+                    <Btn size="sm" variant="outline" onClick={() => setCmsSections(p => [...p, { id: `cms${Date.now()}`, name: 'Custom Promotional Block', visible: true, headline: 'New Ramadan Intensive' }])}>+ Add Section</Btn>
+                    <Btn size="sm" variant="gold" onClick={() => setCmsPreview(true)}>Live Preview</Btn>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {cmsSections.map((sec, idx) => (
+                    <div key={sec.id} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-1 flex-1 min-w-[200px]">
+                        <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400">{sec.name}</div>
+                        <input value={sec.headline} onChange={e => setCmsSections(p => p.map(x => x.id === sec.id ? { ...x, headline: e.target.value } : x))} className="w-full px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold" />
+                      </div>
+                      <div className="flex gap-1.5">
+                        <Btn size="sm" variant="outline" disabled={idx === 0} onClick={() => setCmsSections(p => { const n = [...p]; [n[idx-1], n[idx]] = [n[idx], n[idx-1]]; return n; })}>↑</Btn>
+                        <Btn size="sm" variant="outline" disabled={idx === cmsSections.length - 1} onClick={() => setCmsSections(p => { const n = [...p]; [n[idx+1], n[idx]] = [n[idx], n[idx+1]]; return n; })}>↓</Btn>
+                        <Btn size="sm" variant={sec.visible ? 'primary' : 'outline'} onClick={() => setCmsSections(p => p.map(x => x.id === sec.id ? { ...x, visible: !x.visible } : x))}>{sec.visible ? 'Visible' : 'Hidden'}</Btn>
+                        <Btn size="sm" variant="danger" onClick={() => setCmsSections(p => p.filter(x => x.id !== sec.id))}>Delete</Btn>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <Modal open={cmsPreview} onClose={() => setCmsPreview(false)} title="CMS Layout Preview">
+                  <div className="space-y-2">{cmsSections.filter(s=>s.visible).map((s,i)=><div key={s.id} className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs"><strong>{i+1}. {s.name}:</strong> {s.headline}</div>)}</div>
+                </Modal>
+              </div>
+            )}
+
+            {tab === 'settings' && (
+              <div className="space-y-4">
+                <h1 className="text-2xl font-extrabold">Advanced Platform Settings (All 30 Modules)</h1>
+                <div className="grid lg:grid-cols-12 gap-5">
+                  <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-2 max-h-[540px] overflow-y-auto space-y-0.5">
+                    {ADMIN_30_SETTINGS.map((s, idx) => (
+                      <button key={s} onClick={() => setSettingIdx(idx)} className={`w-full text-start px-3 py-2 rounded-xl text-xs font-semibold transition flex justify-between ${settingIdx === idx ? 'bg-[#064E3B] text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+                        <span>{s}</span>
+                        {settingsSaved[idx] && <span className="text-emerald-300">✓</span>}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-5">
+                    <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-3">
+                      <h2 className="font-bold text-lg">{ADMIN_30_SETTINGS[settingIdx]}</h2>
+                      <Badge variant="emerald">Editable Visual Form</Badge>
+                    </div>
+                    <form onSubmit={e => { e.preventDefault(); setSettingsSaved(p => ({ ...p, [settingIdx]: true })); addToast(`${ADMIN_30_SETTINGS[settingIdx]} saved (Demo)`); }} className="space-y-4 text-xs">
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <div><label className="font-bold block mb-1">Primary Configuration Label</label><input defaultValue={`Darul Hikmah — ${ADMIN_30_SETTINGS[settingIdx].split('. ')[1]}`} className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" /></div>
+                        <div><label className="font-bold block mb-1">Execution Mode / Policy</label><select className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"><option>Strict Academy Standard</option><option>Flexible Global Cohort</option><option>Custom Policy</option></select></div>
+                      </div>
+                      <div className="space-y-2 pt-2">
+                        {['Enable automated telemetry & audit logging for this module', 'Apply changes across Web, Teacher & Student Portals immediately', 'Enforce RTL & Multilingual compliance'].map((chk, ci) => (
+                          <label key={ci} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800 cursor-pointer">
+                            <span className="font-medium">{chk}</span>
+                            <input type="checkbox" defaultChecked={ci !== 2} className="w-4 h-4 accent-emerald-700" />
+                          </label>
+                        ))}
+                      </div>
+                      <div className="flex justify-end gap-2 pt-2">
+                        <Btn type="submit">Save {ADMIN_30_SETTINGS[settingIdx].split('. ')[1]}</Btn>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            )}
+          </main>
+        </div>
+      );
+    };
+
+    // ==================== 6. TEACHER PORTAL (9 MODULES) ====================
+    const TeacherPortal = () => {
+      const { teachers, courses, classes, students, chats, setChats, addToast, setPortal, setActiveClassId } = useApp();
+      const me = teachers[0];
+      const [tab, setTab] = useState('overview');
+      const [activeChat, setActiveChat] = useState(chats[0]);
+      const [msgText, setMsgText] = useState('');
+      const [materials, setMaterials] = useState(['Surah_Al_Mulk_Tajweed_Markers.pdf', 'Makharij_Articulation_Slides.pptx']);
+
+      const nav = [
+        ['overview','📊 Overview'], ['profile','👤 My Profile'], ['courses','📚 My Courses'],
+        ['students','🎓 My Students'], ['classes','🎥 Classes'], ['calendar','📅 Calendar'],
+        ['earnings','💰 Earnings'], ['messages','💬 Messages'], ['settings','⚙️ Settings'],
+      ];
+
+      return (
+        <div className="flex min-h-[calc(100vh-64px)]">
+          <aside className="w-60 bg-[#064E3B] text-white hidden md:flex flex-col p-3 space-y-1 shrink-0">
+            <div className="p-3 mb-2 rounded-2xl bg-white/10">
+              <div className="text-xs text-goldBrand-300 font-bold">TEACHER PORTAL</div>
+              <div className="font-bold text-sm truncate mt-0.5">{me.name}</div>
+              <div className="text-[11px] text-emerald-200 mt-1">Profile Completion: 96%</div>
+              <div className="h-1.5 bg-white/20 rounded-full mt-1 overflow-hidden"><div className="h-full bg-goldBrand-400 w-[96%]"></div></div>
+            </div>
+            {nav.map(([k, l]) => (
+              <button key={k} onClick={() => setTab(k)} className={`w-full text-start px-3 py-2.5 rounded-xl text-xs font-semibold transition ${tab === k ? 'bg-white text-[#064E3B] shadow' : 'hover:bg-white/10 text-emerald-50'}`}>{l}</button>
+            ))}
+          </aside>
+
+          <main className="flex-1 p-4 md:p-6 space-y-6">
+            <div className="flex md:hidden gap-2 overflow-x-auto pb-2">{nav.map(([k,l])=><button key={k} onClick={()=>setTab(k)} className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap ${tab===k?'bg-[#064E3B] text-white':'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800'}`}>{l}</button>)}</div>
+
+            {tab === 'overview' && (
+              <div className="space-y-6">
+                <div className="flex flex-wrap justify-between items-center gap-3">
+                  <div><h1 className="text-2xl font-extrabold">As-salamu alaykum, {me.name}</h1><p className="text-xs text-slate-500">You have 2 upcoming sessions and 3 assignments awaiting grading.</p></div>
+                  <Btn variant="gold" onClick={() => { setActiveClassId('cl1'); setPortal('classroom'); }}>Launch Live Classroom →</Btn>
+                </div>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  <StatCard label="My Active Students" value={me.students} delta="97% avg attendance" icon="🎓" />
+                  <StatCard label="Monthly Earnings" value={`$${me.monthlyEarnings || me.earned}`} delta={`$${me.pending} pending`} icon="💰" accent="gold" />
+                  <StatCard label="Teaching Hours (Month)" value="112 hrs" delta="Across 4 courses" icon="⏱️" />
+                  <StatCard label="Scholar Rating" value={`★ ${me.rating}`} delta={`${me.reviews} student reviews`} icon="⭐" />
+                </div>
+                <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                  <h3 className="font-bold text-sm">Today's & Upcoming Classes</h3>
+                  {classes.filter(c => c.teacherId === 't1' || c.status === 'Live').map(cl => (
+                    <div key={cl.id} className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs">
+                      <div><div className="font-bold">{cl.title}</div><div className="text-slate-500">{cl.date} · {cl.time} · {cl.type}</div></div>
+                      <Btn size="sm" onClick={() => { setActiveClassId(cl.id); setPortal('classroom'); }}>Start / Join Class</Btn>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {tab === 'profile' && (
+              <form onSubmit={e => { e.preventDefault(); addToast('Teacher profile saved (Demo)'); }} className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4 max-w-3xl text-xs">
+                <h2 className="text-xl font-extrabold">Scholar Profile & Qualifications</h2>
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div><label className="font-bold">Full Name</label><input defaultValue={me.name} className="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" /></div>
+                  <div><label className="font-bold">Time Zone</label><input defaultValue={me.tz} className="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" /></div>
+                </div>
+                <div><label className="font-bold">Biography</label><textarea rows="3" defaultValue={me.bio} className="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"></textarea></div>
+                <div className="flex flex-wrap gap-2">{me.islamic.map(q=><Badge key={q} variant="gold">{q}</Badge>)}</div>
+                <Btn type="submit">Save Profile Changes</Btn>
+              </form>
+            )}
+
+            {tab === 'courses' && (
+              <div className="space-y-4">
+                <h2 className="text-xl font-extrabold">My Courses & Material Library</h2>
+                <div className="grid md:grid-cols-2 gap-4">
+                  {courses.filter(c => c.teacherId === 't1').map(c => (
+                    <div key={c.id} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
+                      <div className="font-bold">{c.title}</div>
+                      <div className="text-xs text-slate-500">{c.students} Enrolled · ${c.price}/mo</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                  <div className="flex justify-between items-center"><h3 className="font-bold text-sm">Uploaded Lesson PDFs & Slides</h3><Btn size="sm" onClick={() => { setMaterials(p => [...p, `Tajweed_Worksheet_${p.length+1}.pdf`]); addToast('Material uploaded (Demo)'); }}>+ Upload Material</Btn></div>
+                  {materials.map(m => <div key={m} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs flex justify-between"><span>📄 {m}</span><Badge variant="emerald">Synced to Classroom</Badge></div>)}
+                </div>
+              </div>
+            )}
+
+            {tab === 'students' && (
+              <div className="space-y-4">
+                <h2 className="text-xl font-extrabold">My Assigned Students</h2>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {students.slice(0, 6).map(s => (
+                    <div key={s.id} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
+                      <div className="font-bold text-sm">{s.name}</div>
+                      <div className="text-slate-500">{s.city}, {s.country} · Attendance: {s.attendance}%</div>
+                      <div className="flex gap-2 pt-1"><Btn size="sm" variant="outline" onClick={() => addToast(`Progress note saved for ${s.name}`)}>Add Note</Btn><Btn size="sm" onClick={() => setTab('messages')}>Message</Btn></div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {tab === 'classes' && (
+              <div className="space-y-4">
+                <div className="flex justify-between items-center"><h2 className="text-xl font-extrabold">Class Management</h2><Btn size="sm" onClick={() => addToast('New recurring class scheduled (Demo)')}>+ Schedule Class</Btn></div>
+                <div className="space-y-2">
+                  {classes.slice(0, 8).map(cl => (
+                    <div key={cl.id} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-wrap justify-between items-center gap-2 text-xs">
+                      <div><div className="font-bold text-sm">{cl.title}</div><div className="text-slate-500">{cl.date} {cl.time} · {cl.type}</div></div>
+                      <div className="flex gap-2"><Badge variant={cl.status==='Live'?'red':'emerald'}>{cl.status}</Badge><Btn size="sm" onClick={() => { setActiveClassId(cl.id); setPortal('classroom'); }}>Launch Room</Btn></div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {tab === 'calendar' && (
+              <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                <h2 className="text-xl font-extrabold">Weekly Teaching Availability & Leave Blocking</h2>
+                <div className="grid sm:grid-cols-3 gap-3 text-xs">
+                  {me.avail.map(a => <div key={a} className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 font-semibold">{a}</div>)}
+                </div>
+                <Btn size="sm" variant="outline" onClick={() => addToast('Unavailable time block added')}>+ Block Leave / Break Time</Btn>
+              </div>
+            )}
+
+            {tab === 'earnings' && (
+              <div className="space-y-4">
+                <h2 className="text-xl font-extrabold">Teacher Earnings & Payouts</h2>
+                <div className="grid sm:grid-cols-3 gap-4">
+                  <StatCard label="Total Lifetime Earnings" value="$28,450" icon="🏦" />
+                  <StatCard label="This Month" value={`$${me.earned}`} icon="💵" accent="gold" />
+                  <StatCard label="Available for Payout" value={`$${me.pending}`} icon="⏳" />
+                </div>
+                <Btn onClick={() => addToast(`Payout request for $${me.pending} submitted (Demo)`)}>Request Payout</Btn>
+              </div>
+            )}
+
+            {tab === 'messages' && (
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 grid md:grid-cols-3 min-h-[420px] overflow-hidden">
+                <div className="border-e border-slate-200 dark:border-slate-800 p-3 space-y-2">
+                  {chats.map(c => (
+                    <button key={c.id} onClick={() => setActiveChat(c)} className={`w-full text-start p-3 rounded-xl text-xs ${activeChat.id === c.id ? 'bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800'}`}>
+                      <div className="font-bold">{c.name}</div><div className="text-slate-500 truncate">{c.last}</div>
+                    </button>
+                  ))}
+                </div>
+                <div className="md:col-span-2 flex flex-col justify-between p-4">
+                  <div className="space-y-2 overflow-y-auto max-h-72">
+                    {activeChat.msgs.map(m => (
+                      <div key={m.id} className={`max-w-xs p-3 rounded-2xl text-xs ${m.who === 'me' ? 'ms-auto bg-[#064E3B] text-white' : 'bg-slate-100 dark:bg-slate-800'}`}>{m.text}</div>
+                    ))}
+                  </div>
+                  <form onSubmit={e => { e.preventDefault(); if (!msgText.trim()) return; const nm = { id: Date.now(), who: 'me', text: msgText, time: 'Now' }; setActiveChat(p => ({ ...p, msgs: [...p.msgs, nm] })); setChats(p => p.map(x => x.id === activeChat.id ? { ...x, msgs: [...x.msgs, nm], last: msgText } : x)); setMsgText(''); }} className="flex gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                    <input value={msgText} onChange={e => setMsgText(e.target.value)} placeholder="Type message..." className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs" />
+                    <Btn size="sm" type="submit">Send</Btn>
+                  </form>
+                </div>
+              </div>
+            )}
+
+            {tab === 'settings' && (
+              <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-xl space-y-3 text-xs">
+                <h2 className="text-xl font-extrabold">Teacher Portal Preferences</h2>
+                {['Public Directory Visibility','Email & Push Reminders 15 mins before class','Auto-Accept Trial Requests'].map(l => (
+                  <label key={l} className="flex justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800"><span>{l}</span><input type="checkbox" defaultChecked className="accent-emerald-700" /></label>
+                ))}
+                <Btn size="sm" onClick={() => addToast('Teacher preferences saved')}>Save Settings</Btn>
+              </div>
+            )}
+          </main>
+        </div>
+      );
+    };
+
+    // ==================== 7. STUDENT PORTAL (7 MODULES) ====================
+    const StudentPortal = () => {
+      const { students, courses, classes, payments, chats, addToast, setPortal, setActiveClassId } = useApp();
+      const me = students[0];
+      const [tab, setTab] = useState('dashboard');
+      const [assignments, setAssignments] = useState(INITIAL_ASSIGNMENTS);
+      const [quizOpen, setQuizOpen] = useState(false);
+      const [quizAns, setQuizAns] = useState(null);
+      const [certModal, setCertModal] = useState(null);
+
+      const nav = [
+        ['dashboard','🏠 Dashboard'], ['courses','📚 My Courses'], ['classes','🎥 Live Classes'],
+        ['learning','📝 Assignments & Exams'], ['certificates','📜 Certificates'], ['payments','💳 Payments'], ['comms','💬 Messages & Support'],
+      ];
+
+      return (
+        <div className="flex min-h-[calc(100vh-64px)]">
+          <aside className="w-60 bg-slate-900 text-white hidden md:flex flex-col p-3 space-y-1 shrink-0">
+            <div className="p-3 mb-2 rounded-2xl bg-white/10">
+              <div className="text-xs text-emerald-300 font-bold">STUDENT PORTAL</div>
+              <div className="font-bold text-sm mt-0.5">{me.name}</div>
+              <div className="text-[11px] text-slate-300">{me.city}, {me.country}</div>
+            </div>
+            {nav.map(([k, l]) => (
+              <button key={k} onClick={() => setTab(k)} className={`w-full text-start px-3 py-2.5 rounded-xl text-xs font-semibold transition ${tab === k ? 'bg-[#064E3B] text-white' : 'hover:bg-white/10 text-slate-300'}`}>{l}</button>
+            ))}
+          </aside>
+
+          <main className="flex-1 p-4 md:p-6 space-y-6">
+            <div className="flex md:hidden gap-2 overflow-x-auto pb-2">{nav.map(([k,l])=><button key={k} onClick={()=>setTab(k)} className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap ${tab===k?'bg-[#064E3B] text-white':'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800'}`}>{l}</button>)}</div>
+
+            {tab === 'dashboard' && (
+              <div className="space-y-6">
+                <div className="bg-gradient-to-r from-[#064E3B] to-[#0F172A] text-white p-6 rounded-3xl flex flex-wrap justify-between items-center gap-4">
+                  <div>
+                    <Badge variant="gold">Class Starting Soon</Badge>
+                    <h1 className="text-2xl font-extrabold mt-2">Welcome back, {me.name}</h1>
+                    <p className="text-xs text-emerald-100 mt-1">Next Live Session: Surah Al-Mulk Makharij & Ghunnah Drill · Live Now</p>
+                  </div>
+                  <Btn variant="gold" size="lg" onClick={() => { setActiveClassId('cl1'); setPortal('classroom'); }}>Join Live Classroom Now →</Btn>
+                </div>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  <StatCard label="Enrolled Courses" value="2 Active" icon="📚" />
+                  <StatCard label="Attendance Rate" value={`${me.attendance}%`} delta="Top 5% in cohort" icon="✅" />
+                  <StatCard label="Pending Assignments" value={assignments.filter(a=>a.status==='Pending').length} icon="📝" accent="gold" />
+                  <StatCard label="Certificates Earned" value="2 Verified" icon="📜" />
+                </div>
+              </div>
+            )}
+
+            {tab === 'courses' && (
+              <div className="grid md:grid-cols-2 gap-5">
+                {courses.slice(0, 4).map((c, idx) => (
+                  <div key={c.id} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                    <div className="flex justify-between"><Badge variant="emerald">{c.category}</Badge><span className="text-xs font-bold">{72 - idx * 10}% Complete</span></div>
+                    <div className="font-bold">{c.title}</div>
+                    <div className="h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden"><div className="h-full bg-[#064E3B]" style={{ width: `${72 - idx * 10}%` }}></div></div>
+                    <div className="text-xs text-slate-500">Instructor: {c.teacherName}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {tab === 'classes' && (
+              <div className="space-y-4">
+                <h2 className="text-xl font-extrabold">Upcoming, Today's & Recorded Classes</h2>
+                <div className="space-y-3">
+                  {classes.slice(0, 8).map(cl => (
+                    <div key={cl.id} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-wrap justify-between items-center gap-3 text-xs">
+                      <div><div className="font-bold text-sm">{cl.title}</div><div className="text-slate-500">{cl.teacher} · {cl.date} {cl.time} ({cl.mins} mins)</div></div>
+                      <div className="flex items-center gap-2">
+                        <Badge variant={cl.status==='Live'?'red':cl.status==='Upcoming'?'gold':'emerald'}>{cl.status}</Badge>
+                        {cl.status !== 'Completed' ? <Btn size="sm" onClick={() => { setActiveClassId(cl.id); setPortal('classroom'); }}>Join Class</Btn> : <Btn size="sm" variant="outline" onClick={() => addToast('Recorded HD replay opened (Demo)')}>Watch Recording</Btn>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {tab === 'learning' && (
+              <div className="space-y-5">
+                <div className="flex justify-between items-center">
+                  <h2 className="text-xl font-extrabold">Assignments & Interactive Quizzes</h2>
+                  <Btn variant="gold" size="sm" onClick={() => setQuizOpen(true)}>Take Live Tajweed Quiz</Btn>
+                </div>
+                <div className="space-y-3">
+                  {assignments.map(a => (
+                    <div key={a.id} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-wrap justify-between items-center gap-3 text-xs">
+                      <div><div className="font-bold text-sm">{a.title}</div><div className="text-slate-500">{a.course} · Due: {a.due} {a.score && `· Score: ${a.score}`}</div>{a.feedback && <div className="text-emerald-600 mt-1">Feedback: {a.feedback}</div>}</div>
+                      {a.status === 'Pending' ? <Btn size="sm" onClick={() => { setAssignments(p => p.map(x => x.id === a.id ? { ...x, status: 'Submitted' } : x)); addToast('Assignment submitted (Demo)'); }}>Submit File</Btn> : <Badge variant={a.status==='Graded'?'emerald':'gold'}>{a.status}</Badge>}
+                    </div>
+                  ))}
+                </div>
+                <Modal open={quizOpen} onClose={() => setQuizOpen(false)} title="Online Quiz — Tajweed Rules">
+                  <div className="space-y-4 text-sm">
+                    <p className="font-bold">Q1: How many letters belong to Izhar Halqi?</p>
+                    {['4 Letters', '6 Letters (ء هـ ع ح غ خ)', '15 Letters'].map((opt, idx) => (
+                      <button key={opt} onClick={() => setQuizAns(idx)} className={`w-full text-start p-3 rounded-xl border text-xs font-semibold ${quizAns === idx ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40' : 'border-slate-200 dark:border-slate-700'}`}>{opt}</button>
+                    ))}
+                    <Btn className="w-full" onClick={() => { addToast(quizAns === 1 ? 'Correct! 100% Score Recorded (Demo)' : 'Submitted — Correct answer is 6 Letters'); setQuizOpen(false); }}>Submit Quiz</Btn>
+                  </div>
+                </Modal>
+              </div>
+            )}
+
+            {tab === 'certificates' && (
+              <div className="grid md:grid-cols-2 gap-4">
+                {INITIAL_CERTIFICATES.map(crt => (
+                  <div key={crt.id} className="bg-white dark:bg-slate-900 p-6 rounded-2xl border-2 border-goldBrand-400/50 space-y-2">
+                    <Badge variant="gold">{crt.ijazah}</Badge>
+                    <h3 className="font-extrabold text-lg">{crt.course}</h3>
+                    <div className="text-xs text-slate-500">Serial: <span className="font-mono">{crt.serial}</span> · {crt.grade}</div>
+                    <Btn size="sm" onClick={() => setCertModal(crt)}>Preview & Print Certificate</Btn>
+                  </div>
+                ))}
+                <Modal open={!!certModal} onClose={() => setCertModal(null)} title="Official Academy Certificate">
+                  {certModal && (
+                    <div className="border-4 border-double border-goldBrand-500 p-6 rounded-2xl text-center space-y-3 bg-[#FAF9F6] text-slate-900">
+                      <div className="text-xs font-bold tracking-widest uppercase text-[#064E3B]">Darul Hikmah International Academy</div>
+                      <h2 className="text-2xl font-extrabold font-serif">Certificate of Excellence</h2>
+                      <p className="text-xs">This certifies that</p>
+                      <div className="text-xl font-extrabold text-[#064E3B]">{certModal.studentName}</div>
+                      <p className="text-xs">has successfully completed <strong>{certModal.course}</strong> ({certModal.grade})</p>
+                      <div className="text-[11px] font-mono text-slate-500 pt-2">Serial: {certModal.serial} · Issued: {certModal.date}</div>
+                    </div>
+                  )}
+                </Modal>
+              </div>
+            )}
+
+            {tab === 'payments' && (
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase"><tr><th className="p-3 text-start">Invoice</th><th className="p-3 text-start">Course</th><th className="p-3 text-start">Amount</th><th className="p-3 text-start">Status</th><th className="p-3 text-end">Receipt</th></tr></thead>
+                  <tbody>
+                    {payments.slice(0, 4).map(p => (
+                      <tr key={p.id} className="border-t border-slate-100 dark:border-slate-800">
+                        <td className="p-3 font-mono font-bold">{p.inv}</td><td className="p-3">{p.course}</td><td className="p-3 font-bold">${p.amount}</td>
+                        <td className="p-3"><Badge variant={p.status==='Completed'?'emerald':'gold'}>{p.status}</Badge></td>
+                        <td className="p-3 text-end"><Btn size="sm" variant="outline" onClick={() => addToast(`Invoice ${p.inv} receipt downloaded (Demo)`)}>Download PDF</Btn></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {tab === 'comms' && (
+              <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                <h2 className="font-bold text-lg">Messages & Support</h2>
+                {chats.map(c => (
+                  <div key={c.id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 flex justify-between items-center text-xs">
+                    <div><div className="font-bold">{c.name} ({c.role})</div><div className="text-slate-500">{c.last}</div></div>
+                    <Btn size="sm" onClick={() => addToast(`Opened conversation with ${c.name}`)}>Reply</Btn>
+                  </div>
+                ))}
+              </div>
+            )}
+          </main>
+        </div>
+      );
+    };
+
+    // ==================== 8. VIRTUAL CLASSROOM (12 MODES + WHITEBOARD + SLIDES + CHAT) ====================
+    const VirtualClassroom = () => {
+      const { classes, activeClassId, setPortal, addToast } = useApp();
+      const cls = classes.find(c => c.id === activeClassId) || classes[0];
+
+      // 12 Classroom Layout Modes
+      const LAYOUT_MODES = [
+        'Normal Video', 'Teacher Focus', 'Gallery', 'One-to-One', 'Group',
+        'Screen Sharing', 'Whiteboard', 'PDF Presentation', 'Slide Presentation',
+        'Chat-Focused', 'Participants-Focused', 'Fullscreen',
+      ];
+      const [mode, setMode] = useState('Whiteboard');
+      const [seconds, setSeconds] = useState(1425);
+      const [recording, setRecording] = useState('Recording');
+      const [micOn, setMicOn] = useState(true);
+      const [camOn, setCamOn] = useState(true);
+      const [handRaised, setHandRaised] = useState(false);
+      const [roomLocked, setRoomLocked] = useState(false);
+      const [studentDrawAllowed, setStudentDrawAllowed] = useState(true);
+      const [screenShareOpen, setScreenShareOpen] = useState(false);
+      const [activeShareSource, setActiveShareSource] = useState(null);
+      const [deviceModal, setDeviceModal] = useState(false);
+      const [endConfirm, setEndConfirm] = useState(false);
+      const [rightTab, setRightTab] = useState('chat'); // 'chat' | 'participants' | 'files'
+      const [mobileDrawer, setMobileDrawer] = useState(false);
+
+      // Slides / PDF state
+      const [slideIdx, setSlideIdx] = useState(0);
+      const SLIDES = [
+        { title: 'Surah Al-Mulk (Verses 1–5)', arabic: 'تَبَارَكَ الَّذِي بِيَدِهِ الْمُلْكُ وَهُوَ عَلَىٰ كُلِّ شَيْءٍ قَدِيرٌ', notes: 'Focus on Tafkheem of Raa and Madd Tabi’i duration (2 harakat).' },
+        { title: 'Makharij Al-Halq (Throat Letters)', arabic: 'ء هـ  |  ع ح  |  غ خ', notes: 'Lower throat (Al-Aqsa), Middle throat (Al-Wasat), Upper throat (Al-Adna).' },
+        { title: 'Rules of Noon Sakinah & Tanween', arabic: 'إظهار · إدغام · إقلاب · إخفاء', notes: 'Practice nasalization (Ghunnah) of 2 counts during Idgham bi-Ghunnah.' },
+      ];
+
+      // Shared Files
+      const [sharedFiles, setSharedFiles] = useState([
+        { name: 'Tajweed_Makharij_Chart.pdf', size: '1.8 MB', type: 'PDF' },
+        { name: 'Surah_Al_Mulk_Practice.docx', size: '420 KB', type: 'Word' },
+        { name: 'Lesson_4_Slides.pptx', size: '3.2 MB', type: 'PPT' },
+      ]);
+
+      // Chat
+      const [chatScope, setChatScope] = useState('Group');
+      const [chatInput, setChatInput] = useState('');
+      const [chatMsgs, setChatMsgs] = useState([
+        { id: 1, sender: 'Shaykh Abdullah', role: 'Teacher', text: 'As-salamu alaykum everyone! Please open slide 1 on your screen.', time: '22:45' },
+        { id: 2, sender: 'Zayd Ibn Omar', role: 'Student', text: 'Wa alaykum as-salam Shaykh! Ready for recitation.', time: '22:46' },
+      ]);
+
+      // Participants
+      const [participants, setParticipants] = useState([
+        { id: 'p1', name: cls.teacher, role: 'Teacher', mic: true, cam: true, hand: false },
+        { id: 'p2', name: 'Zayd Ibn Omar', role: 'Student', mic: true, cam: true, hand: false },
+        { id: 'p3', name: 'Amina Rahman', role: 'Student', mic: false, cam: true, hand: true },
+        { id: 'p4', name: 'Bilal Chowdhury', role: 'Co-host', mic: true, cam: false, hand: false },
+      ]);
+
+      // HTML5 Interactive Whiteboard
+      const canvasRef = useRef(null);
+      const [wbTool, setWbTool] = useState('pen'); // select, pen, pencil, highlighter, eraser, text, line, arrow, rect, circle
+      const [wbColor, setWbColor] = useState('#064E3B');
+      const [wbSize, setWbSize] = useState(3);
+      const [wbPage, setWbPage] = useState(0);
+      const [wbPages, setWbPages] = useState([null, null]);
+      const [wbZoom, setWbZoom] = useState(100);
+      const [history, setHistory] = useState([]);
+      const [redoStack, setRedoStack] = useState([]);
+      const drawing = useRef(false);
+      const startPos = useRef({ x: 0, y: 0 });
+      const snapshot = useRef(null);
+
+      useEffect(() => {
+        const iv = setInterval(() => setSeconds(s => s + 1), 1000);
+        return () => clearInterval(iv);
+      }, []);
+
+      const formatTimer = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+
+      // Save/Restore Whiteboard pages
+      const saveCanvasSnap = () => {
+        const c = canvasRef.current;
+        if (!c) return null;
+        return c.toDataURL();
+      };
+
+      const switchWbPage = (nextIdx) => {
+        const snap = saveCanvasSnap();
+        setWbPages(p => p.map((item, i) => i === wbPage ? snap : item));
+        setWbPage(nextIdx);
+        setTimeout(() => {
+          const c = canvasRef.current;
+          if (!c) return;
+          const ctx = c.getContext('2d');
+          ctx.clearRect(0, 0, c.width, c.height);
+          if (wbPages[nextIdx]) {
+            const img = new Image();
+            img.onload = () => ctx.drawImage(img, 0, 0);
+            img.src = wbPages[nextIdx];
+          }
+        }, 20);
+      };
+
+      const getCoords = (e) => {
+        const c = canvasRef.current;
+        const rect = c.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: ((clientX - rect.left) / rect.width) * c.width, y: ((clientY - rect.top) / rect.height) * c.height };
+      };
+
+      const onDown = (e) => {
+        const c = canvasRef.current; if (!c) return;
+        const ctx = c.getContext('2d');
+        const pos = getCoords(e);
+        if (wbTool === 'text') {
+          const txt = prompt('Enter whiteboard annotation text (Arabic / English):');
+          if (txt) {
+            setHistory(h => [...h, ctx.getImageData(0, 0, c.width, c.height)]);
+            ctx.fillStyle = wbColor;
+            ctx.font = 'bold 20px "Plus Jakarta Sans", Arial';
+            ctx.fillText(txt, pos.x, pos.y);
+          }
+          return;
+        }
+        drawing.current = true;
+        startPos.current = pos;
+        snapshot.current = ctx.getImageData(0, 0, c.width, c.height);
+        setHistory(h => [...h.slice(-15), snapshot.current]);
+        setRedoStack([]);
+        ctx.beginPath();
+        ctx.moveTo(pos.x, pos.y);
+      };
+
+      const onMove = (e) => {
+        if (!drawing.current) return;
+        const c = canvasRef.current; if (!c) return;
+        const ctx = c.getContext('2d');
+        const pos = getCoords(e);
+        if (['pen', 'pencil', 'highlighter', 'eraser'].includes(wbTool)) {
+          ctx.strokeStyle = wbTool === 'eraser' ? '#FFFFFF' : wbColor;
+          ctx.globalAlpha = wbTool === 'highlighter' ? 0.35 : 1;
+          ctx.lineWidth = wbTool === 'eraser' ? wbSize * 4 : wbTool === 'highlighter' ? wbSize * 5 : wbTool === 'pencil' ? 1.5 : wbSize;
+          ctx.lineCap = 'round';
+          ctx.lineTo(pos.x, pos.y);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        } else {
+          ctx.putImageData(snapshot.current, 0, 0);
+          ctx.strokeStyle = wbColor;
+          ctx.lineWidth = wbSize;
+          ctx.beginPath();
+          if (wbTool === 'rect') ctx.strokeRect(startPos.current.x, startPos.current.y, pos.x - startPos.current.x, pos.y - startPos.current.y);
+          if (wbTool === 'circle') {
+            const r = Math.hypot(pos.x - startPos.current.x, pos.y - startPos.current.y);
+            ctx.arc(startPos.current.x, startPos.current.y, r, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          if (wbTool === 'line' || wbTool === 'arrow') {
+            ctx.moveTo(startPos.current.x, startPos.current.y);
+            ctx.lineTo(pos.x, pos.y);
+            ctx.stroke();
+          }
+        }
+      };
+
+      const onUp = () => { drawing.current = false; };
+
+      const handleUndo = () => {
+        if (!history.length || !canvasRef.current) return;
+        const ctx = canvasRef.current.getContext('2d');
+        setRedoStack(r => [...r, ctx.getImageData(0, 0, canvasRef.current.width, canvasRef.current.height)]);
+        ctx.putImageData(history[history.length - 1], 0, 0);
+        setHistory(h => h.slice(0, -1));
+      };
+
+      const handleRedo = () => {
+        if (!redoStack.length || !canvasRef.current) return;
+        const ctx = canvasRef.current.getContext('2d');
+        setHistory(h => [...h, ctx.getImageData(0, 0, canvasRef.current.width, canvasRef.current.height)]);
+        ctx.putImageData(redoStack[redoStack.length - 1], 0, 0);
+        setRedoStack(r => r.slice(0, -1));
+      };
+
+      const isStageWhiteboard = mode === 'Whiteboard';
+      const isStageSlides = mode === 'Slide Presentation' || mode === 'PDF Presentation';
+      const isStageScreen = mode === 'Screen Sharing' || activeShareSource;
+
+      return (
+        <div className="h-screen flex flex-col bg-[#090E1A] text-white overflow-hidden">
+          {/* Top Classroom Telemetry Bar */}
+          <header className="h-14 px-3 md:px-5 bg-[#0F172A] border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <Logo compact dark />
+              <div className="min-w-0">
+                <div className="text-xs md:text-sm font-bold truncate">{cls.title}</div>
+                <div className="text-[11px] text-slate-400 truncate">{cls.course} · {cls.teacher}</div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap justify-end">
+              <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-mono">
+                <span className={`w-2 h-2 rounded-full ${recording === 'Recording' ? 'bg-rose-500 animate-pulse' : 'bg-amber-400'}`}></span>
+                <span>{recording}</span> · <span>{formatTimer(seconds)}</span>
+              </div>
+              <span className="hidden lg:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-950 text-emerald-300 text-[11px] font-semibold">📶 HD Stable</span>
+              <span className="hidden md:inline-flex px-2 py-1 rounded-lg bg-slate-800 text-[11px]">👥 {participants.length}</span>
+
+              {/* 12 Classroom Layout Modes Selector */}
+              <select value={mode} onChange={e => setMode(e.target.value)} className="px-2.5 py-1.5 rounded-lg bg-[#064E3B] text-white text-xs font-bold border border-emerald-600 outline-none">
+                {LAYOUT_MODES.map(m => <option key={m} value={m}>Layout: {m}</option>)}
+              </select>
+
+              <button onClick={() => setMobileDrawer(!mobileDrawer)} className="lg:hidden px-2.5 py-1.5 rounded-lg bg-slate-800 text-xs font-bold">Chat/Users</button>
+              <button onClick={() => setPortal('student')} className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold">Exit Room</button>
+            </div>
+          </header>
+
+          {/* Main Stage + Side Panel */}
+          <div className="flex-1 flex overflow-hidden relative">
+            {/* Left/Center Main Interactive Stage */}
+            <div className="flex-1 flex flex-col p-3 gap-3 overflow-hidden">
+              {/* Video Strip (adapts across 12 modes) */}
+              <div className={`grid gap-2 shrink-0 ${mode === 'Gallery' ? 'grid-cols-2 md:grid-cols-2 flex-1' : mode === 'One-to-One' ? 'grid-cols-2 h-48' : mode === 'Teacher Focus' ? 'grid-cols-1 h-56' : 'grid-cols-2 sm:grid-cols-4 h-28'}`}>
+                {(mode === 'Teacher Focus' ? participants.slice(0, 1) : mode === 'One-to-One' ? participants.slice(0, 2) : participants).map((p, idx) => (
+                  <div key={p.id} className={`relative rounded-2xl bg-gradient-to-br ${idx === 0 ? 'from-emerald-950 to-slate-900 border-2 border-goldBrand-400/60' : 'from-slate-800 to-slate-900 border border-slate-700'} flex flex-col items-center justify-center p-2 overflow-hidden`}>
+                    <div className="w-10 h-10 md:w-12 md:h-12 rounded-full bg-[#064E3B] border border-goldBrand-400/50 flex items-center justify-center font-bold text-sm">
+                      {p.name.split(' ').slice(0, 2).map(w => w[0]).join('')}
+                    </div>
+                    <div className="text-[11px] font-bold mt-1 truncate max-w-full">{p.name}</div>
+                    <div className="absolute top-2 start-2 flex gap-1">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/50">{p.role}</span>
+                      {p.hand && <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500 text-black font-bold">✋</span>}
+                    </div>
+                    <div className="absolute bottom-2 end-2 text-[11px] bg-black/50 px-1.5 py-0.5 rounded">{p.mic ? '🎙️' : '🔇'} {p.cam ? '📹' : '📷'}</div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Interactive Stage Area (Whiteboard / Slides / Screen Share) */}
+              {mode !== 'Gallery' && (
+                <div className="flex-1 bg-white text-slate-900 rounded-2xl border border-slate-700 overflow-hidden flex flex-col">
+                  {/* WHITEBOARD MODE */}
+                  {isStageWhiteboard && (
+                    <>
+                      <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-1">
+                          {[['select','↖'],['pen','✒️ Pen'],['pencil','✏️'],['highlighter','🖍️'],['eraser','🧽'],['text','T'],['line','╱'],['rect','▢'],['circle','○']].map(([k, l]) => (
+                            <button key={k} onClick={() => setWbTool(k)} className={`px-2 py-1 rounded-lg font-semibold ${wbTool === k ? 'bg-[#064E3B] text-white' : 'bg-white border border-slate-200 hover:bg-slate-200'}`}>{l}</button>
+                          ))}
+                          <input type="color" value={wbColor} onChange={e => setWbColor(e.target.value)} className="w-7 h-7 rounded cursor-pointer border-0" title="Color Picker" />
+                          <input type="range" min="1" max="12" value={wbSize} onChange={e => setWbSize(Number(e.target.value))} className="w-16 accent-emerald-700" title="Brush Size" />
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button onClick={handleUndo} className="px-2 py-1 rounded bg-white border border-slate-200">↶ Undo</button>
+                          <button onClick={handleRedo} className="px-2 py-1 rounded bg-white border border-slate-200">↷ Redo</button>
+                          <button onClick={() => { const ctx = canvasRef.current?.getContext('2d'); ctx?.clearRect(0, 0, 1200, 700); }} className="px-2 py-1 rounded bg-rose-50 text-rose-700 border border-rose-200">Clear</button>
+                          <button onClick={() => wbPage > 0 && switchWbPage(wbPage - 1)} className="px-2 py-1 rounded bg-white border">◀</button>
+                          <span className="font-mono px-1">Pg {wbPage + 1}/{wbPages.length}</span>
+                          <button onClick={() => wbPage < wbPages.length - 1 && switchWbPage(wbPage + 1)} className="px-2 py-1 rounded bg-white border">▶</button>
+                          <button onClick={() => { setWbPages(p => [...p, null]); addToast('Whiteboard page added'); }} className="px-2 py-1 rounded bg-emerald-700 text-white">+ Page</button>
+                          <button onClick={() => setWbZoom(z => z === 100 ? 120 : 100)} className="px-2 py-1 rounded bg-white border">{wbZoom}%</button>
+                          <button onClick={() => addToast('Whiteboard exported as PDF/PNG (Demo)')} className="px-2 py-1 rounded bg-slate-900 text-white">Export PDF</button>
+                        </div>
+                      </div>
+                      <div className="flex-1 relative overflow-auto bg-white">
+                        <canvas
+                          ref={canvasRef}
+                          width={1100}
+                          height={540}
+                          onMouseDown={onDown}
+                          onMouseMove={onMove}
+                          onMouseUp={onUp}
+                          onTouchStart={onDown}
+                          onTouchMove={onMove}
+                          onTouchEnd={onUp}
+                          style={{ transform: `scale(${wbZoom / 100})`, transformOrigin: 'top left' }}
+                          className="w-full h-full cursor-crosshair touch-none"
+                        />
+                        <div className="absolute bottom-2 start-3 text-[11px] text-slate-400 pointer-events-none">
+                          Interactive Collaborative Whiteboard · Student Draw: {studentDrawAllowed ? 'Enabled' : 'Teacher Only'}
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {/* SLIDES / PDF PRESENTATION MODE */}
+                  {isStageSlides && (
+                    <div className="flex-1 flex flex-col bg-slate-950 text-white p-6 justify-between">
+                      <div className="flex justify-between items-center text-xs">
+                        <Badge variant="gold">{mode} · Slide {slideIdx + 1} of {SLIDES.length}</Badge>
+                        <Btn size="sm" variant="outline" className="!text-white !border-slate-700" onClick={() => addToast('Presentation uploaded (Demo)')}>Upload PDF / PPTX</Btn>
+                      </div>
+                      <div className="my-auto text-center space-y-4 max-w-2xl mx-auto">
+                        <h2 className="text-2xl font-extrabold text-goldBrand-300">{SLIDES[slideIdx].title}</h2>
+                        <div className="font-arabic text-3xl md:text-4xl p-6 rounded-2xl bg-white/5 border border-goldBrand-400/30">{SLIDES[slideIdx].arabic}</div>
+                        <p className="text-sm text-slate-300">{SLIDES[slideIdx].notes}</p>
+                      </div>
+                      <div className="flex justify-center gap-3">
+                        <Btn size="sm" variant="outline" className="!text-white !border-slate-700" disabled={slideIdx === 0} onClick={() => setSlideIdx(i => i - 1)}>← Previous Slide</Btn>
+                        <Btn size="sm" variant="gold" disabled={slideIdx === SLIDES.length - 1} onClick={() => setSlideIdx(i => i + 1)}>Next Slide →</Btn>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* SCREEN SHARING OR DEFAULT VIDEO STAGE */}
+                  {!isStageWhiteboard && !isStageSlides && (
+                    <div className="flex-1 bg-slate-900 text-white flex flex-col items-center justify-center p-6 text-center space-y-4">
+                      <div className="text-4xl">{isStageScreen ? '🖥️' : '🕌'}</div>
+                      <h3 className="text-xl font-bold">{isStageScreen ? `Sharing: ${activeShareSource || 'Entire Screen Preview'}` : `${mode} Active`}</h3>
+                      <p className="text-xs text-slate-400 max-w-md">Switch to <strong>Whiteboard</strong>, <strong>Slide Presentation</strong>, or <strong>Screen Sharing</strong> anytime from the top selector or toolbar below.</p>
+                      <div className="flex gap-2">
+                        <Btn size="sm" variant="gold" onClick={() => setMode('Whiteboard')}>Open Whiteboard</Btn>
+                        <Btn size="sm" variant="outline" className="!text-white !border-slate-700" onClick={() => setMode('Slide Presentation')}>Open Slides</Btn>
+                        {activeShareSource && <Btn size="sm" variant="danger" onClick={() => { setActiveShareSource(null); setMode('Normal Video'); }}>Stop Sharing</Btn>}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Right Sidebar (Chat / Participants / Shared Files) */}
+            <aside className={`${mobileDrawer ? 'fixed inset-y-14 end-0 z-40 flex' : 'hidden'} lg:flex w-80 bg-[#0F172A] border-s border-slate-800 flex-col shrink-0`}>
+              <div className="flex border-b border-slate-800 text-xs font-bold">
+                {[['chat','💬 Chat'],['participants','👥 Users'],['files','📁 Files']].map(([k, l]) => (
+                  <button key={k} onClick={() => setRightTab(k)} className={`flex-1 py-3 transition ${rightTab === k ? 'text-goldBrand-400 border-b-2 border-goldBrand-400 bg-slate-900' : 'text-slate-400 hover:text-white'}`}>{l}</button>
+                ))}
+              </div>
+
+              {rightTab === 'chat' && (
+                <div className="flex-1 flex flex-col p-3 overflow-hidden">
+                  <div className="flex gap-1 mb-2 text-[11px]">
+                    {['Group', 'Private (Teacher)'].map(sc => (
+                      <button key={sc} onClick={() => setChatScope(sc)} className={`flex-1 py-1 rounded-lg font-semibold ${chatScope === sc ? 'bg-[#064E3B] text-white' : 'bg-slate-800 text-slate-400'}`}>{sc}</button>
+                    ))}
+                  </div>
+                  <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+                    {chatMsgs.map(m => (
+                      <div key={m.id} className="p-2.5 rounded-xl bg-slate-800/80 text-xs space-y-1">
+                        <div className="flex justify-between text-[10px]"><span className="font-bold text-goldBrand-300">{m.sender}</span><span className="text-slate-400">{m.time}</span></div>
+                        <p className="text-slate-200">{m.text}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <form onSubmit={e => { e.preventDefault(); if (!chatInput.trim()) return; setChatMsgs(p => [...p, { id: Date.now(), sender: 'You', role: 'Participant', text: `[${chatScope}] ${chatInput}`, time: 'Now' }]); setChatInput(''); }} className="pt-2 flex gap-1.5">
+                    <button type="button" onClick={() => setChatInput(v => v + ' جزاك الله خيراً')} className="px-2 rounded-lg bg-slate-800 text-xs" title="Insert Dua Emoji">🤲</button>
+                    <input value={chatInput} onChange={e => setChatInput(e.target.value)} placeholder="Message..." className="flex-1 px-2.5 py-2 rounded-lg bg-slate-800 text-xs outline-none" />
+                    <Btn size="sm" type="submit">Send</Btn>
+                  </form>
+                </div>
+              )}
+
+              {rightTab === 'participants' && (
+                <div className="flex-1 p-3 space-y-3 overflow-y-auto text-xs">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <Btn size="sm" variant="outline" className="!text-white !border-slate-700" onClick={() => { setParticipants(p => p.map(x => x.role === 'Teacher' ? x : { ...x, mic: false })); addToast('All students muted'); }}>Mute All</Btn>
+                    <Btn size="sm" variant={roomLocked ? 'danger' : 'outline'} className={!roomLocked ? '!text-white !border-slate-700' : ''} onClick={() => setRoomLocked(!roomLocked)}>{roomLocked ? 'Unlock Room' : 'Lock Room'}</Btn>
+                  </div>
+                  {participants.map(p => (
+                    <div key={p.id} className="p-2.5 rounded-xl bg-slate-800/80 flex items-center justify-between">
+                      <div>
+                        <div className="font-bold">{p.name} {p.hand && '✋'}</div>
+                        <div className="text-[10px] text-slate-400">{p.role}</div>
+                      </div>
+                      <div className="flex gap-1">
+                        <button onClick={() => setParticipants(prev => prev.map(x => x.id === p.id ? { ...x, mic: !x.mic } : x))} className="px-2 py-1 rounded bg-slate-700">{p.mic ? '🎙️' : '🔇'}</button>
+                        <button onClick={() => setParticipants(prev => prev.map(x => x.id === p.id ? { ...x, cam: !x.cam } : x))} className="px-2 py-1 rounded bg-slate-700">{p.cam ? '📹' : '📷'}</button>
+                      </div>
+                    </div>
+                  ))}
+                  <label className="flex items-center justify-between p-2.5 rounded-xl bg-slate-800">
+                    <span>Allow Student Whiteboard</span>
+                    <input type="checkbox" checked={studentDrawAllowed} onChange={() => setStudentDrawAllowed(!studentDrawAllowed)} className="accent-emerald-500" />
+                  </label>
+                </div>
+              )}
+
+              {rightTab === 'files' && (
+                <div className="flex-1 p-3 space-y-3 overflow-y-auto text-xs">
+                  <Btn size="sm" className="w-full" onClick={() => { setSharedFiles(f => [...f, { name: `Handout_${f.length + 1}.pdf`, size: '640 KB', type: 'PDF' }]); addToast('File shared with classroom (Demo)'); }}>+ Upload Document / PDF</Btn>
+                  {sharedFiles.map(f => (
+                    <div key={f.name} className="p-2.5 rounded-xl bg-slate-800 flex justify-between items-center">
+                      <div><div className="font-bold">{f.name}</div><div className="text-[10px] text-slate-400">{f.type} · {f.size}</div></div>
+                      <button onClick={() => addToast(`Previewing ${f.name}`)} className="text-goldBrand-400 font-bold">Open</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </aside>
+          </div>
+
+          {/* Bottom Interactive Classroom Control Bar */}
+          <footer className="h-16 px-3 bg-[#0F172A] border-t border-slate-800 flex items-center justify-between gap-2 overflow-x-auto shrink-0">
+            <div className="flex items-center gap-1.5">
+              <button onClick={() => setMicOn(!micOn)} className={`px-3 py-2 rounded-xl text-xs font-bold ${micOn ? 'bg-slate-800 hover:bg-slate-700' : 'bg-rose-600'}`}>{micOn ? '🎙️ Mute' : '🔇 Unmuted Off'}</button>
+              <button onClick={() => setCamOn(!camOn)} className={`px-3 py-2 rounded-xl text-xs font-bold ${camOn ? 'bg-slate-800 hover:bg-slate-700' : 'bg-rose-600'}`}>{camOn ? '📹 Video' : '📷 Cam Off'}</button>
+              <button onClick={() => setDeviceModal(true)} className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs">⚙️</button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button onClick={() => setMode('Whiteboard')} className={`px-3 py-2 rounded-xl text-xs font-bold ${mode === 'Whiteboard' ? 'bg-[#064E3B]' : 'bg-slate-800'}`}>🎨 Whiteboard</button>
+              <button onClick={() => setMode('Slide Presentation')} className={`px-3 py-2 rounded-xl text-xs font-bold ${mode === 'Slide Presentation' ? 'bg-[#064E3B]' : 'bg-slate-800'}`}>📊 Slides / PDF</button>
+              <button onClick={() => setScreenShareOpen(true)} className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold">🖥️ Share Screen</button>
+              <button onClick={() => { setHandRaised(!handRaised); addToast(handRaised ? 'Hand lowered' : 'Hand raised ✋'); }} className={`px-3 py-2 rounded-xl text-xs font-bold ${handRaised ? 'bg-amber-500 text-black' : 'bg-slate-800'}`}>✋ Raise Hand</button>
+              <button onClick={() => setRecording(r => r === 'Recording' ? 'Paused' : 'Recording')} className="px-3 py-2 rounded-xl bg-slate-800 text-xs font-bold">⏺ {recording === 'Recording' ? 'Pause Rec' : 'Resume Rec'}</button>
+            </div>
+
+            <Btn size="sm" variant="danger" onClick={() => setEndConfirm(true)}>End / Leave</Btn>
+          </footer>
+
+          <Modal open={screenShareOpen} onClose={() => setScreenShareOpen(false)} title="Select Screen Sharing Source (Preview)">
+            <div className="grid grid-cols-3 gap-3 text-xs text-center">
+              {['Entire Screen', 'Application Window', 'Browser Tab'].map(src => (
+                <button key={src} onClick={() => { setActiveShareSource(src); setMode('Screen Sharing'); setScreenShareOpen(false); addToast(`Screen sharing preview: ${src}`); }} className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-600 font-bold space-y-2">
+                  <div className="text-2xl">🖥️</div><div>{src}</div>
+                </button>
+              ))}
+            </div>
+          </Modal>
+
+          <Modal open={deviceModal} onClose={() => setDeviceModal(false)} title="Audio, Video & Classroom Settings">
+            <div className="space-y-3 text-xs">
+              <div><label className="font-bold">Microphone</label><select className="w-full mt-1 p-2 rounded-lg border dark:bg-slate-800 dark:border-slate-700"><option>Studio USB Mic (Default)</option><option>MacBook Array Mic</option></select></div>
+              <div><label className="font-bold">Camera</label><select className="w-full mt-1 p-2 rounded-lg border dark:bg-slate-800 dark:border-slate-700"><option>FaceTime HD Camera (1080p)</option></select></div>
+              <div><label className="font-bold">Speaker</label><select className="w-full mt-1 p-2 rounded-lg border dark:bg-slate-800 dark:border-slate-700"><option>Headphones (Acoustic Echo Cancel)</option></select></div>
+              <Btn className="w-full" onClick={() => setDeviceModal(false)}>Apply Hardware Settings</Btn>
+            </div>
+          </Modal>
+
+          <Modal open={endConfirm} onClose={() => setEndConfirm(false)} title="Leave or End Live Class?">
+            <div className="space-y-4 text-xs">
+              <p>Choose whether to leave the classroom or end this session for all participants.</p>
+              <div className="flex gap-2 justify-end">
+                <Btn variant="outline" onClick={() => setEndConfirm(false)}>Stay in Class</Btn>
+                <Btn variant="secondary" onClick={() => { setEndConfirm(false); setPortal('student'); }}>Leave Class</Btn>
+                <Btn variant="danger" onClick={() => { setEndConfirm(false); setPortal('teacher'); addToast('Class ended for all participants (Demo)'); }}>End for Everyone</Btn>
+              </div>
+            </div>
+          </Modal>
+        </div>
+      );
+    };
+
+    // ==================== 9. ROOT APPLICATION SHELL ====================
+    const App = () => {
+      const [portal, setPortal] = useState('public'); // 'public' | 'admin' | 'teacher' | 'student' | 'classroom'
+      const [route, setRoute] = useState('/');
+      const [lang, setLang] = useState('en');
+      const [theme, setTheme] = useState('light');
+      const [teachers, setTeachers] = useState(INITIAL_TEACHERS);
+      const [students, setStudents] = useState(INITIAL_STUDENTS);
+      const [courses, setCourses] = useState(INITIAL_COURSES);
+      const [classes] = useState(INITIAL_CLASSES);
+      const [payments] = useState(INITIAL_PAYMENTS);
+      const [chats, setChats] = useState(INITIAL_CHATS);
+      const [selectedCourseId, setSelectedCourseId] = useState('c1');
+      const [selectedTeacherId, setSelectedTeacherId] = useState('t1');
+      const [activeClassId, setActiveClassId] = useState('cl1');
+      const [enrolledIds, setEnrolledIds] = useState(['c1', 'c4']);
+      const [toasts, setToasts] = useState([]);
+      const [notifOpen, setNotifOpen] = useState(false);
+      const [mobileMenu, setMobileMenu] = useState(false);
+      const [trialModalTitle, setTrialModalTitle] = useState(null);
+
+      const t = I18N[lang];
+
+      useEffect(() => {
+        document.documentElement.classList.toggle('dark', theme === 'dark');
+        document.documentElement.dir = lang === 'en' ? 'ltr' : 'rtl';
+        document.documentElement.lang = lang;
+      }, [theme, lang]);
+
+      const addToast = (msg) => {
+        const id = Date.now() + Math.random();
+        setToasts(p => [...p, { id, msg }]);
+        setTimeout(() => setToasts(p => p.filter(x => x.id !== id)), 3200);
+      };
+
+      const navigate = (r) => { setPortal('public'); setRoute(r); setMobileMenu(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+      const toggleEnroll = (cid) => setEnrolledIds(p => p.includes(cid) ? p.filter(x => x !== cid) : [...p, cid]);
+      const openTrialModal = (title) => setTrialModalTitle(title);
+
+      const ctxVal = {
+        portal, setPortal, route, navigate, lang, setLang, t, theme, setTheme,
+        teachers, setTeachers, students, setStudents, courses, setCourses, classes, payments,
+        chats, setChats, blogs: INITIAL_BLOGS, addToast,
+        selectedCourseId, setSelectedCourseId, selectedTeacherId, setSelectedTeacherId,
+        activeClassId, setActiveClassId, enrolledIds, toggleEnroll, openTrialModal,
+      };
+
+      return (
+        <AppCtx.Provider value={ctxVal}>
+          {portal === 'classroom' ? (
+            <VirtualClassroom />
+          ) : (
+            <div className="min-h-screen flex flex-col">
+              {/* Top Announcement Bar */}
+              {portal === 'public' && (
+                <div className="bg-[#064E3B] text-white text-[11px] md:text-xs py-2 px-4 text-center font-medium flex items-center justify-center gap-3">
+                  <span>✨ {t.banner}</span>
+                  <button onClick={() => openTrialModal('Free 1-on-1 Assessment')} className="underline text-goldBrand-300 font-bold">Book Now</button>
+                </div>
+              )}
+
+              {/* Persistent Header & Portal Switcher */}
+              <header className="sticky top-0 z-40 h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4">
+                <div className="max-w-7xl mx-auto h-full flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-4">
+                    <button onClick={() => navigate('/')}><Logo /></button>
+                    {portal === 'public' && (
+                      <nav className="hidden lg:flex items-center gap-1 text-xs font-semibold">
+                        {[['/', t.home], ['/courses', t.courses], ['/teachers', t.teachers], ['/about', t.about], ['/pricing', t.pricing], ['/blog', t.blog], ['/contact', t.contact]].map(([r, l]) => (
+                          <button key={r} onClick={() => navigate(r)} className={`px-3 py-2 rounded-xl transition ${route === r ? 'bg-emerald-50 dark:bg-emerald-950 text-[#064E3B] dark:text-emerald-300 font-bold' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}>{l}</button>
+                        ))}
+                      </nav>
+                    )}
+                  </div>
+
+                  {/* Right Controls: Portal Switcher + Language + Dark Mode + Notifications */}
+                  <div className="flex items-center gap-2">
+                    <div className="hidden sm:flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-[11px] font-bold">
+                      {[['public','Website'],['admin','Admin'],['teacher','Teacher'],['student','Student'],['classroom','Classroom']].map(([pk, pl]) => (
+                        <button key={pk} onClick={() => setPortal(pk)} className={`px-2.5 py-1 rounded-lg transition ${portal === pk ? 'bg-[#064E3B] text-white shadow' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'}`}>{pl}</button>
+                      ))}
+                    </div>
+
+                    <select value={lang} onChange={e => setLang(e.target.value)} className="px-2 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold">
+                      <option value="en">EN (LTR)</option>
+                      <option value="ar">AR (RTL)</option>
+                      <option value="ur">UR (RTL)</option>
+                    </select>
+
+                    <button onClick={() => setTheme(th => th === 'light' ? 'dark' : 'light')} className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center text-sm" title="Toggle Theme">
+                      {theme === 'light' ? '🌙' : '☀️'}
+                    </button>
+
+                    <div className="relative">
+                      <button onClick={() => setNotifOpen(!notifOpen)} className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center text-sm relative">
+                        🔔<span className="w-2 h-2 rounded-full bg-rose-500 absolute top-1.5 end-1.5"></span>
+                      </button>
+                      {notifOpen && (
+                        <div className="absolute end-0 mt-2 w-72 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-3 space-y-2 text-xs z-50">
+                          <div className="font-bold flex justify-between"><span>Notifications</span><button onClick={() => setNotifOpen(false)}>✕</button></div>
+                          <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40">🎥 Live Class starting now: Surah Al-Mulk</div>
+                          <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800">👳 2 New Teacher Applications pending review</div>
+                          <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800">💳 Invoice INV-2026-881 paid via Stripe</div>
+                        </div>
+                      )}
+                    </div>
+
+                    {portal === 'public' && <Btn size="sm" className="hidden md:inline-flex" onClick={() => navigate('/auth')}>{t.login}</Btn>}
+                    <button onClick={() => setMobileMenu(!mobileMenu)} className="sm:hidden px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold">☰</button>
+                  </div>
+                </div>
+
+                {/* Mobile Portal & Route Drawer */}
+                {mobileMenu && (
+                  <div className="sm:hidden mt-2 p-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl space-y-2 text-xs">
+                    <div className="font-bold text-slate-400">Switch Application Portal:</div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {[['public','Website'],['admin','Admin'],['teacher','Teacher'],['student','Student'],['classroom','Classroom']].map(([pk, pl]) => (
+                        <Btn key={pk} size="sm" variant={portal === pk ? 'primary' : 'outline'} onClick={() => { setPortal(pk); setMobileMenu(false); }}>{pl}</Btn>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      {[['/', 'Home'], ['/courses', 'Courses'], ['/teachers', 'Teachers'], ['/pricing', 'Pricing'], ['/contact', 'Contact'], ['/auth', 'Login']].map(([r, l]) => (
+                        <button key={r} onClick={() => navigate(r)} className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800 font-semibold">{l}</button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </header>
+
+              {/* Active Portal Render */}
+              <div className="flex-1">
+                {portal === 'public' && <PublicSite />}
+                {portal === 'admin' && <AdminPanel />}
+                {portal === 'teacher' && <TeacherPortal />}
+                {portal === 'student' && <StudentPortal />}
+              </div>
+
+              {/* Complete Public Footer */}
+              {portal === 'public' && (
+                <footer className="bg-[#0F172A] text-slate-300 border-t border-slate-800">
+                  <div className="max-w-7xl mx-auto px-4 py-12 grid sm:grid-cols-2 lg:grid-cols-4 gap-8 text-xs">
+                    <div className="space-y-3">
+                      <Logo dark />
+                      <p className="text-slate-400 leading-relaxed">International online Islamic academy uniting classical Al-Azhar & Madinah scholarship with modern virtual education.</p>
+                    </div>
+                    <div className="space-y-2">
+                      <div className="font-bold text-white uppercase tracking-wider">Academy</div>
+                      {[['/about','About Us'],['/courses','All Courses'],['/teachers','Teacher Directory'],['/pricing','Tuition Plans'],['/blog','Academy Blog']].map(([r,l]) => (
+                        <button key={r} onClick={() => navigate(r)} className="block hover:text-goldBrand-300">{l}</button>
+                      ))}
+                    </div>
+                    <div className="space-y-2">
+                      <div className="font-bold text-white uppercase tracking-wider">Portals & Access</div>
+                      <button onClick={() => setPortal('admin')} className="block hover:text-goldBrand-300">Super Admin Panel</button>
+                      <button onClick={() => setPortal('teacher')} className="block hover:text-goldBrand-300">Teacher Portal</button>
+                      <button onClick={() => setPortal('student')} className="block hover:text-goldBrand-300">Student Portal</button>
+                      <button onClick={() => setPortal('classroom')} className="block hover:text-goldBrand-300">Virtual Classroom Demo</button>
+                    </div>
+                    <div className="space-y-2">
+                      <div className="font-bold text-white uppercase tracking-wider">Legal & Support</div>
+                      <button onClick={() => navigate('/legal')} className="block hover:text-goldBrand-300">Privacy, Terms & Refund Policy</button>
+                      <button onClick={() => navigate('/contact')} className="block hover:text-goldBrand-300">Contact Admissions</button>
+                      <button onClick={() => navigate('/auth')} className="block hover:text-goldBrand-300">Student / Teacher Registration</button>
+                    </div>
+                  </div>
+                  <div className="border-t border-slate-800 py-4 text-center text-[11px] text-slate-500">
+                    © 2026 Darul Hikmah International Academy · Phase 1 Complete Frontend UI/UX System
+                  </div>
+                </footer>
+              )}
+
+              {/* Free Trial Booking Modal */}
+              <Modal open={!!trialModalTitle} onClose={() => setTrialModalTitle(null)} title={`Book Free Trial — ${trialModalTitle}`}>
+                <form onSubmit={e => { e.preventDefault(); setTrialModalTitle(null); addToast('Free trial request booked! Check Student Portal for preview class.'); }} className="space-y-3 text-xs">
+                  <input required placeholder="Student Full Name" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+                  <input required type="email" placeholder="Parent / Student Email" className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+                  <select className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                    <option>Prefer Male Scholar</option><option>Prefer Female Scholar</option><option>Either Available Scholar</option>
+                  </select>
+                  <Btn type="submit" variant="gold" className="w-full">Confirm Free Trial Request</Btn>
+                </form>
+              </Modal>
+
+              {/* Toast Notification Stack */}
+              <div className="fixed bottom-4 end-4 z-50 space-y-2 max-w-xs">
+                {toasts.map(ts => (
+                  <div key={ts.id} className="bg-[#0F172A] text-white border border-goldBrand-400/50 px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold">
+                    ✦ {ts.msg}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </AppCtx.Provider>
+      );
+    };
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
+
+

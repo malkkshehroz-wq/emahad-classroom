@@ -1,0 +1,141 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --brand-50: #FBF7F2;
+  --brand-100: #F4E9DA;
+  --brand-200: #E7D2B5;
+  --brand-300: #D7B68A;
+  --brand-400: #C19A6B;
+  --brand-500: #A97D4C;
+  --brand-600: #8C6236;
+  --brand-700: #734E29;
+  --brand-800: #5B3D1F;
+  --brand-900: #422B15;
+  --brand-950: #26180B;
+  --brand-glow: #F3D19C;
+  --brand-shell: #1C1714;
+  --brand-stage: #171310;
+  --brand-stage-deep: #100D0B;
+  --brand-grid-a: rgba(193, 154, 107, 0.16);
+  --brand-grid-b: rgba(140, 98, 54, 0.09);
+  --brand-scroll: rgba(140, 98, 54, 0.38);
+}
+
+:root[data-color="teal-sand"] {
+  --brand-50: #F4F7F7;
+  --brand-100: #E4ECEC;
+  --brand-200: #CFDADB;
+  --brand-300: #C6C09C;
+  --brand-400: #8CA69C;
+  --brand-500: #638D93;
+  --brand-600: #59858B;
+  --brand-700: #4F7C82;
+  --brand-800: #3D6267;
+  --brand-900: #2C484C;
+  --brand-950: #18292B;
+  --brand-glow: #C6C09C;
+  --brand-shell: #2B2E2F;
+  --brand-stage: #212425;
+  --brand-stage-deep: #16191A;
+  --brand-grid-a: rgba(79, 124, 130, 0.18);
+  --brand-grid-b: rgba(198, 192, 156, 0.14);
+  --brand-scroll: rgba(79, 124, 130, 0.42);
+}
+
+:root[data-color="sand-sage"] {
+  --brand-50: #F8F7F1;
+  --brand-100: #EFECE0;
+  --brand-200: #DFDCCA;
+  --brand-300: #C6C09C;
+  --brand-400: #B4B08A;
+  --brand-500: #7A8E89;
+  --brand-600: #5F7E82;
+  --brand-700: #4F7C82;
+  --brand-800: #455C5E;
+  --brand-900: #334041;
+  --brand-950: #1E2424;
+  --brand-glow: #C6C09C;
+  --brand-shell: #323330;
+  --brand-stage: #262724;
+  --brand-stage-deep: #1B1C19;
+  --brand-grid-a: rgba(198, 192, 156, 0.2);
+  --brand-grid-b: rgba(112, 112, 112, 0.14);
+  --brand-scroll: rgba(112, 112, 112, 0.42);
+}
+
+:root[data-color="graphite"] {
+  --brand-50: #F6F6F5;
+  --brand-100: #EAEAE7;
+  --brand-200: #D5D5D0;
+  --brand-300: #C6C09C;
+  --brand-400: #9DA7A2;
+  --brand-500: #707070;
+  --brand-600: #636363;
+  --brand-700: #525252;
+  --brand-800: #3F4749;
+  --brand-900: #2B3335;
+  --brand-950: #1B1F20;
+  --brand-glow: #C6C09C;
+  --brand-shell: #262626;
+  --brand-stage: #1E1E1E;
+  --brand-stage-deep: #141414;
+  --brand-grid-a: rgba(112, 112, 112, 0.18);
+  --brand-grid-b: rgba(79, 124, 130, 0.12);
+  --brand-scroll: rgba(112, 112, 112, 0.45);
+}
+
+@theme inline {
+  --color-brand-50: var(--brand-50);
+  --color-brand-100: var(--brand-100);
+  --color-brand-200: var(--brand-200);
+  --color-brand-300: var(--brand-300);
+  --color-brand-400: var(--brand-400);
+  --color-brand-500: var(--brand-500);
+  --color-brand-600: var(--brand-600);
+  --color-brand-700: var(--brand-700);
+  --color-brand-800: var(--brand-800);
+  --color-brand-900: var(--brand-900);
+  --color-brand-950: var(--brand-950);
+  --color-brand-glow: var(--brand-glow);
+  --color-brand-shell: var(--brand-shell);
+  --color-brand-stage: var(--brand-stage);
+  --color-brand-deep: var(--brand-stage-deep);
+
+  --color-navyBrand-700: #334155;
+  --color-navyBrand-800: #1E293B;
+  --color-navyBrand-900: #0F172A;
+  --color-navyBrand-950: #090E1A;
+
+  --font-sans: "Plus Jakarta Sans", "IBM Plex Sans Arabic", sans-serif;
+  --font-arabic: "Amiri", serif;
+  --font-urdu: "Noto Nastaliq Urdu", "IBM Plex Sans Arabic", serif;
+  --font-mono: "JetBrains Mono", monospace;
+}
+
+body {
+  font-family: var(--font-sans);
+}
+
+[dir='rtl'][lang='ur'] body {
+  font-family: var(--font-urdu);
+  line-height: 1.95;
+}
+
+.islamic-grid {
+  background-image:
+    radial-gradient(var(--brand-grid-a) 1px, transparent 1px),
+    radial-gradient(var(--brand-grid-b) 1px, transparent 1px);
+  background-size: 26px 26px;
+  background-position: 0 0, 13px 13px;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--brand-scroll);
+  border-radius: 9999px;
+}
