@@ -2,46 +2,36 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  Award,
   BadgeCheck,
-  BookMarked,
   BookOpen,
-  CalendarDays,
   Camera,
   Check,
-  Clock,
+  ChevronDown,
+  ChevronUp,
   Compass,
   Globe,
   GraduationCap,
   HelpCircle,
   Image as ImageIcon,
-  Languages,
-  Layers,
   LayoutGrid,
   List,
-  LogIn,
   Mail,
   MapPin,
   MessageCircle,
   Minus,
-  MoonStar,
   Phone,
   Play,
   Plus,
-  Scale,
   Search,
   Send,
-  ShieldCheck,
-  Star,
   Upload,
-  UserCircle,
-  Users,
-  Video,
   X,
 } from 'lucide-react';
+import { isAdminTierRole } from '../authData';
 import { useApp } from '../context/AppContext';
 import { HERO_BANNER_PRESETS, INITIAL_FAQS } from '../data';
-import { BlogPost, Course, PublicInquiry, Student, Teacher, UserRole } from '../types';
+import { BlogPost, Course, PublicInquiry, Student, Teacher } from '../types';
+import { AuthPortal } from './AuthPortal';
 import { Badge, Btn, Modal } from './UI';
 
 const TeacherAvatar: React.FC<{ teacher: Teacher; size?: 'sm' | 'md' | 'lg' | 'xl' }> = ({ teacher, size = 'md' }) => {
@@ -80,13 +70,10 @@ export const PublicSite: React.FC = () => {
     setStudents,
     courses,
     setClasses,
-    programs,
     siteConfig,
     setInquiries,
     enrollDrawerOpen,
     setEnrollDrawerOpen,
-    enrollProgramId,
-    setEnrollProgramId,
     askMeOpen,
     setAskMeOpen,
     blogs,
@@ -99,22 +86,19 @@ export const PublicSite: React.FC = () => {
     loginUser,
     heroBanner,
     setHeroBanner,
-    getEffectiveAccess,
-    setPortal,
-    setClassroomReturnPortal,
     openTrialModal,
     enrolledIds,
     toggleEnroll,
+    identityConfig,
+    createAcademyAccount,
   } = useApp();
 
   const [searchQ, setSearchQ] = useState('');
   const [catFilter, setCatFilter] = useState('All');
-  const [programFilter, setProgramFilter] = useState('All');
   const [levelFilter, setLevelFilter] = useState('All');
   const [typeFilter, setTypeFilter] = useState('All');
   const [langFilter] = useState('All');
   const [maxPrice, setMaxPrice] = useState(150);
-  const [sortBy, setSortBy] = useState('popular');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [tSubjFilter, setTSubjFilter] = useState('All');
   const [tLangFilter, setTLangFilter] = useState('All');
@@ -122,11 +106,6 @@ export const PublicSite: React.FC = () => {
   const [openFaq, setOpenFaq] = useState(0);
   const [activeBlog, setActiveBlog] = useState<BlogPost | null>(null);
   const [introVideoTeacher, setIntroVideoTeacher] = useState<Teacher | null>(null);
-  const [loginRolePick, setLoginRolePick] = useState<UserRole>('student');
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-  const [quickStudentId, setQuickStudentId] = useState(students[0]?.id || 's1');
-  const [quickTeacherId, setQuickTeacherId] = useState(teachers[0]?.id || 't1');
   const [bannerModalOpen, setBannerModalOpen] = useState(false);
   const [customBannerUrl, setCustomBannerUrl] = useState(heroBanner.imageUrl);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
@@ -140,43 +119,43 @@ export const PublicSite: React.FC = () => {
     city: 'London',
     lang: 'en',
   });
-  const [enrollCourseIds, setEnrollCourseIds] = useState<string[]>(['c1']);
+  const [enrollCourseIds, setEnrollCourseIds] = useState<string[]>([]);
+  const [enrollCourseListOpen, setEnrollCourseListOpen] = useState(false);
 
   // Ask Me & Contact Inquiry Form State
   const [askForm, setAskForm] = useState({
     name: '',
     email: '',
     phone: '',
-    programInterest: programs[0]?.title || 'Alim / Alimiyyah Full Degree Track',
+    programInterest: courses[0]?.title || 'General Inquiry',
     message: '',
   });
   const [contactForm, setContactForm] = useState({ name: '', email: '', phone: '', message: '' });
 
-  const openEnrollDrawerForProgram = (programId?: string) => {
-    const targetProg = programs.find((p) => p.id === programId) || programs.find((p) => p.visible) || programs[0];
-    if (targetProg) {
-      setEnrollProgramId(targetProg.id);
-      setEnrollCourseIds(targetProg.courseIds.length ? [...targetProg.courseIds] : ['c1']);
+  const openEnrollDrawer = (preselectedCourseIds?: string[]) => {
+    if (preselectedCourseIds && preselectedCourseIds.length > 0) {
+      setEnrollCourseIds(preselectedCourseIds);
+    } else {
+      setEnrollCourseIds([]);
     }
-    setEnrollDrawerOpen(true);
-  };
-
-  const openEnrollDrawerForCourse = (courseId: string) => {
-    const matchingProg = programs.find((p) => p.visible && p.courseIds.includes(courseId)) || programs.find((p) => p.visible) || programs[0];
-    if (matchingProg) {
-      setEnrollProgramId(matchingProg.id);
-    }
-    setEnrollCourseIds([courseId]);
+    setEnrollCourseListOpen(false);
     setEnrollDrawerOpen(true);
   };
 
   const handleEnrollSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!identityConfig.allowStudentSelfEnrollment) {
+      addToast('Public self-enrollment is currently managed by Admissions. Please use Ask Me.');
+      return;
+    }
     const cleanName = enrollForm.name.trim();
     const cleanEmail = enrollForm.email.trim();
-    if (!cleanName || !cleanEmail) return;
-    const chosenCourses = enrollCourseIds.length ? enrollCourseIds : ['c1'];
-    const selectedProg = programs.find((p) => p.id === enrollProgramId);
+    if (!cleanName) return;
+    if (enrollCourseIds.length === 0) {
+      addToast('Please choose at least one course to enroll');
+      return;
+    }
+    const chosenCourses = enrollCourseIds;
     const derivedTeacherIds = Array.from(
       new Set(
         courses
@@ -191,14 +170,26 @@ export const PublicSite: React.FC = () => {
         .map((w) => w[0]?.toUpperCase() || '')
         .join('') || 'ST';
     const newId = `s${Date.now()}`;
+    const cleanPhone = enrollForm.phone.trim() || '+1 555 0100';
+    const { account: issuedAccount } = createAcademyAccount({
+      role: 'student',
+      name: cleanName,
+      phone: cleanPhone,
+      personalEmail: cleanEmail || undefined,
+      mustChangePassword: false,
+      profileId: newId,
+      status: 'Active',
+    });
+    const resolvedEmail =
+      cleanEmail || issuedAccount.virtualEmail || `${issuedAccount.username}@${identityConfig.academyDomain}`;
     const newStudent: Student = {
       id: newId,
       name: cleanName,
-      email: cleanEmail,
-      phone: enrollForm.phone.trim() || '+1 555 0100',
+      email: resolvedEmail,
+      phone: cleanPhone,
       country: enrollForm.country.trim() || 'International',
       city: enrollForm.city.trim() || 'Online',
-      guardian: selectedProg?.title || 'Enrolled Online Student',
+      guardian: 'Enrolled Online Student',
       initials,
       color: 'bg-brand-700',
       lang: enrollForm.lang || 'en',
@@ -220,8 +211,21 @@ export const PublicSite: React.FC = () => {
     );
     setEnrollDrawerOpen(false);
     setEnrollForm({ name: '', email: '', phone: '', country: 'United Kingdom', city: 'London', lang: 'en' });
-    addToast(`Enrolled in ${chosenCourses.length} course(s)! Opening your Student Portal.`);
-    loginUser({ id: `u-${newId}`, role: 'student', name: cleanName, email: cleanEmail, profileId: newId }, 'student');
+    addToast(`Enrolled in ${chosenCourses.length} course(s)! ID ${issuedAccount.academyId} issued.`);
+    loginUser(
+      {
+        id: issuedAccount.id,
+        academyId: issuedAccount.academyId,
+        username: issuedAccount.username,
+        role: 'student',
+        name: cleanName,
+        email: resolvedEmail,
+        virtualEmail: issuedAccount.virtualEmail,
+        profileId: newId,
+        mustChangePassword: issuedAccount.mustChangePassword,
+      },
+      'student'
+    );
   };
 
   const handleAskMeSubmit = (e: React.FormEvent) => {
@@ -259,10 +263,8 @@ export const PublicSite: React.FC = () => {
   };
 
   const filteredCourses = useMemo(() => {
-    const selectedProgObj = programFilter === 'All' ? null : programs.find((p) => p.id === programFilter);
     return courses
       .filter((c) => c.status === 'Published')
-      .filter((c) => !selectedProgObj || selectedProgObj.courseIds.includes(c.id))
       .filter(
         (c) =>
           !searchQ ||
@@ -275,16 +277,8 @@ export const PublicSite: React.FC = () => {
       .filter((c) => typeFilter === 'All' || c.classType === typeFilter)
       .filter((c) => langFilter === 'All' || c.language.includes(langFilter))
       .filter((c) => c.price <= maxPrice)
-      .sort((a, b) =>
-        sortBy === 'price-asc'
-          ? a.price - b.price
-          : sortBy === 'price-desc'
-          ? b.price - a.price
-          : sortBy === 'rating'
-          ? b.rating - a.rating
-          : b.students - a.students
-      );
-  }, [courses, programs, programFilter, searchQ, catFilter, levelFilter, typeFilter, langFilter, maxPrice, sortBy]);
+      .sort((a, b) => b.students - a.students);
+  }, [courses, searchQ, catFilter, levelFilter, typeFilter, langFilter, maxPrice]);
 
   const filteredTeachers = useMemo(() => {
     return teachers
@@ -302,91 +296,63 @@ export const PublicSite: React.FC = () => {
 
   const CourseCard: React.FC<{ c: Course }> = ({ c }) => (
     <div
-      className={`bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 overflow-hidden shadow-sm hover:shadow-lg transition flex ${
-        viewMode === 'list' && route === '/courses' ? 'flex-col md:flex-row' : 'flex-col'
+      onClick={() => {
+        setSelectedCourseId(c.id);
+        navigate('/course-details');
+      }}
+      className={`bg-white dark:bg-stone-900 rounded-3xl border-2 border-amber-400/90 dark:border-brand-400/80 shadow-sm hover:shadow-lg transition p-7 cursor-pointer flex ${
+        viewMode === 'list' && route === '/courses'
+          ? 'flex-col md:flex-row items-center justify-between gap-6 text-center md:text-start'
+          : 'flex-col justify-between items-center text-center gap-6'
       }`}
     >
-      <div
-        className={`bg-gradient-to-br ${c.gradient} p-5 text-white relative ${
-          viewMode === 'list' && route === '/courses' ? 'md:w-72 shrink-0' : 'h-40'
-        } flex flex-col justify-between`}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold bg-white/15 backdrop-blur px-2.5 py-0.5 rounded-full">
-            {c.category}
-          </span>
-          <span className="text-[11px] font-bold bg-brand-glow text-brand-950 px-2 py-0.5 rounded-full">
-            {c.level}
-          </span>
-        </div>
-        <div>
-          <div className="text-xs text-brand-glow font-medium">
-            {c.classType} · {c.weeks} Weeks ({c.sessions} Sessions)
+      <div className="space-y-3 w-full">
+        <h3 className="text-xl font-extrabold text-stone-900 dark:text-white leading-snug">
+          {c.title}
+        </h3>
+        <div className="space-y-1.5 text-sm text-stone-600 dark:text-stone-300">
+          <div>{c.teacherName}</div>
+          <div>
+            {(c.books || []).length} Book{(c.books || []).length === 1 ? '' : 's'}
           </div>
-          <div className="text-lg font-bold leading-snug line-clamp-1">{c.title}</div>
         </div>
       </div>
-      <div className="p-5 flex-1 flex flex-col justify-between">
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <div className="w-7 h-7 rounded-full bg-brand-700 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
-              {c.teacherName
-                .split(' ')
-                .slice(0, 2)
-                .map((w) => w[0])
-                .join('')}
-            </div>
-            <span className="text-xs font-semibold text-stone-700 dark:text-stone-300">{c.teacherName}</span>
-          </div>
-          <p className="text-xs text-stone-500 dark:text-stone-400 line-clamp-2 mb-3">{c.desc}</p>
-          <div className="flex flex-wrap items-center gap-3 text-xs text-stone-600 dark:text-stone-300">
-            <span className="inline-flex items-center gap-1 text-amber-600 font-bold">
-              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-              {c.rating}
-            </span>
-            <span>· {(c.books || []).length} Book{(c.books || []).length === 1 ? '' : 's'}</span>
-            <span>· {c.students} Students</span>
-            <span>· {c.language}</span>
-          </div>
-        </div>
-        <div className="mt-4 pt-3 border-t border-stone-100 dark:border-stone-800 flex items-center justify-between gap-2">
-          <div>
-            <span className="text-xl font-extrabold text-brand-700 dark:text-brand-300 tabular-nums">${c.price}</span>
-            <span className="text-xs text-stone-400">/mo</span>
-          </div>
-          <div className="flex gap-2">
-            <Btn
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                setSelectedCourseId(c.id);
-                navigate('/course-details');
-              }}
-            >
-              Details
-            </Btn>
-            <Btn
-              size="sm"
-              onClick={() => {
-                if (currentUser?.role === 'student') {
-                  toggleEnroll(c.id);
-                  addToast(`Enrollment updated for "${c.title}"`);
-                } else {
-                  openEnrollDrawerForCourse(c.id);
-                }
-              }}
-            >
-              {currentUser?.role === 'student' && enrolledIds.includes(c.id) ? (
-                <>
-                  <span>Enrolled</span>
-                  <Check className="w-3.5 h-3.5" />
-                </>
-              ) : (
-                'Enroll Now'
-              )}
-            </Btn>
-          </div>
-        </div>
+
+      <div
+        className="flex flex-wrap items-center justify-center gap-2 pt-2"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedCourseId(c.id);
+            navigate('/course-details');
+          }}
+          className="rounded-full border-2 border-amber-400/90 dark:border-brand-400/80 px-6 py-2 text-xs font-bold text-stone-900 dark:text-white hover:bg-amber-50 dark:hover:bg-stone-800 transition whitespace-nowrap"
+        >
+          View Books
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (currentUser?.role === 'student') {
+              toggleEnroll(c.id);
+              addToast(`Enrollment updated for "${c.title}"`);
+            } else {
+              openEnrollDrawer([c.id]);
+            }
+          }}
+          className="rounded-full bg-brand-700 hover:bg-brand-800 text-white px-5 py-2 text-xs font-bold transition whitespace-nowrap inline-flex items-center gap-1"
+        >
+          {currentUser?.role === 'student' && enrolledIds.includes(c.id) ? (
+            <>
+              <span>Enrolled</span>
+              <Check className="w-3.5 h-3.5" />
+            </>
+          ) : (
+            'Enroll Now'
+          )}
+        </button>
       </div>
     </div>
   );
@@ -396,200 +362,125 @@ export const PublicSite: React.FC = () => {
     if (route === '/course-details') {
       const c = courses.find((x) => x.id === selectedCourseId) || courses[0];
       const tObj = teachers.find((x) => x.id === c.teacherId) || teachers[0];
+      const courseBooks = c.books || [];
       return (
-      <div className="max-w-7xl mx-auto px-4 py-10 space-y-10">
+      <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">
         <button
           onClick={() => navigate('/courses')}
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 dark:text-brand-300 hover:underline"
         >
           <ArrowLeft className="w-4 h-4" />
-          Back to Course Marketplace
+          Back to Courses
         </button>
-        <div
-          className={`rounded-3xl bg-gradient-to-r ${c.gradient} p-8 md:p-12 text-white shadow-xl grid lg:grid-cols-3 gap-8 items-center`}
-        >
-          <div className="lg:col-span-2 space-y-4">
-            <div className="flex flex-wrap gap-2">
-              <Badge variant="gold">{c.category}</Badge>
-              <Badge variant="camel">{c.level}</Badge>
-              <Badge variant="neutral">{c.classType}</Badge>
-            </div>
-            <h1 className="text-3xl md:text-4xl font-extrabold">{c.title}</h1>
-            <p className="text-stone-200 max-w-2xl">{c.desc}</p>
-            <div className="flex flex-wrap gap-6 text-sm pt-2">
-              <span className="inline-flex items-center gap-1.5">
-                <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                {c.rating} Rating
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-brand-glow" />
-                {c.students} Enrolled Students
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <CalendarDays className="w-4 h-4 text-brand-glow" />
-                {c.weeks} Weeks · {c.sessions} Live Sessions
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Clock className="w-4 h-4 text-stone-300" />
-                {c.schedule}
-              </span>
-            </div>
-          </div>
-          <div className="bg-white dark:bg-stone-900 text-stone-900 dark:text-white rounded-2xl p-6 shadow-xl space-y-4">
-            <div className="flex items-baseline justify-between">
-              <span className="text-3xl font-extrabold tabular-nums">
-                ${c.price}
-                <span className="text-sm font-normal text-stone-500">/month</span>
-              </span>
-              <Badge variant="camel">Trial Available</Badge>
-            </div>
+
+        {/* Dark Header Band Matching Card Layout */}
+        <div className="rounded-3xl bg-brand-950 text-white px-6 pt-12 pb-20 text-center shadow-xl space-y-4">
+          <h1 className="text-3xl md:text-4xl font-extrabold text-white max-w-3xl mx-auto leading-tight">
+            {c.title}
+          </h1>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
             <Btn
-              className="w-full"
+              variant="gold"
               size="lg"
               onClick={() => {
                 if (currentUser?.role === 'student') {
                   toggleEnroll(c.id);
                   addToast(`Enrollment updated for ${c.title}`);
                 } else {
-                  openEnrollDrawerForCourse(c.id);
+                  openEnrollDrawer([c.id]);
                 }
               }}
             >
               {currentUser?.role === 'student' && enrolledIds.includes(c.id) ? (
                 <>
-                  <span>Enrolled in Portal</span>
+                  <span>Enrolled in Course</span>
                   <Check className="w-4 h-4" />
                 </>
               ) : (
-                'Choose & Enroll Now'
+                'Enroll Now'
               )}
             </Btn>
-            <Btn className="w-full" variant="gold" onClick={() => openTrialModal(c.title)}>
-              Book Academic Consultation
+            <Btn
+              variant="outline"
+              size="lg"
+              className="!border-white/30 !text-white hover:!bg-white/10"
+              onClick={() => {
+                setSelectedTeacherId(tObj.id);
+                navigate('/teacher-profile');
+              }}
+            >
+              {tObj.name}
             </Btn>
-            <p className="text-[11px] text-stone-500 text-center">Instant enrollment opens your Student Portal</p>
           </div>
         </div>
 
-        <div className="grid lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-2 space-y-8">
-            <div className="bg-white dark:bg-stone-900 rounded-2xl p-6 border border-stone-200 dark:border-stone-800 grid md:grid-cols-2 gap-6">
-              <div>
-                <h3 className="font-bold text-lg mb-3">Course Objectives</h3>
-                <ul className="space-y-2 text-sm text-stone-600 dark:text-stone-300">
-                  {c.objectives.map((o, idx) => (
-                    <li key={idx} className="flex items-start gap-2">
-                      <Check className="w-4 h-4 text-brand-600 shrink-0 mt-0.5" />
-                      <span>{o}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <h3 className="font-bold text-lg mb-3">Learning Outcomes</h3>
-                <ul className="space-y-2 text-sm text-stone-600 dark:text-stone-300">
-                  {c.outcomes.map((o, idx) => (
-                    <li key={idx} className="flex items-start gap-2">
-                      <Award className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                      <span>{o}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+        {/* Clean White Gold-Bordered Book Cards */}
+        <div className="-mt-14 px-2 sm:px-6 relative z-10">
+          {courseBooks.length === 0 ? (
+            <div className="bg-white dark:bg-stone-900 rounded-3xl border-2 border-amber-400/90 dark:border-brand-400/80 shadow-lg p-10 text-center space-y-3 max-w-xl mx-auto">
+              <div className="text-xl font-extrabold text-stone-900 dark:text-white">{c.title}</div>
+              <p className="text-sm text-stone-500">Books for this course can be added from Admin Panel → Courses.</p>
+              <button
+                type="button"
+                onClick={() => openEnrollDrawer([c.id])}
+                className="rounded-full border-2 border-amber-400/90 dark:border-brand-400/80 px-6 py-2 text-xs font-bold text-stone-900 dark:text-white hover:bg-amber-50 dark:hover:bg-stone-800 transition"
+              >
+                Enroll Now
+              </button>
             </div>
-
-            <div className="bg-white dark:bg-stone-900 rounded-2xl p-6 border border-stone-200 dark:border-stone-800 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-bold text-xl">Course Books & Assigned Faculty</h3>
-                <Badge variant="camel">{(c.books || []).length} Classical / Core Books</Badge>
-              </div>
-              <div className="grid sm:grid-cols-2 gap-3">
-                {(c.books || []).map((bk) => (
-                  <div key={bk.id} className="p-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/50 space-y-1.5">
-                    <div className="flex items-start gap-2">
-                      <BookOpen className="w-4 h-4 text-brand-700 dark:text-brand-300 shrink-0 mt-0.5" />
-                      <div>
-                        <div className="font-bold text-sm text-stone-900 dark:text-white">{bk.title}</div>
-                        {bk.author && <div className="text-[11px] text-stone-500">{bk.author}</div>}
+          ) : (
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {courseBooks.map((bk) => {
+                const bookTeacher = teachers.find((t) => t.id === bk.teacherId);
+                return (
+                  <div
+                    key={bk.id}
+                    className="bg-white dark:bg-stone-900 rounded-3xl border-2 border-amber-400/90 dark:border-brand-400/80 shadow-lg p-7 flex flex-col justify-between items-center text-center gap-6"
+                  >
+                    <div className="space-y-4 w-full">
+                      <h3 className="text-xl font-extrabold text-stone-900 dark:text-white leading-snug">
+                        {bk.title}
+                      </h3>
+                      <div className="space-y-2 text-sm text-stone-600 dark:text-stone-300">
+                        <div className="font-semibold text-stone-800 dark:text-stone-100">{bk.teacherName}</div>
+                        {bk.schedule && <div>{bk.schedule}</div>}
+                        <div className="text-xs text-stone-500">{c.title}</div>
                       </div>
                     </div>
-                    <div className="text-xs font-semibold text-brand-700 dark:text-brand-300 pt-1">
-                      Taught by: {bk.teacherName}
+
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                      {bookTeacher && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedTeacherId(bookTeacher.id);
+                            navigate('/teacher-profile');
+                          }}
+                          className="rounded-full border-2 border-amber-400/90 dark:border-brand-400/80 px-6 py-2 text-xs font-bold text-stone-900 dark:text-white hover:bg-amber-50 dark:hover:bg-stone-800 transition"
+                        >
+                          Scholar Profile
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (currentUser?.role === 'student') {
+                            toggleEnroll(c.id);
+                            addToast(`Enrollment updated for "${c.title}"`);
+                          } else {
+                            openEnrollDrawer([c.id]);
+                          }
+                        }}
+                        className="rounded-full bg-brand-700 hover:bg-brand-800 text-white px-5 py-2 text-xs font-bold transition"
+                      >
+                        Enroll Now
+                      </button>
                     </div>
-                    {bk.schedule && <div className="text-[11px] text-stone-500">{bk.schedule}</div>}
                   </div>
-                ))}
-              </div>
+                );
+              })}
             </div>
-
-            <div className="bg-white dark:bg-stone-900 rounded-2xl p-6 border border-stone-200 dark:border-stone-800 space-y-4">
-              <h3 className="font-bold text-xl">Structured Curriculum</h3>
-              {c.curriculum.map((m, i) => (
-                <div key={i} className="border border-stone-200 dark:border-stone-800 rounded-xl p-4">
-                  <div className="font-bold text-sm text-brand-700 dark:text-brand-300 mb-2">{m.title}</div>
-                  <ul className="space-y-1.5 text-sm text-stone-600 dark:text-stone-300">
-                    {m.lessons.map((l, j) => (
-                      <li key={j} className="flex justify-between items-center gap-2">
-                        <span className="inline-flex items-center gap-2">
-                          <Play className="w-3.5 h-3.5 text-brand-600" />
-                          {l}
-                        </span>
-                        <span className="text-xs text-stone-400">Live + PDF</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-6">
-            <div className="bg-white dark:bg-stone-900 rounded-2xl p-6 border border-stone-200 dark:border-stone-800 space-y-4">
-              <h3 className="font-bold text-lg">Course Instructor</h3>
-              <div className="flex items-center gap-3">
-                <TeacherAvatar teacher={tObj} size="md" />
-                <div>
-                  <div className="font-bold">{tObj.name}</div>
-                  <div className="text-xs text-stone-500">{tObj.title}</div>
-                </div>
-              </div>
-              <p className="text-xs text-stone-600 dark:text-stone-300">{tObj.bio}</p>
-              <div className="flex flex-wrap gap-1.5">
-                {tObj.islamic.map((q, i) => (
-                  <Badge key={i} variant="gold">
-                    {q}
-                  </Badge>
-                ))}
-              </div>
-              <Btn
-                variant="outline"
-                className="w-full"
-                onClick={() => {
-                  setSelectedTeacherId(tObj.id);
-                  navigate('/teacher-profile');
-                }}
-              >
-                View Full Scholar Profile
-              </Btn>
-            </div>
-
-            <div className="bg-white dark:bg-stone-900 rounded-2xl p-6 border border-stone-200 dark:border-stone-800 space-y-3">
-              <h3 className="font-bold text-lg">Student Reviews</h3>
-              <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800 text-xs space-y-1">
-                <div className="flex items-center gap-1.5 font-bold text-amber-600">
-                  <div className="flex items-center gap-0.5">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <Star key={n} className="w-3 h-3 fill-amber-400 text-amber-400" />
-                    ))}
-                  </div>
-                  <span>5.0 · Omar Al-Khattab (Parent)</span>
-                </div>
-                <p className="text-stone-600 dark:text-stone-300">
-                  "The live I’rab whiteboard breakdowns and Tafsir discussions transformed my classical Arabic comprehension within weeks."
-                </p>
-              </div>
-            </div>
-          </div>
+          )}
         </div>
       </div>
     );
@@ -608,7 +499,7 @@ export const PublicSite: React.FC = () => {
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 dark:text-brand-300 hover:underline"
         >
           <ArrowLeft className="w-4 h-4" />
-          Back to Scholars Directory
+          Back to Scholars
         </button>
         <div className="bg-white dark:bg-stone-900 rounded-3xl p-8 border border-stone-200 dark:border-stone-800 shadow-sm grid lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-5">
@@ -630,11 +521,7 @@ export const PublicSite: React.FC = () => {
                     <MapPin className="w-3.5 h-3.5" />
                     {tObj.city}, {tObj.country}
                   </span>
-                  <span>· {tObj.exp} Years Experience ·</span>
-                  <span className="inline-flex items-center gap-1 text-amber-600 font-semibold">
-                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                    {tObj.rating} ({tObj.reviews} Reviews)
-                  </span>
+                  <span>· {tObj.exp} Years Experience</span>
                 </p>
               </div>
             </div>
@@ -725,7 +612,7 @@ export const PublicSite: React.FC = () => {
     );
   }
 
-  // --- COURSES & PROGRAMS PAGE (MERGED) ---
+  // --- COURSES PAGE ---
   if (route === '/courses' || route === '/programs') {
     const categories = [
       'All',
@@ -733,105 +620,35 @@ export const PublicSite: React.FC = () => {
         new Set(courses.filter((c) => c.status === 'Published').map((c) => c.category))
       ).filter(Boolean),
     ];
-    const visiblePrograms = programs.filter((p) => p.visible);
     return (
-      <div className="max-w-7xl mx-auto px-4 py-10 space-y-10">
-        {/* Academic Programs & Tracks Integrated Inside Courses */}
-        <div className="space-y-5">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-            <div>
-              <Badge variant="gold">Structured Programs & Accredited Courses</Badge>
-              <h1 className="text-3xl font-extrabold mt-2">{siteConfig.academyName} Programs & Courses</h1>
-              <p className="text-sm text-stone-500 mt-1 max-w-2xl">
-                Browse our complete Alim & Aalima degree tracks, Tafsir & Hadith specializations, and Short Islamic Courses — choose any program or course below to enroll immediately.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Btn variant="outline" onClick={() => setAskMeOpen(true)}>
-                <HelpCircle className="w-4 h-4" />
-                Ask Me
-              </Btn>
-              <Btn variant="gold" onClick={() => openEnrollDrawerForProgram(visiblePrograms[0]?.id)}>
-                <GraduationCap className="w-4 h-4" />
-                Enroll Now
-              </Btn>
-            </div>
-          </div>
-
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {visiblePrograms.map((prog) => {
-              const isSelected = programFilter === prog.id;
-              return (
-                <div
-                  key={prog.id}
-                  className={`bg-white dark:bg-stone-900 rounded-2xl border p-5 flex flex-col justify-between space-y-3 transition ${
-                    isSelected ? 'border-brand-700 ring-2 ring-brand-500/25 shadow-md' : 'border-stone-200 dark:border-stone-800'
-                  }`}
-                >
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <Badge variant="camel">{prog.level}</Badge>
-                      <span className="text-[11px] font-semibold text-stone-500">{prog.duration}</span>
-                    </div>
-                    <h2 className="font-extrabold text-base text-stone-900 dark:text-white leading-snug">{prog.title}</h2>
-                    <div className="text-[11px] font-semibold text-brand-700 dark:text-brand-300">{prog.subtitle}</div>
-                    <p className="text-xs text-stone-600 dark:text-stone-300 line-clamp-2">{prog.description}</p>
-                    <div className="text-[11px] text-stone-500 font-medium">
-                      {prog.courseIds.length} Included Course(s) · {prog.format}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-100 dark:border-stone-800">
-                    <Btn
-                      size="sm"
-                      variant={isSelected ? 'primary' : 'outline'}
-                      onClick={() => setProgramFilter(isSelected ? 'All' : prog.id)}
-                    >
-                      {isSelected ? 'Showing Track' : 'Filter Track'}
-                    </Btn>
-                    <Btn size="sm" variant="gold" className="ms-auto" onClick={() => openEnrollDrawerForProgram(prog.id)}>
-                      Choose & Enroll
-                    </Btn>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pt-2 border-t border-stone-200 dark:border-stone-800">
+      <div className="max-w-7xl mx-auto px-4 py-10 space-y-8">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <Badge variant="camel">{filteredCourses.length} Available Courses</Badge>
-            <h2 className="text-2xl font-extrabold mt-1">
-              {programFilter === 'All'
-                ? 'All Accredited Courses'
-                : `${programs.find((p) => p.id === programFilter)?.title || 'Program'} Courses`}
-            </h2>
-            <p className="text-xs text-stone-500">Pick any individual course below to view syllabus & books or click Enroll Now.</p>
+            <Badge variant="gold">{filteredCourses.length} Available Courses</Badge>
+            <h1 className="text-3xl font-extrabold mt-2">{siteConfig.academyName} Courses</h1>
+            <p className="text-sm text-stone-500 mt-1 max-w-2xl">
+              Explore all courses, books, and scholars below — click Enroll Now to choose whichever courses you want to study.
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {programFilter !== 'All' && (
-              <Btn size="sm" variant="outline" onClick={() => setProgramFilter('All')}>
-                Show All Courses
+            <Btn variant="outline" onClick={() => setAskMeOpen(true)}>
+              <HelpCircle className="w-4 h-4" />
+              Ask Me
+            </Btn>
+            <Btn variant="gold" onClick={() => openEnrollDrawer()}>
+              <GraduationCap className="w-4 h-4" />
+              Enroll Now
+            </Btn>
+            <div className="flex gap-2">
+              <Btn size="sm" variant={viewMode === 'grid' ? 'primary' : 'outline'} onClick={() => setViewMode('grid')}>
+                <LayoutGrid className="w-3.5 h-3.5" />
+                Grid
               </Btn>
-            )}
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-sm"
-            >
-              <option value="popular">Sort: Popularity</option>
-              <option value="rating">Sort: Highest Rated</option>
-              <option value="price-asc">Sort: Price Low → High</option>
-              <option value="price-desc">Sort: Price High → Low</option>
-            </select>
-            <Btn size="sm" variant={viewMode === 'grid' ? 'primary' : 'outline'} onClick={() => setViewMode('grid')}>
-              <LayoutGrid className="w-3.5 h-3.5" />
-              Grid
-            </Btn>
-            <Btn size="sm" variant={viewMode === 'list' ? 'primary' : 'outline'} onClick={() => setViewMode('list')}>
-              <List className="w-3.5 h-3.5" />
-              List
-            </Btn>
+              <Btn size="sm" variant={viewMode === 'list' ? 'primary' : 'outline'} onClick={() => setViewMode('list')}>
+                <List className="w-3.5 h-3.5" />
+                List
+              </Btn>
+            </div>
           </div>
         </div>
 
@@ -842,9 +659,9 @@ export const PublicSite: React.FC = () => {
               <div className="relative mt-1.5">
                 <Search className="w-4 h-4 text-stone-400 absolute start-3 top-2.5" />
                 <input
+                  aria-label="Search courses"
                   value={searchQ}
                   onChange={(e) => setSearchQ(e.target.value)}
-                  placeholder="Search course or scholar..."
                   className="w-full ps-9 pe-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm"
                 />
               </div>
@@ -908,7 +725,6 @@ export const PublicSite: React.FC = () => {
               onClick={() => {
                 setSearchQ('');
                 setCatFilter('All');
-                setProgramFilter('All');
                 setLevelFilter('All');
                 setTypeFilter('All');
                 setMaxPrice(150);
@@ -934,145 +750,100 @@ export const PublicSite: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 py-10 space-y-7">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <Badge variant="camel">Al-Azhar · Madinah · Darul Uloom Scholars</Badge>
-            <h1 className="text-3xl font-extrabold mt-2">{siteConfig.academyName} Certified Scholars</h1>
-            <p className="text-sm text-stone-500 mt-1 max-w-2xl">
-              Meet our verified scholars, Muhaddithin, and Aalima lecturers — where they studied, their classical Sanad & Ijazah credentials, and the exact books they teach.
+            <h1 className="text-3xl font-extrabold">{siteConfig.academyName} Scholars</h1>
+            <p className="text-sm text-stone-500 mt-1">
+              Click any scholar to open their full profile.
             </p>
           </div>
-          <Btn variant="gold" onClick={() => openEnrollDrawerForProgram()}>
+          <Btn variant="gold" onClick={() => openEnrollDrawer()}>
             <GraduationCap className="w-4 h-4" />
-            Enroll with Our Scholars
+            Enroll Now
           </Btn>
         </div>
 
-        <div className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-800 grid sm:grid-cols-4 gap-3">
-          <input
-            value={searchQ}
-            onChange={(e) => setSearchQ(e.target.value)}
-            placeholder="Search scholar, degree, or specialty..."
-            className="px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm"
-          />
-          <select
-            value={tSubjFilter}
-            onChange={(e) => setTSubjFilter(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm"
-          >
-            <option value="All">All Disciplines</option>
-            <option>Alimiyyah Track</option>
-            <option>Short Courses</option>
-            <option>Tafsir & Quranic Sciences</option>
-            <option>Hadith Sciences</option>
-            <option>Fiqh & Usul</option>
-            <option>Arabic & Literature</option>
-          </select>
-          <select
-            value={tLangFilter}
-            onChange={(e) => setTLangFilter(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm"
-          >
-            <option value="All">All Languages</option>
-            <option>English</option>
-            <option>Arabic</option>
-            <option>Urdu</option>
-          </select>
-          <select
-            value={tCountryFilter}
-            onChange={(e) => setTCountryFilter(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm"
-          >
-            <option value="All">All Countries</option>
-            {uniqueCountries.map((country) => (
-              <option key={country}>{country}</option>
-            ))}
-          </select>
+        <div className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-800 grid sm:grid-cols-4 gap-3 items-end">
+          <div>
+            <label className="text-[11px] font-bold uppercase text-stone-500 block mb-1">Search Scholar</label>
+            <input
+              value={searchQ}
+              onChange={(e) => setSearchQ(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm"
+            />
+          </div>
+          <div>
+            <label className="text-[11px] font-bold uppercase text-stone-500 block mb-1">Discipline</label>
+            <select
+              value={tSubjFilter}
+              onChange={(e) => setTSubjFilter(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm"
+            >
+              <option value="All">All Disciplines</option>
+              <option>Alimiyyah Track</option>
+              <option>Short Courses</option>
+              <option>Tafsir & Quranic Sciences</option>
+              <option>Hadith Sciences</option>
+              <option>Fiqh & Usul</option>
+              <option>Arabic & Literature</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-[11px] font-bold uppercase text-stone-500 block mb-1">Language</label>
+            <select
+              value={tLangFilter}
+              onChange={(e) => setTLangFilter(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm"
+            >
+              <option value="All">All Languages</option>
+              <option>English</option>
+              <option>Arabic</option>
+              <option>Urdu</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-[11px] font-bold uppercase text-stone-500 block mb-1">Country</label>
+            <select
+              value={tCountryFilter}
+              onChange={(e) => setTCountryFilter(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm"
+            >
+              <option value="All">All Countries</option>
+              {uniqueCountries.map((country) => (
+                <option key={country}>{country}</option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredTeachers.map((x) => {
-            const taughtBooks = courses.flatMap((c) =>
-              (c.books || []).filter((b) => b.teacherId === x.id).map((b) => b.title)
-            );
-            return (
-              <div
-                key={x.id}
-                className="bg-white dark:bg-stone-900 rounded-3xl overflow-hidden border border-stone-200 dark:border-stone-800 shadow-sm hover:shadow-md transition flex flex-col justify-between"
-              >
-                <div>
-                  <div className="p-5 bg-gradient-to-br from-brand-50 to-stone-50 dark:from-brand-950/60 dark:to-stone-900 border-b border-stone-100 dark:border-stone-800 flex items-center gap-4">
-                    <TeacherAvatar teacher={x} size="lg" />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <h3 className="font-extrabold text-sm text-stone-900 dark:text-white truncate">{x.name}</h3>
-                        {x.verified && <BadgeCheck className="w-4 h-4 text-brand-600 shrink-0" />}
-                      </div>
-                      <div className="text-xs text-brand-700 dark:text-brand-300 font-semibold line-clamp-1 mt-0.5">{x.title}</div>
-                      <div className="text-[11px] text-stone-500 flex flex-wrap items-center gap-2 mt-1">
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin className="w-3 h-3" />
-                          From {x.city}, {x.country}
-                        </span>
-                        <span className="inline-flex items-center gap-0.5 text-amber-600 font-bold">
-                          <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                          {x.rating}
-                        </span>
-                      </div>
-                    </div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {filteredTeachers.map((x) => (
+            <div
+              key={x.id}
+              onClick={() => {
+                setSelectedTeacherId(x.id);
+                navigate('/teacher-profile');
+              }}
+              className="bg-white dark:bg-stone-900 rounded-3xl overflow-hidden border border-stone-200 dark:border-stone-800 shadow-sm hover:shadow-xl hover:border-brand-500 cursor-pointer transition group"
+            >
+              <div className="aspect-[4/3] w-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
+                {x.photoUrl ? (
+                  <img
+                    src={x.photoUrl}
+                    alt={x.name}
+                    className="w-full h-full object-cover object-top group-hover:scale-105 transition duration-300"
+                  />
+                ) : (
+                  <div className={`w-full h-full ${x.color} text-white font-extrabold text-5xl flex items-center justify-center`}>
+                    {x.initials}
                   </div>
-
-                  <div className="p-5 space-y-3 text-xs">
-                    <p className="text-stone-600 dark:text-stone-300 leading-relaxed line-clamp-3">{x.bio}</p>
-
-                    <div className="p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/70 space-y-1.5">
-                      <div className="font-bold text-[11px] uppercase tracking-wider text-stone-500">Education & Sanad</div>
-                      <div className="text-stone-700 dark:text-stone-200 font-medium">
-                        {x.academic[0] || x.islamic[0]}
-                      </div>
-                      {x.islamic[0] && (
-                        <div className="text-[11px] text-brand-700 dark:text-brand-300 font-semibold">
-                          Ijazah: {x.islamic.join(' · ')}
-                        </div>
-                      )}
-                    </div>
-
-                    {taughtBooks.length > 0 && (
-                      <div>
-                        <div className="text-[11px] font-bold text-stone-500 mb-1">Books & Texts Taught:</div>
-                        <div className="text-[11px] text-stone-700 dark:text-stone-300 line-clamp-2">
-                          {taughtBooks.join(' · ')}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap gap-1.5">
-                      {x.langs.map((lng) => (
-                        <Badge key={lng} variant="neutral">
-                          {lng}
-                        </Badge>
-                      ))}
-                      <Badge variant="camel">{x.exp} yrs exp</Badge>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="px-5 py-3.5 border-t border-stone-100 dark:border-stone-800 flex items-center justify-between gap-2">
-                  <Btn
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setSelectedTeacherId(x.id);
-                      navigate('/teacher-profile');
-                    }}
-                  >
-                    Full Profile
-                  </Btn>
-                  <Btn size="sm" onClick={() => openEnrollDrawerForProgram()}>
-                    Enroll / Trial
-                  </Btn>
-                </div>
+                )}
               </div>
-            );
-          })}
+              <div className="p-6 text-center">
+                <h3 className="text-xl font-extrabold text-stone-900 dark:text-white leading-snug">
+                  {x.name}
+                </h3>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     );
@@ -1193,37 +964,45 @@ export const PublicSite: React.FC = () => {
               setContactForm({ name: '', email: '', phone: '', message: '' });
               addToast(`Message sent to ${siteConfig.contactEmail}!`);
             }}
-            className="space-y-3"
+            className="space-y-3 text-xs"
           >
-            <input
-              required
-              value={contactForm.name}
-              onChange={(e) => setContactForm((p) => ({ ...p, name: e.target.value }))}
-              placeholder="Full Name"
-              className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm"
-            />
-            <input
-              required
-              type="email"
-              value={contactForm.email}
-              onChange={(e) => setContactForm((p) => ({ ...p, email: e.target.value }))}
-              placeholder="Email Address (Gmail / Personal)"
-              className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm"
-            />
-            <input
-              value={contactForm.phone}
-              onChange={(e) => setContactForm((p) => ({ ...p, phone: e.target.value }))}
-              placeholder="Phone / WhatsApp Number"
-              className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm"
-            />
-            <textarea
-              required
-              rows={4}
-              value={contactForm.message}
-              onChange={(e) => setContactForm((p) => ({ ...p, message: e.target.value }))}
-              placeholder="How can our academic advisors help?"
-              className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm"
-            />
+            <div>
+              <label className="font-bold block mb-1">Full Name *</label>
+              <input
+                required
+                value={contactForm.name}
+                onChange={(e) => setContactForm((p) => ({ ...p, name: e.target.value }))}
+                className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm"
+              />
+            </div>
+            <div>
+              <label className="font-bold block mb-1">Contact Email *</label>
+              <input
+                required
+                type="email"
+                value={contactForm.email}
+                onChange={(e) => setContactForm((p) => ({ ...p, email: e.target.value }))}
+                className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm"
+              />
+            </div>
+            <div>
+              <label className="font-bold block mb-1">Phone / WhatsApp</label>
+              <input
+                value={contactForm.phone}
+                onChange={(e) => setContactForm((p) => ({ ...p, phone: e.target.value }))}
+                className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm"
+              />
+            </div>
+            <div>
+              <label className="font-bold block mb-1">Message *</label>
+              <textarea
+                required
+                rows={4}
+                value={contactForm.message}
+                onChange={(e) => setContactForm((p) => ({ ...p, message: e.target.value }))}
+                className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm"
+              />
+            </div>
             <Btn type="submit" className="w-full">
               <Send className="w-4 h-4" />
               Send Message
@@ -1253,186 +1032,12 @@ export const PublicSite: React.FC = () => {
     );
   }
 
-  // --- CLEAN ROLE-TOGGLE AUTH PAGE ---
+  // --- ACADEMY ID AUTH PORTAL ---
   if (route === '/auth') {
-    const handleRoleSignIn = (e: React.FormEvent) => {
-      e.preventDefault();
-      const lower = loginEmail.trim().toLowerCase();
-      if (loginRolePick === 'admin') {
-        loginUser(
-          { id: 'u-admin', role: 'admin', name: 'Seminary Principal', email: lower || 'admin@emahad.edu' },
-          'admin'
-        );
-        return;
-      }
-      if (loginRolePick === 'teacher') {
-        const matchedT =
-          teachers.find((x) => x.email.toLowerCase() === lower) ||
-          teachers.find((x) => x.id === quickTeacherId) ||
-          teachers[0];
-        loginUser(
-          { id: `u-${matchedT.id}`, role: 'teacher', name: matchedT.name, email: matchedT.email, profileId: matchedT.id },
-          'teacher'
-        );
-        return;
-      }
-      const matchedS =
-        students.find((x) => x.email.toLowerCase() === lower) ||
-        students.find((x) => x.id === quickStudentId) ||
-        students[0];
-      loginUser(
-        { id: `u-${matchedS.id}`, role: 'student', name: matchedS.name, email: matchedS.email, profileId: matchedS.id },
-        'student'
-      );
-    };
-
-    const roleTabs: { id: UserRole; label: string; icon: React.ReactNode }[] = [
-      { id: 'student', label: 'Student', icon: <GraduationCap className="w-4 h-4" /> },
-      { id: 'teacher', label: 'Teacher', icon: <UserCircle className="w-4 h-4" /> },
-      { id: 'admin', label: 'Admin', icon: <ShieldCheck className="w-4 h-4" /> },
-    ];
-
-    const emailPlaceholder =
-      loginRolePick === 'student'
-        ? 'student@emahad.edu'
-        : loginRolePick === 'teacher'
-        ? 'scholar@emahad.edu'
-        : 'admin@emahad.edu';
-
-    return (
-      <div className="min-h-[calc(100vh-140px)] flex items-center justify-center px-4 py-12">
-        <div className="w-full max-w-md bg-white dark:bg-stone-900 rounded-3xl border border-stone-200 dark:border-stone-800 shadow-xl p-6 sm:p-8 space-y-6">
-          <div className="text-center space-y-1.5">
-            <h1 className="text-2xl font-extrabold text-stone-900 dark:text-white">
-              Sign in to {siteConfig.academyName}
-            </h1>
-            <p className="text-xs text-stone-500">
-              Select your portal role above, then enter your account credentials.
-            </p>
-          </div>
-
-          {/* Clean Top Role Selector Buttons */}
-          <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-stone-100 dark:bg-stone-800">
-            {roleTabs.map((rt) => {
-              const active = loginRolePick === rt.id;
-              return (
-                <button
-                  key={rt.id}
-                  type="button"
-                  onClick={() => {
-                    setLoginRolePick(rt.id);
-                    setLoginEmail('');
-                    setLoginPassword('');
-                  }}
-                  className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold transition ${
-                    active
-                      ? 'bg-brand-700 text-white shadow-sm'
-                      : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
-                  }`}
-                >
-                  {rt.icon}
-                  <span>{rt.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Single Clean Form for Selected Role */}
-          <form onSubmit={handleRoleSignIn} className="space-y-4 text-xs">
-            <div>
-              <label className="font-bold block mb-1.5 text-stone-700 dark:text-stone-200">
-                {loginRolePick === 'student'
-                  ? 'Student Email'
-                  : loginRolePick === 'teacher'
-                  ? 'Teacher / Scholar Email'
-                  : 'Admin Email'}
-              </label>
-              <input
-                type="email"
-                value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder={emailPlaceholder}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm outline-none focus:border-brand-600"
-              />
-            </div>
-
-            <div>
-              <label className="font-bold block mb-1.5 text-stone-700 dark:text-stone-200">Password</label>
-              <input
-                type="password"
-                value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
-                placeholder="Enter your password"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm outline-none focus:border-brand-600"
-              />
-            </div>
-
-            {loginRolePick === 'student' && (
-              <div>
-                <label className="font-bold block mb-1.5 text-stone-500">Quick Student Profile (Optional)</label>
-                <select
-                  value={quickStudentId}
-                  onChange={(e) => setQuickStudentId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs"
-                >
-                  {students.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} — {s.email}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {loginRolePick === 'teacher' && (
-              <div>
-                <label className="font-bold block mb-1.5 text-stone-500">Quick Teacher Profile (Optional)</label>
-                <select
-                  value={quickTeacherId}
-                  onChange={(e) => setQuickTeacherId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs"
-                >
-                  {teachers.map((tr) => (
-                    <option key={tr.id} value={tr.id}>
-                      {tr.name} — {tr.email}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <Btn type="submit" size="lg" className="w-full">
-              <LogIn className="w-4 h-4" />
-              <span>
-                Sign In as {loginRolePick === 'student' ? 'Student' : loginRolePick === 'teacher' ? 'Teacher' : 'Admin'}
-              </span>
-            </Btn>
-          </form>
-
-          {loginRolePick === 'student' && (
-            <div className="pt-3 border-t border-stone-100 dark:border-stone-800 text-center space-y-2">
-              <p className="text-[11px] text-stone-500">New to {siteConfig.academyName}?</p>
-              <Btn variant="gold" size="sm" className="w-full" onClick={() => openEnrollDrawerForProgram()}>
-                Enroll as a New Student
-              </Btn>
-            </div>
-          )}
-        </div>
-      </div>
-    );
+    return <AuthPortal />;
   }
 
   // --- HOMEPAGE ---
-  const getCategoryIcon = (catName: string) => {
-    const low = catName.toLowerCase();
-    if (low.includes('alim')) return <GraduationCap className="w-5 h-5 text-brand-700 dark:text-brand-300" />;
-    if (low.includes('short')) return <BookMarked className="w-5 h-5 text-brand-600 dark:text-brand-glow" />;
-    if (low.includes('tafsir') || low.includes('quran')) return <BookOpen className="w-5 h-5 text-brand-700 dark:text-brand-300" />;
-    if (low.includes('fiqh') || low.includes('usul')) return <Scale className="w-5 h-5 text-brand-600 dark:text-brand-glow" />;
-    if (low.includes('hadith')) return <MoonStar className="w-5 h-5 text-brand-700 dark:text-brand-300" />;
-    return <Languages className="w-5 h-5 text-brand-600 dark:text-brand-glow" />;
-  };
-
   const publishedCourses = courses.filter((c) => c.status === 'Published');
   const categoryItems = Array.from(new Set(publishedCourses.map((c) => c.category)))
     .filter(Boolean)
@@ -1440,27 +1045,22 @@ export const PublicSite: React.FC = () => {
     .map((cat) => {
       const cnt = publishedCourses.filter((c) => c.category === cat).length;
       return {
-        icon: getCategoryIcon(cat),
         title: cat,
         cnt: `${cnt} Course${cnt === 1 ? '' : 's'}`,
         filterVal: cat,
       };
     });
 
-  const canEnterClassroom =
-    currentUser &&
-    (currentUser.role === 'admin' || getEffectiveAccess(currentUser.role, currentUser.profileId).classroom);
-
   return (
     <div className="space-y-16 pb-16">
-      {/* Top Full-Bleed Campus Hero, Search Bar & Camel Bronze Pillar Strip */}
+      {/* Top Full-Bleed Campus Hero & Search Bar */}
       <div>
-        <section className="relative overflow-hidden bg-brand-950 text-white min-h-[470px] md:min-h-[540px] flex items-center">
+        <section className="relative overflow-hidden bg-brand-950 text-white min-h-[440px] md:min-h-[520px] flex items-end">
           {/* Campus / Academy Banner Image with Styled Fallback */}
           {!heroImgFailed && heroBanner.imageUrl ? (
             <img
               src={heroBanner.imageUrl}
-              alt="eMahad International Islamic Seminary Campus"
+              alt="eMahad Campus"
               referrerPolicy="no-referrer"
               onError={() => setHeroImgFailed(true)}
               className="absolute inset-0 w-full h-full object-cover object-center"
@@ -1469,63 +1069,37 @@ export const PublicSite: React.FC = () => {
             <div className="absolute inset-0 bg-gradient-to-br from-brand-950 via-brand-800 to-brand-shell islamic-grid" />
           )}
 
-          {/* Directional Dark Contrast Scrim for Crisp Text Readability */}
-          <div className="absolute inset-0 bg-gradient-to-r from-brand-950/92 via-brand-900/75 to-brand-950/35" />
+          {/* Subtle Bottom Scrim for Clean CTA Contrast */}
+          <div className="absolute inset-0 bg-gradient-to-t from-brand-950/85 via-brand-950/20 to-transparent" />
 
-          <div className="max-w-7xl mx-auto w-full px-4 py-16 md:py-24 relative z-10 flex flex-col lg:flex-row lg:items-end justify-between gap-8">
-            <div className="max-w-2xl space-y-5">
-              <div className="inline-flex items-center gap-2 text-brand-glow text-xs font-semibold tracking-wide">
-                <Compass className="w-4 h-4 shrink-0" />
-                <span>{siteConfig.badgeLine}</span>
-              </div>
-              <h1 className="text-3xl md:text-5xl font-extrabold leading-tight [text-wrap:balance] text-white">
-                {heroBanner.title || t.heroTitle}
-              </h1>
-              <p className="text-brand-100 text-base md:text-lg max-w-xl leading-relaxed">
-                {heroBanner.subtitle || t.heroDesc}
-              </p>
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Btn variant="gold" size="lg" onClick={() => openEnrollDrawerForProgram()}>
-                  <GraduationCap className="w-4 h-4" />
-                  <span>Enroll Now</span>
-                </Btn>
-                <Btn
-                  variant="outline"
-                  size="lg"
-                  className="!border-white/35 !text-white hover:!bg-white/10 backdrop-blur-sm"
-                  onClick={() => navigate('/courses')}
-                >
-                  <Layers className="w-4 h-4" />
-                  <span>Explore Courses & Programs</span>
-                </Btn>
-                <Btn
-                  variant="outline"
-                  size="lg"
-                  className="!border-white/35 !text-white hover:!bg-white/10 backdrop-blur-sm"
-                  onClick={() => setAskMeOpen(true)}
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  <span>Ask Me</span>
-                </Btn>
-                {canEnterClassroom && (
-                  <Btn
-                    variant="outline"
-                    size="lg"
-                    className="!border-white/35 !text-white hover:!bg-white/10 backdrop-blur-sm"
-                    onClick={() => {
-                      setClassroomReturnPortal('public');
-                      setPortal('classroom');
-                    }}
-                  >
-                    <Video className="w-4 h-4" />
-                    <span>Enter Lecture Studio</span>
-                  </Btn>
-                )}
-              </div>
+          <div className="max-w-7xl mx-auto w-full px-4 py-10 md:py-14 relative z-10 flex flex-wrap items-end justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <Btn variant="gold" size="lg" onClick={() => openEnrollDrawer()}>
+                <GraduationCap className="w-4 h-4" />
+                <span>Enroll Now</span>
+              </Btn>
+              <Btn
+                variant="outline"
+                size="lg"
+                className="!border-white/40 !bg-black/25 !text-white hover:!bg-white/15 backdrop-blur-sm"
+                onClick={() => navigate('/courses')}
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>Explore Courses</span>
+              </Btn>
+              <Btn
+                variant="outline"
+                size="lg"
+                className="!border-white/40 !bg-black/25 !text-white hover:!bg-white/15 backdrop-blur-sm"
+                onClick={() => setAskMeOpen(true)}
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>Ask Me</span>
+              </Btn>
             </div>
 
-            {currentUser?.role === 'admin' && (
-              <div className="self-start lg:self-end">
+            {(!currentUser || isAdminTierRole(currentUser.role)) && (
+              <div>
                 <button
                   onClick={() => {
                     setCustomBannerUrl(heroBanner.imageUrl);
@@ -1534,7 +1108,7 @@ export const PublicSite: React.FC = () => {
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-shell/90 hover:bg-brand-shell border border-brand-400/50 text-xs font-bold text-brand-glow shadow-xl backdrop-blur-md transition whitespace-nowrap"
                 >
                   <Camera className="w-4 h-4" />
-                  <span>Change Academy Banner Photo</span>
+                  <span>Change Banner Photo</span>
                 </button>
               </div>
             )}
@@ -1553,9 +1127,9 @@ export const PublicSite: React.FC = () => {
             <div className="flex-1 flex items-center px-3.5 gap-2.5">
               <Search className="w-4 h-4 text-stone-400 shrink-0" />
               <input
+                aria-label="Search courses or scholars"
                 value={searchQ}
                 onChange={(e) => setSearchQ(e.target.value)}
-                placeholder={t.searchPh}
                 className="w-full py-2.5 text-sm text-stone-900 dark:text-white bg-transparent outline-none"
               />
             </div>
@@ -1568,50 +1142,30 @@ export const PublicSite: React.FC = () => {
             </button>
           </form>
         </section>
-
-        {/* Warm Brand 3-Column Seminary Pillar Strip */}
-        <section className="bg-gradient-to-r from-brand-800 via-brand-700 to-brand-600 text-white py-12 px-4">
-          <div className="max-w-7xl mx-auto grid md:grid-cols-3 gap-8 text-center">
-            {siteConfig.pillars.map((item, idx) => (
-              <div key={item.title} className="space-y-2.5 px-3">
-                {idx === 0 ? (
-                  <GraduationCap className="w-9 h-9 text-brand-glow mx-auto" strokeWidth={1.6} />
-                ) : idx === 1 ? (
-                  <BookMarked className="w-9 h-9 text-brand-glow mx-auto" strokeWidth={1.6} />
-                ) : (
-                  <Video className="w-9 h-9 text-brand-glow mx-auto" strokeWidth={1.6} />
-                )}
-                <h3 className="font-bold text-base text-white">{item.title}</h3>
-                <p className="text-xs text-brand-100/95 leading-relaxed max-w-xs mx-auto">{item.desc}</p>
-              </div>
-            ))}
-          </div>
-        </section>
       </div>
 
       {/* Admin Hero Banner Customizer Modal */}
-      <Modal open={bannerModalOpen} onClose={() => setBannerModalOpen(false)} title="Customize Academy Homepage Banner" maxWidth="max-w-2xl">
+      <Modal open={bannerModalOpen} onClose={() => setBannerModalOpen(false)} title="Customize Homepage Banner Photo" maxWidth="max-w-2xl">
         <div className="space-y-5 text-xs">
           <div className="rounded-2xl overflow-hidden border border-stone-200 dark:border-stone-700 h-44 bg-brand-950 relative">
             <img src={heroBanner.imageUrl} alt="Banner Preview" className="w-full h-full object-cover" />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent flex items-end p-4 text-white">
-              <div className="font-bold text-sm">{heroBanner.title || t.heroTitle}</div>
-            </div>
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-3">
+          <div className="grid sm:grid-cols-2 gap-3 items-end">
             <label className="flex items-center justify-center gap-2 p-3 rounded-xl border-2 border-dashed border-brand-400 bg-brand-50 dark:bg-brand-900/30 text-brand-800 dark:text-brand-200 font-bold cursor-pointer hover:bg-brand-100/80 transition">
               <Upload className="w-4 h-4" />
-              <span>Upload Academy Photo (JPG / PNG)</span>
+              <span>Upload Photo (JPG / PNG)</span>
               <input type="file" accept="image/*" onChange={handleBannerUpload} className="hidden" />
             </label>
-            <div className="flex gap-2">
-              <input
-                value={customBannerUrl}
-                onChange={(e) => setCustomBannerUrl(e.target.value)}
-                placeholder="Or paste image URL..."
-                className="flex-1 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-              />
+            <div className="flex gap-2 items-end">
+              <div className="flex-1">
+                <label className="font-bold block mb-1">Image URL</label>
+                <input
+                  value={customBannerUrl}
+                  onChange={(e) => setCustomBannerUrl(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                />
+              </div>
               <Btn
                 size="sm"
                 onClick={() => {
@@ -1627,7 +1181,7 @@ export const PublicSite: React.FC = () => {
           </div>
 
           <div className="space-y-2">
-            <div className="font-bold text-stone-500 uppercase">Theme-Matched eMahad Campus Presets</div>
+            <div className="font-bold text-stone-500 uppercase">Campus Presets</div>
             <div className="grid grid-cols-2 gap-3">
               {HERO_BANNER_PRESETS.map((pr) => (
                 <button
@@ -1651,27 +1205,6 @@ export const PublicSite: React.FC = () => {
               ))}
             </div>
           </div>
-
-          <div className="grid sm:grid-cols-2 gap-3">
-            <div>
-              <label className="font-bold block mb-1">Banner Headline</label>
-              <input
-                value={heroBanner.title}
-                onChange={(e) => setHeroBanner((p) => ({ ...p, title: e.target.value }))}
-                placeholder={t.heroTitle}
-                className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-              />
-            </div>
-            <div>
-              <label className="font-bold block mb-1">Banner Subtitle</label>
-              <input
-                value={heroBanner.subtitle}
-                onChange={(e) => setHeroBanner((p) => ({ ...p, subtitle: e.target.value }))}
-                placeholder="Leave blank for multilingual default..."
-                className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-              />
-            </div>
-          </div>
         </div>
       </Modal>
 
@@ -1679,8 +1212,8 @@ export const PublicSite: React.FC = () => {
       <section className="max-w-7xl mx-auto px-4 space-y-6">
         <div className="flex items-end justify-between">
           <div>
-            <Badge variant="camel">Academic Tracks</Badge>
-            <h2 className="text-2xl md:text-3xl font-extrabold mt-2">Popular Course Categories</h2>
+            <Badge variant="camel">Subjects</Badge>
+            <h2 className="text-2xl md:text-3xl font-extrabold mt-2">Course Categories</h2>
           </div>
           <Btn variant="ghost" onClick={() => navigate('/courses')}>
             <span>View All</span>
@@ -1695,15 +1228,10 @@ export const PublicSite: React.FC = () => {
                 setCatFilter(cat.filterVal);
                 navigate('/courses');
               }}
-              className="bg-white dark:bg-stone-900 p-5 rounded-2xl border border-stone-200 dark:border-stone-800 hover:border-brand-600 transition text-start space-y-3 shadow-sm"
+              className="bg-white dark:bg-stone-900 p-5 rounded-2xl border border-stone-200 dark:border-stone-800 hover:border-brand-600 transition text-start shadow-sm"
             >
-              <div className="w-10 h-10 rounded-xl bg-brand-100 dark:bg-brand-900 flex items-center justify-center">
-                {cat.icon}
-              </div>
-              <div>
-                <div className="font-bold text-sm">{cat.title}</div>
-                <div className="text-xs text-stone-500 mt-0.5">{cat.cnt}</div>
-              </div>
+              <div className="font-bold text-sm">{cat.title}</div>
+              <div className="text-xs text-stone-500 mt-1">{cat.cnt}</div>
             </button>
           ))}
         </div>
@@ -1713,8 +1241,7 @@ export const PublicSite: React.FC = () => {
       <section className="max-w-7xl mx-auto px-4 space-y-6">
         <div className="flex items-end justify-between">
           <div>
-            <Badge variant="gold">Top Rated Programs</Badge>
-            <h2 className="text-2xl md:text-3xl font-extrabold mt-2">Featured Courses</h2>
+            <h2 className="text-2xl md:text-3xl font-extrabold">Courses</h2>
           </div>
           <Btn variant="outline" onClick={() => navigate('/courses')}>
             Explore All Courses ({publishedCourses.length})
@@ -1730,18 +1257,17 @@ export const PublicSite: React.FC = () => {
         </div>
       </section>
 
-      {/* Popular Scholars Preview */}
+      {/* Meet Our Scholars (Clean Large Photo + Bold Name Only) */}
       <section className="max-w-7xl mx-auto px-4 space-y-6">
         <div className="flex items-end justify-between">
           <div>
-            <Badge variant="camel">Al-Azhar & Madinah Alumni</Badge>
-            <h2 className="text-2xl md:text-3xl font-extrabold mt-2">Meet Our Certified Scholars</h2>
+            <h2 className="text-2xl md:text-3xl font-extrabold">Meet Our Scholars</h2>
           </div>
           <Btn variant="outline" onClick={() => navigate('/teachers')}>
             View All Scholars ({teachers.length})
           </Btn>
         </div>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {teachers.slice(0, 4).map((x) => (
             <div
               key={x.id}
@@ -1749,19 +1275,25 @@ export const PublicSite: React.FC = () => {
                 setSelectedTeacherId(x.id);
                 navigate('/teacher-profile');
               }}
-              className="bg-white dark:bg-stone-900 p-5 rounded-2xl border border-stone-200 dark:border-stone-800 cursor-pointer hover:shadow-md transition space-y-3"
+              className="bg-white dark:bg-stone-900 rounded-3xl overflow-hidden border border-stone-200 dark:border-stone-800 cursor-pointer hover:shadow-xl hover:border-brand-500 transition group"
             >
-              <TeacherAvatar teacher={x} size="md" />
-              <div>
-                <div className="font-bold text-sm">{x.name}</div>
-                <div className="text-xs text-brand-600 dark:text-brand-300">{x.title}</div>
-                <div className="text-[11px] text-stone-500 mt-0.5">{x.academic[0] || x.islamic[0]}</div>
+              <div className="aspect-[4/3] w-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
+                {x.photoUrl ? (
+                  <img
+                    src={x.photoUrl}
+                    alt={x.name}
+                    className="w-full h-full object-cover object-top group-hover:scale-105 transition duration-300"
+                  />
+                ) : (
+                  <div className={`w-full h-full ${x.color} text-white font-extrabold text-4xl flex items-center justify-center`}>
+                    {x.initials}
+                  </div>
+                )}
               </div>
-              <div className="text-xs text-stone-500 flex items-center gap-1.5">
-                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                <span>
-                  {x.rating} · {x.exp} yrs · From {x.city}, {x.country}
-                </span>
+              <div className="p-5 text-center">
+                <div className="text-lg font-extrabold text-stone-900 dark:text-white leading-snug">
+                  {x.name}
+                </div>
               </div>
             </div>
           ))}
@@ -1796,11 +1328,11 @@ export const PublicSite: React.FC = () => {
           <div className="space-y-2 max-w-xl">
             <h2 className="text-2xl md:text-3xl font-extrabold">Ready to Begin Your Structured Study?</h2>
             <p className="text-sm text-brand-100">
-              Enroll as a student in your chosen Program or ask our academic advisors directly via {siteConfig.contactEmail}.
+              Enroll as a student in your chosen courses or ask our academic advisors directly via {siteConfig.contactEmail}.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
-            <Btn variant="gold" size="lg" onClick={() => openEnrollDrawerForProgram()}>
+            <Btn variant="gold" size="lg" onClick={() => openEnrollDrawer()}>
               Enroll Now (Student)
             </Btn>
             <Btn variant="secondary" size="lg" onClick={() => setAskMeOpen(true)}>
@@ -1841,50 +1373,63 @@ export const PublicSite: React.FC = () => {
 
           <form onSubmit={handleAskMeSubmit} className="space-y-3">
             <div className="grid sm:grid-cols-2 gap-2.5">
-              <input
-                required
-                value={askForm.name}
-                onChange={(e) => setAskForm((p) => ({ ...p, name: e.target.value }))}
-                placeholder="Your Full Name *"
-                className="px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-              />
-              <input
-                required
-                type="email"
-                value={askForm.email}
-                onChange={(e) => setAskForm((p) => ({ ...p, email: e.target.value }))}
-                placeholder="Your Email / Gmail *"
-                className="px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-              />
+              <div>
+                <label className="font-bold block mb-1">Full Name *</label>
+                <input
+                  required
+                  value={askForm.name}
+                  onChange={(e) => setAskForm((p) => ({ ...p, name: e.target.value }))}
+                  className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                />
+              </div>
+              <div>
+                <label className="font-bold block mb-1">Contact Email *</label>
+                <input
+                  required
+                  type="email"
+                  value={askForm.email}
+                  onChange={(e) => setAskForm((p) => ({ ...p, email: e.target.value }))}
+                  className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                />
+              </div>
             </div>
             <div className="grid sm:grid-cols-2 gap-2.5">
-              <input
-                value={askForm.phone}
-                onChange={(e) => setAskForm((p) => ({ ...p, phone: e.target.value }))}
-                placeholder="WhatsApp / Contact Phone"
-                className="px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-              />
-              <select
-                value={askForm.programInterest}
-                onChange={(e) => setAskForm((p) => ({ ...p, programInterest: e.target.value }))}
-                className="px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-              >
-                {programs.map((p) => (
-                  <option key={p.id} value={p.title}>
-                    {p.title}
-                  </option>
-                ))}
-                <option value="General Inquiry">General Question</option>
-              </select>
+              <div>
+                <label className="font-bold block mb-1">WhatsApp / Contact Phone</label>
+                <input
+                  value={askForm.phone}
+                  onChange={(e) => setAskForm((p) => ({ ...p, phone: e.target.value }))}
+                  className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                />
+              </div>
+              <div>
+                <label className="font-bold block mb-1">Course</label>
+                <select
+                  value={askForm.programInterest}
+                  onChange={(e) => setAskForm((p) => ({ ...p, programInterest: e.target.value }))}
+                  className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                >
+                  {courses
+                    .filter((c) => c.status === 'Published')
+                    .map((c) => (
+                      <option key={c.id} value={c.title}>
+                        {c.title}
+                      </option>
+                    ))}
+                  <option value="General Inquiry">General Question</option>
+                </select>
+              </div>
             </div>
-            <textarea
-              required
-              rows={3}
-              value={askForm.message}
-              onChange={(e) => setAskForm((p) => ({ ...p, message: e.target.value }))}
-              placeholder="Write your question about timings, books, courses, or admissions..."
-              className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-            />
+            <div>
+              <label className="font-bold block mb-1">Your Question *</label>
+              <textarea
+                required
+                rows={3}
+                value={askForm.message}
+                onChange={(e) => setAskForm((p) => ({ ...p, message: e.target.value }))}
+                className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+              />
+            </div>
             <Btn type="submit" className="w-full">
               <Send className="w-3.5 h-3.5" />
               Send Question to {siteConfig.academyName}
@@ -1899,10 +1444,10 @@ export const PublicSite: React.FC = () => {
           <div className="w-full max-w-lg bg-white dark:bg-stone-900 h-full shadow-2xl border-s border-stone-200 dark:border-stone-800 flex flex-col overflow-hidden animate-in slide-in-from-right duration-200">
             <div className="p-5 bg-brand-800 text-white flex items-center justify-between gap-3">
               <div>
-                <Badge variant="gold">Students Only · Instant Onboarding</Badge>
-                <h2 className="text-lg font-extrabold mt-1">Enroll Now — Choose Your Program</h2>
+                <Badge variant="gold">Students Only</Badge>
+                <h2 className="text-lg font-extrabold mt-1">Enroll Now</h2>
                 <p className="text-[11px] text-brand-100">
-                  Teachers & Admin sign in separately via the Login page.
+                  Fill in your details and choose your course below.
                 </p>
               </div>
               <button
@@ -1914,6 +1459,39 @@ export const PublicSite: React.FC = () => {
               </button>
             </div>
 
+            {!identityConfig.allowStudentSelfEnrollment ? (
+              <div className="flex-1 p-6 flex flex-col justify-center items-center text-center space-y-4 text-xs">
+                <GraduationCap className="w-10 h-10 text-brand-700 dark:text-brand-300" />
+                <div className="space-y-1.5 max-w-sm">
+                  <div className="font-extrabold text-base">Admissions-Managed Enrollment</div>
+                  <p className="text-stone-500 leading-relaxed">
+                    Direct online self-enrollment is currently managed by Admissions. Please send a message via Ask Me to receive your ID ({identityConfig.idPrefixes.student}-{String(identityConfig.nextSequenceByPrefix[identityConfig.idPrefixes.student] || 1).padStart(identityConfig.idDigitPadding, '0')}).
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Btn
+                    size="sm"
+                    variant="gold"
+                    onClick={() => {
+                      setEnrollDrawerOpen(false);
+                      setAskMeOpen(true);
+                    }}
+                  >
+                    Ask Admissions
+                  </Btn>
+                  <Btn
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setEnrollDrawerOpen(false);
+                      navigate('/auth');
+                    }}
+                  >
+                    Sign In
+                  </Btn>
+                </div>
+              </div>
+            ) : (
             <form onSubmit={handleEnrollSubmit} className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
               <div className="grid sm:grid-cols-2 gap-3">
                 <div className="sm:col-span-2">
@@ -1922,18 +1500,15 @@ export const PublicSite: React.FC = () => {
                     required
                     value={enrollForm.name}
                     onChange={(e) => setEnrollForm((p) => ({ ...p, name: e.target.value }))}
-                    placeholder="e.g. Ayesha Siddiqa"
                     className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                   />
                 </div>
                 <div>
-                  <label className="font-bold block mb-1">Email / Gmail Address *</label>
+                  <label className="font-bold block mb-1">Personal Email (Optional)</label>
                   <input
-                    required
                     type="email"
                     value={enrollForm.email}
                     onChange={(e) => setEnrollForm((p) => ({ ...p, email: e.target.value }))}
-                    placeholder="student@gmail.com"
                     className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                   />
                 </div>
@@ -1943,7 +1518,6 @@ export const PublicSite: React.FC = () => {
                     required
                     value={enrollForm.phone}
                     onChange={(e) => setEnrollForm((p) => ({ ...p, phone: e.target.value }))}
-                    placeholder="+44 7700 900123"
                     className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                   />
                 </div>
@@ -1953,7 +1527,6 @@ export const PublicSite: React.FC = () => {
                     required
                     value={enrollForm.country}
                     onChange={(e) => setEnrollForm((p) => ({ ...p, country: e.target.value }))}
-                    placeholder="Pakistan / UK / USA / UAE..."
                     className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                   />
                 </div>
@@ -1962,82 +1535,68 @@ export const PublicSite: React.FC = () => {
                   <input
                     value={enrollForm.city}
                     onChange={(e) => setEnrollForm((p) => ({ ...p, city: e.target.value }))}
-                    placeholder="London / Lahore / Chicago..."
                     className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="font-bold block mb-1">Select Academic Program *</label>
-                <select
-                  value={enrollProgramId}
-                  onChange={(e) => {
-                    const pid = e.target.value;
-                    setEnrollProgramId(pid);
-                    const prog = programs.find((p) => p.id === pid);
-                    if (prog && prog.courseIds.length > 0) {
-                      setEnrollCourseIds([...prog.courseIds]);
-                    }
-                  }}
-                  className="w-full px-3 py-2.5 rounded-xl border border-brand-400 dark:border-brand-700 bg-brand-50/60 dark:bg-stone-800 font-bold"
-                >
-                  {programs
-                    .filter((p) => p.visible)
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.title} ({p.duration})
-                      </option>
-                    ))}
-                </select>
-              </div>
-
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="font-bold">Select Your Courses & Books ({enrollCourseIds.length} Selected)</label>
-                  <span className="text-[11px] text-stone-500">Unlocks matching classrooms</span>
-                </div>
-                <div className="space-y-2 max-h-60 overflow-y-auto pe-1">
-                  {courses
-                    .filter((c) => c.status === 'Published')
-                    .map((c) => {
-                      const picked = enrollCourseIds.includes(c.id);
-                      return (
-                        <label
-                          key={c.id}
-                          className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition ${
-                            picked ? 'border-brand-600 bg-brand-50 dark:bg-brand-900/40' : 'border-stone-200 dark:border-stone-700'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={picked}
-                            onChange={() =>
-                              setEnrollCourseIds((prev) =>
-                                prev.includes(c.id) ? prev.filter((id) => id !== c.id) : [...prev, c.id]
-                              )
-                            }
-                            className="w-4 h-4 accent-brand-700 mt-0.5 shrink-0"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="font-bold text-stone-900 dark:text-white">{c.title}</div>
-                            <div className="text-[11px] text-stone-500">
-                              Lead: {c.teacherName} · {(c.books || []).length} Book(s) · ${c.price}/mo
+                <button
+                  type="button"
+                  onClick={() => setEnrollCourseListOpen((open) => !open)}
+                  className="w-full flex items-center justify-between gap-2 px-4 py-3 rounded-xl border-2 border-brand-600 bg-brand-50 dark:bg-brand-950/40 font-bold text-stone-900 dark:text-white hover:bg-brand-100/70 dark:hover:bg-brand-900/50 transition"
+                >
+                  <span>
+                    {enrollCourseIds.length > 0
+                      ? `Choose Course (${enrollCourseIds.length} Selected)`
+                      : 'Choose Course'}
+                  </span>
+                  {enrollCourseListOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </button>
+
+                {enrollCourseListOpen && (
+                  <div className="space-y-2 max-h-72 overflow-y-auto pe-1 pt-1">
+                    {courses
+                      .filter((c) => c.status === 'Published')
+                      .map((c) => {
+                        const picked = enrollCourseIds.includes(c.id);
+                        return (
+                          <label
+                            key={c.id}
+                            className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition ${
+                              picked ? 'border-brand-600 bg-brand-50 dark:bg-brand-900/40' : 'border-stone-200 dark:border-stone-700'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={picked}
+                              onChange={() =>
+                                setEnrollCourseIds((prev) =>
+                                  prev.includes(c.id) ? prev.filter((id) => id !== c.id) : [...prev, c.id]
+                                )
+                              }
+                              className="w-4 h-4 accent-brand-700 mt-0.5 shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="font-bold text-stone-900 dark:text-white">{c.title}</div>
+                              <div className="text-[11px] text-stone-500">
+                                {c.teacherName} · {(c.books || []).length} Book(s)
+                              </div>
                             </div>
-                          </div>
-                        </label>
-                      );
-                    })}
-                </div>
+                          </label>
+                        );
+                      })}
+                  </div>
+                )}
               </div>
 
               <div className="pt-2 space-y-2">
                 <Btn type="submit" size="lg" variant="gold" className="w-full">
                   <GraduationCap className="w-4 h-4" />
-                  <span>Complete Student Enrollment & Enter Portal</span>
+                  <span>Complete Student Enrollment</span>
                 </Btn>
                 <div className="text-center text-[11px] text-stone-500">
-                  Already registered or logging in as Teacher / Admin?{' '}
+                  Already registered?{' '}
                   <button
                     type="button"
                     onClick={() => {
@@ -2051,6 +1610,7 @@ export const PublicSite: React.FC = () => {
                 </div>
               </div>
             </form>
+            )}
           </div>
         </div>
       )}

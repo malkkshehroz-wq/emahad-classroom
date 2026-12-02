@@ -1,41 +1,55 @@
 import React, { useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
-  ArrowDown,
   ArrowLeft,
   ArrowRight,
-  ArrowUp,
-  Award,
   BookOpen,
   CalendarRange,
   Check,
-  ClipboardCheck,
   Clock,
   Download,
   Eye,
   Globe,
   GraduationCap,
-  HelpCircle,
+  KeyRound,
   LayoutDashboard,
   LayoutTemplate,
+  Lock,
   Mail,
   MessageSquare,
   Pencil,
   Phone,
   Plus,
   Radio,
+  Search,
   Settings,
+  ShieldAlert,
   ShieldCheck,
   Star,
   Trash2,
+  Unlock,
   Upload,
   UserCheck,
+  UserPlus,
   Users,
   Video,
 } from 'lucide-react';
+import { AUTH_I18N, ROLE_LABELS, buildVirtualAcademyEmail, suggestUniqueUsername } from '../authData';
 import { useApp } from '../context/AppContext';
 import { ACCESS_MODULE_LABELS, ADMIN_30_SETTINGS, HERO_BANNER_PRESETS } from '../data';
-import { AcademicProgram, Course, CourseBook, LiveClass, RoleModuleAccess, Student, Teacher } from '../types';
+import {
+  AcademyAccount,
+  AccountRole,
+  AccountStatus,
+  Course,
+  CourseBook,
+  LiveClass,
+  RoleModuleAccess,
+  SecurityEventType,
+  Student,
+  Teacher,
+} from '../types';
 import { Badge, Btn, Modal, StatCard, ThemeColorPicker } from './UI';
 
 const SCHOLAR_PORTRAIT_PRESETS = [
@@ -47,6 +61,17 @@ const SCHOLAR_PORTRAIT_PRESETS = [
 
 export const AdminPanel: React.FC = () => {
   const {
+    currentUser,
+    lang,
+    accounts,
+    setAccounts,
+    securityLogs,
+    identityConfig,
+    setIdentityConfig,
+    createAcademyAccount,
+    resetAccountPassword,
+    updateAccountStatus,
+    recordSecurityLog,
     teachers,
     setTeachers,
     students,
@@ -55,6 +80,8 @@ export const AdminPanel: React.FC = () => {
     setCourses,
     classes,
     setClasses,
+    attendanceRecords,
+    endLiveClassSession,
     addToast,
     setPortal,
     setActiveClassId,
@@ -70,8 +97,6 @@ export const AdminPanel: React.FC = () => {
     setHeroBanner,
     siteConfig,
     setSiteConfig,
-    programs,
-    setPrograms,
     inquiries,
     setInquiries,
   } = useApp();
@@ -86,8 +111,52 @@ export const AdminPanel: React.FC = () => {
   const [moveToCourseId, setMoveToCourseId] = useState<string>(courses[0]?.id || 'c1');
   const [moveToTeacherId, setMoveToTeacherId] = useState<string>(teachers[0]?.id || 't1');
   const [selectedClass, setSelectedClass] = useState<LiveClass | null>(null);
-  const [accessTarget, setAccessTarget] = useState<{ role: 'teacher' | 'student'; id: string; name: string } | null>(null);
+  const [accessTarget, setAccessTarget] = useState<{ role: 'manager' | 'teacher' | 'student'; id: string; name: string } | null>(null);
   const [customBannerUrl, setCustomBannerUrl] = useState(heroBanner.imageUrl);
+  const [attendanceSearch, setAttendanceSearch] = useState('');
+  const [attendanceStatusFilter, setAttendanceStatusFilter] = useState<'ALL' | 'In Class' | 'Completed'>('ALL');
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+  const [scheduleForm, setScheduleForm] = useState({
+    courseId: courses[0]?.id || 'c1',
+    teacherId: teachers[0]?.id || 't1',
+    title: '',
+    date: new Date().toISOString().slice(0, 10),
+    time: '19:00',
+    mins: 60,
+    type: 'Group',
+  });
+
+  // User & Identity Management State
+  const isSuperAdmin = !currentUser || currentUser.role === 'super_admin';
+  const authT = AUTH_I18N[lang];
+  const [userSearch, setUserSearch] = useState('');
+  const [userRoleFilter, setUserRoleFilter] = useState<'ALL' | AccountRole>('ALL');
+  const [userStatusFilter, setUserStatusFilter] = useState<'ALL' | AccountStatus>('ALL');
+  const [createAccountOpen, setCreateAccountOpen] = useState(false);
+  const [newAccForm, setNewAccForm] = useState({
+    role: 'teacher' as AccountRole,
+    name: '',
+    phone: '',
+    personalEmail: '',
+    preferredUsername: '',
+    generateVirtualEmail: identityConfig.autoGenerateVirtualEmail,
+    mustChangePassword: identityConfig.requirePasswordChangeOnFirstLogin,
+  });
+  const [editingAccount, setEditingAccount] = useState<AcademyAccount | null>(null);
+  const [editAccForm, setEditAccForm] = useState({
+    name: '',
+    username: '',
+    role: 'teacher' as AccountRole,
+    phone: '',
+    personalEmail: '',
+    enableVirtualEmail: true,
+    mustChangePassword: false,
+  });
+  const [logSearch, setLogSearch] = useState('');
+  const [logEventFilter, setLogEventFilter] = useState<'ALL' | SecurityEventType>('ALL');
+  const [logOutcomeFilter, setLogOutcomeFilter] = useState<'ALL' | 'Success' | 'Warning' | 'Blocked'>('ALL');
+  const [teacherGenVirtualEmail, setTeacherGenVirtualEmail] = useState(identityConfig.autoGenerateVirtualEmail);
+  const [studentGenVirtualEmail, setStudentGenVirtualEmail] = useState(identityConfig.autoGenerateVirtualEmail);
 
   // Teacher Profile Builder Modal State
   const [teacherModalOpen, setTeacherModalOpen] = useState(false);
@@ -127,22 +196,6 @@ export const AdminPanel: React.FC = () => {
     assignedTeacherIds: [] as string[],
   });
 
-  // Academic Program Builder Modal State
-  const [programModalOpen, setProgramModalOpen] = useState(false);
-  const [editingProgramId, setEditingProgramId] = useState<string | null>(null);
-  const [programForm, setProgramForm] = useState({
-    title: '',
-    subtitle: '',
-    duration: '12 Weeks · Evening Cohort',
-    level: 'Intermediate',
-    format: 'Live Group & Faculty Tutorials',
-    description: '',
-    highlightsText: '',
-    courseIds: [] as string[],
-    featured: true,
-    visible: true,
-  });
-
   const [courseModalOpen, setCourseModalOpen] = useState(false);
   const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
   const [courseForm, setCourseForm] = useState({
@@ -153,18 +206,12 @@ export const AdminPanel: React.FC = () => {
     classType: 'Group',
     language: 'Arabic / English',
     price: 89,
-    weeks: 16,
-    sessions: 32,
     schedule: 'Tue & Thu · Live Lecture Sessions',
     status: 'Published',
     featured: false,
-    desc: '',
-    objectivesText: '',
-    outcomesText: '',
     books: [] as CourseBook[],
   });
   const [newBookTitle, setNewBookTitle] = useState('');
-  const [newBookAuthor, setNewBookAuthor] = useState('');
   const [newBookSchedule, setNewBookSchedule] = useState('Mon & Wed · 18:00');
   const [newBookTeacherId, setNewBookTeacherId] = useState(teachers[0]?.id || 't1');
   const [editingCategoryName, setEditingCategoryName] = useState<string | null>(null);
@@ -173,19 +220,10 @@ export const AdminPanel: React.FC = () => {
   const [assignCourseId, setAssignCourseId] = useState(courses[0]?.id || 'c1');
   const [assignMode, setAssignMode] = useState<'book' | 'lead'>('book');
   const [assignBookTitle, setAssignBookTitle] = useState('');
-  const [assignBookAuthor, setAssignBookAuthor] = useState('');
   const [assignBookSchedule, setAssignBookSchedule] = useState('Tue & Thu · 18:00');
   const [settingIdx, setSettingIdx] = useState(0);
   const [settingsSaved, setSettingsSaved] = useState<Record<number, boolean>>({});
   const [calView, setCalView] = useState<'daily' | 'weekly' | 'monthly'>('weekly');
-  const [cmsPreview, setCmsPreview] = useState(false);
-  const [cmsSections, setCmsSections] = useState([
-    { id: 'cms1', name: 'Hero Banner & Islamic Calligraphy Stage', visible: true, headline: 'Authentic Islamic & Quranic Education' },
-    { id: 'cms2', name: 'Popular Categories & Academic Tracks', visible: true, headline: '6 Core Academy Disciplines' },
-    { id: 'cms3', name: 'Featured Courses Marketplace Grid', visible: true, headline: 'Top Accredited Courses' },
-    { id: 'cms4', name: 'Verified Scholars Showcase', visible: true, headline: 'Al-Azhar & Madinah Faculty' },
-    { id: 'cms5', name: 'Free Trial & Family Tuition Banner', visible: true, headline: 'Book Your Free Trial Today' },
-  ]);
 
   const openCreateTeacherModal = () => {
     setEditingTeacherId(null);
@@ -330,7 +368,17 @@ export const AdminPanel: React.FC = () => {
         pending: 0,
       };
       setTeachers((prev) => [newTeacher, ...prev]);
-      addToast(`Created scholar profile "${cleanName}" — now live on Faculty & Teacher Portal`);
+      const { account } = createAcademyAccount({
+        role: 'teacher',
+        name: cleanName,
+        phone: newTeacher.phone,
+        personalEmail: teacherForm.email.trim() || undefined,
+        generateVirtualEmail: teacherGenVirtualEmail,
+        mustChangePassword: true,
+        profileId: newId,
+        status: teacherForm.status === 'Suspended' ? 'Suspended' : 'Pending Activation',
+      });
+      addToast(`Created ${account.academyId} (${account.username}) for "${cleanName}" — credentials issued`);
     }
     setTeacherModalOpen(false);
     setEditingTeacherId(null);
@@ -455,91 +503,20 @@ export const AdminPanel: React.FC = () => {
             : cl
         )
       );
-      addToast(`Created student "${cleanName}" & auto-synced assigned teachers and courses`);
+      const { account } = createAcademyAccount({
+        role: 'student',
+        name: cleanName,
+        phone: newStudent.phone,
+        personalEmail: studentForm.email.trim() || undefined,
+        generateVirtualEmail: studentGenVirtualEmail,
+        mustChangePassword: identityConfig.requirePasswordChangeOnFirstLogin,
+        profileId: newId,
+        status: studentForm.status === 'Suspended' ? 'Suspended' : undefined,
+      });
+      addToast(`Created ${account.academyId} for "${cleanName}" — credentials issued`);
     }
     setStudentModalOpen(false);
     setEditingStudentId(null);
-  };
-
-  const openCreateProgramModal = () => {
-    setEditingProgramId(null);
-    setProgramForm({
-      title: '',
-      subtitle: '',
-      duration: '12 Weeks · Flexible Evening Cohort',
-      level: 'Intermediate',
-      format: 'Live Group & Faculty Tutorials',
-      description: '',
-      highlightsText: 'Live interactive whiteboards & Kitab reading\nOfficial eMahad Certificate of Completion',
-      courseIds: courses[0] ? [courses[0].id] : [],
-      featured: true,
-      visible: true,
-    });
-    setProgramModalOpen(true);
-  };
-
-  const openEditProgramModal = (prog: AcademicProgram) => {
-    setEditingProgramId(prog.id);
-    setProgramForm({
-      title: prog.title,
-      subtitle: prog.subtitle,
-      duration: prog.duration,
-      level: prog.level,
-      format: prog.format,
-      description: prog.description,
-      highlightsText: prog.highlights.join('\n'),
-      courseIds: [...prog.courseIds],
-      featured: prog.featured,
-      visible: prog.visible,
-    });
-    setProgramModalOpen(true);
-  };
-
-  const handleSaveProgram = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanTitle = programForm.title.trim();
-    if (!cleanTitle) return;
-    const highlights = programForm.highlightsText.split('\n').map((s) => s.trim()).filter(Boolean);
-    if (editingProgramId) {
-      setPrograms((prev) =>
-        prev.map((p) =>
-          p.id === editingProgramId
-            ? {
-                ...p,
-                title: cleanTitle,
-                subtitle: programForm.subtitle.trim() || p.subtitle,
-                duration: programForm.duration.trim() || p.duration,
-                level: programForm.level,
-                format: programForm.format.trim() || p.format,
-                description: programForm.description.trim() || p.description,
-                highlights: highlights.length ? highlights : p.highlights,
-                courseIds: programForm.courseIds,
-                featured: programForm.featured,
-                visible: programForm.visible,
-              }
-            : p
-        )
-      );
-      addToast(`Updated public Program "${cleanTitle}"`);
-    } else {
-      const nextProg: AcademicProgram = {
-        id: `prog-${Date.now()}`,
-        title: cleanTitle,
-        subtitle: programForm.subtitle.trim() || 'Accredited eMahad Program',
-        duration: programForm.duration.trim() || '12 Weeks',
-        level: programForm.level,
-        format: programForm.format.trim() || 'Live Interactive Studio',
-        description: programForm.description.trim() || 'Structured seminary track led by certified eMahad faculty.',
-        highlights,
-        courseIds: programForm.courseIds,
-        featured: programForm.featured,
-        visible: programForm.visible,
-      };
-      setPrograms((prev) => [nextProg, ...prev]);
-      addToast(`Published new Program "${cleanTitle}" on Website Programs page`);
-    }
-    setProgramModalOpen(false);
-    setEditingProgramId(null);
   };
 
   const handleBannerFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -556,12 +533,21 @@ export const AdminPanel: React.FC = () => {
     reader.readAsDataURL(file);
   };
 
-  const toggleUserOverride = (userId: string, role: 'teacher' | 'student', perm: keyof RoleModuleAccess) => {
+  const toggleUserOverride = (userId: string, role: 'manager' | 'teacher' | 'student', perm: keyof RoleModuleAccess) => {
     const current = getEffectiveAccess(role, userId)[perm];
     setUserAccessOverrides((prev) => ({
       ...prev,
       [userId]: { ...prev[userId], [perm]: !current },
     }));
+    recordSecurityLog({
+      academyId: currentUser?.academyId || 'ADM-0001',
+      username: currentUser?.username || 'admin',
+      actorName: currentUser?.name || 'Admin',
+      role: currentUser?.role || 'admin',
+      eventType: 'PERMISSION_UPDATED',
+      status: 'Success',
+      detail: `Toggled "${perm}" for ${role} (${userId})`,
+    });
     addToast(`Updated "${perm}" access`);
   };
 
@@ -576,14 +562,16 @@ export const AdminPanel: React.FC = () => {
 
   const navItems: { key: string; label: string; icon: React.ReactNode }[] = [
     { key: 'overview', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
-    { key: 'live-monitor', label: `Live Monitor (${liveClasses.length})`, icon: <Radio className="w-4 h-4 shrink-0 text-rose-400" /> },
+    { key: 'users', label: `Users & IDs (${accounts.length})`, icon: <KeyRound className="w-4 h-4 shrink-0" /> },
+    { key: 'security', label: `Security Logs (${securityLogs.length})`, icon: <ShieldAlert className="w-4 h-4 shrink-0" /> },
+    { key: 'live-monitor', label: `Live Monitor (${liveClasses.length})`, icon: <Radio className="w-4 h-4 shrink-0 text-sky-400" /> },
+    { key: 'attendance', label: `Attendance (${attendanceRecords.length})`, icon: <Clock className="w-4 h-4 shrink-0" /> },
     { key: 'teachers', label: `Scholars (${teachers.length})`, icon: <UserCheck className="w-4 h-4 shrink-0" /> },
     { key: 'students', label: `Students (${students.length})`, icon: <GraduationCap className="w-4 h-4 shrink-0" /> },
-    { key: 'roles', label: 'Admins & Roles', icon: <ShieldCheck className="w-4 h-4 shrink-0" /> },
+    { key: 'roles', label: 'Roles & Governance', icon: <ShieldCheck className="w-4 h-4 shrink-0" /> },
     { key: 'courses', label: `Courses (${courses.length})`, icon: <BookOpen className="w-4 h-4 shrink-0" /> },
     { key: 'classes', label: 'Live Classes', icon: <Video className="w-4 h-4 shrink-0" /> },
     { key: 'schedule', label: 'Scheduling', icon: <CalendarRange className="w-4 h-4 shrink-0" /> },
-    { key: 'academics', label: 'Academics', icon: <ClipboardCheck className="w-4 h-4 shrink-0" /> },
     { key: 'comms', label: `Communications (${inquiries.filter((i) => i.status === 'New').length})`, icon: <MessageSquare className="w-4 h-4 shrink-0" /> },
     { key: 'cms', label: 'Website CMS', icon: <LayoutTemplate className="w-4 h-4 shrink-0" /> },
     { key: 'settings', label: '30 Settings', icon: <Settings className="w-4 h-4 shrink-0" /> },
@@ -600,18 +588,12 @@ export const AdminPanel: React.FC = () => {
       classType: 'Group',
       language: 'Arabic / English',
       price: 89,
-      weeks: 16,
-      sessions: 32,
       schedule: 'Tue & Thu · Live Lecture Sessions',
       status: 'Published',
       featured: false,
-      desc: '',
-      objectivesText: 'Analyze primary classical Arabic texts with scholarly commentary\nMaster structured syllabus concepts systematically',
-      outcomesText: 'Deep mastery of primary classical texts\nOfficial eMahad Seminary Transcript & Certificate',
       books: [],
     });
     setNewBookTitle('');
-    setNewBookAuthor('');
     setNewBookSchedule('Mon & Wed · 18:00');
     setNewBookTeacherId(defaultTeacher?.id || 't1');
     setCourseModalOpen(true);
@@ -627,18 +609,12 @@ export const AdminPanel: React.FC = () => {
       classType: c.classType,
       language: c.language,
       price: c.price,
-      weeks: c.weeks,
-      sessions: c.sessions,
       schedule: c.schedule,
       status: c.status,
       featured: c.featured,
-      desc: c.desc,
-      objectivesText: c.objectives.join('\n'),
-      outcomesText: c.outcomes.join('\n'),
       books: (c.books || []).map((b) => ({ ...b })),
     });
     setNewBookTitle('');
-    setNewBookAuthor('');
     setNewBookSchedule('Mon & Wed · 18:00');
     setNewBookTeacherId(c.teacherId || teachers[0]?.id || 't1');
     setCourseModalOpen(true);
@@ -653,28 +629,18 @@ export const AdminPanel: React.FC = () => {
     const nextBook: CourseBook = {
       id: `b-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       title: newBookTitle.trim(),
-      author: newBookAuthor.trim() || 'Classical Seminary Text',
       teacherId: assignedTeacher?.id || newBookTeacherId,
       teacherName: assignedTeacher?.name || 'Assigned Scholar',
       schedule: newBookSchedule.trim() || 'Scheduled Weekly',
     };
     setCourseForm((prev) => ({ ...prev, books: [...prev.books, nextBook] }));
     setNewBookTitle('');
-    setNewBookAuthor('');
   };
 
   const handleSaveCourse = (e: React.FormEvent) => {
     e.preventDefault();
     if (!courseForm.title.trim()) return;
     const leadTeacher = teachers.find((t) => t.id === courseForm.teacherId) || teachers[0];
-    const objectives = courseForm.objectivesText
-      .split('\n')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const outcomes = courseForm.outcomesText
-      .split('\n')
-      .map((s) => s.trim())
-      .filter(Boolean);
     const cleanedBooks = courseForm.books.map((b) => {
       const bt = teachers.find((t) => t.id === b.teacherId);
       return { ...b, teacherName: bt?.name || b.teacherName };
@@ -694,14 +660,9 @@ export const AdminPanel: React.FC = () => {
                 classType: courseForm.classType,
                 language: courseForm.language,
                 price: Number(courseForm.price) || 0,
-                weeks: Number(courseForm.weeks) || 8,
-                sessions: Number(courseForm.sessions) || 16,
                 schedule: courseForm.schedule.trim(),
                 status: courseForm.status,
                 featured: courseForm.featured,
-                desc: courseForm.desc.trim() || c.desc,
-                objectives: objectives.length ? objectives : c.objectives,
-                outcomes: outcomes.length ? outcomes : c.outcomes,
                 books: cleanedBooks,
               }
             : c
@@ -727,7 +688,6 @@ export const AdminPanel: React.FC = () => {
             {
               id: `b-${newId}-1`,
               title: `${courseForm.title.trim()} Primary Kitab`,
-              author: 'eMahad Syllabus',
               teacherId: leadTeacher.id,
               teacherName: leadTeacher.name,
               schedule: courseForm.schedule.trim(),
@@ -743,19 +703,17 @@ export const AdminPanel: React.FC = () => {
         classType: courseForm.classType,
         language: courseForm.language,
         price: Number(courseForm.price) || 69,
-        weeks: Number(courseForm.weeks) || 12,
-        sessions: Number(courseForm.sessions) || 24,
+        weeks: 12,
+        sessions: 24,
         rating: 5.0,
         students: 0,
         featured: courseForm.featured,
         status: courseForm.status,
         gradient: 'from-brand-800 to-brand-600',
         schedule: courseForm.schedule.trim() || 'Tue & Thu · Live Lecture Sessions',
-        desc:
-          courseForm.desc.trim() ||
-          `Structured ${courseForm.level.toLowerCase()} course led by ${leadTeacher.name} covering ${fallbackBooks.map((b) => b.title).join(', ')}.`,
-        objectives: objectives.length ? objectives : ['Analyze primary classical texts with scholarly commentary'],
-        outcomes: outcomes.length ? outcomes : ['Official eMahad Seminary Transcript & Certificate'],
+        desc: `${courseForm.title.trim()} — ${leadTeacher.name}`,
+        objectives: [],
+        outcomes: [],
         curriculum: [
           {
             title: 'Module 1: Core Text & Methodology',
@@ -768,6 +726,7 @@ export const AdminPanel: React.FC = () => {
       setClasses((prev) => [
         {
           id: `cl-${Date.now()}`,
+          sessionCode: `CLS-2026-${120 + classes.length}`,
           title: `${newCourse.title}: Opening Lecture`,
           courseId: newId,
           course: newCourse.title,
@@ -780,8 +739,9 @@ export const AdminPanel: React.FC = () => {
           date: '2026-12-08',
           time: '18:00',
           mins: 60,
-          rec: 'Scheduled',
           att: 0,
+          allowStudentMics: true,
+          roomLocked: false,
           liveActivity: `Kitab: ${fallbackBooks[0]?.title || newCourse.title}`,
         },
         ...prev,
@@ -798,18 +758,18 @@ export const AdminPanel: React.FC = () => {
   };
 
   const LiveTeachersGrid = () => (
-    <div className="bg-white dark:bg-stone-900 rounded-2xl border border-brand-200 dark:border-brand-800 p-5 space-y-4 shadow-sm">
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="inline-flex items-center gap-2 text-xs font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider">
-            <Radio className="w-4 h-4" />
+          <div className="inline-flex items-center gap-2 text-[11px] font-bold text-brand-600 dark:text-brand-300 uppercase tracking-wider">
+            <Radio className="w-3.5 h-3.5" strokeWidth={1.75} />
             <span>Active Classroom Supervision</span>
           </div>
-          <h2 className="text-lg font-extrabold text-stone-900 dark:text-white mt-0.5">
-            Teachers Currently Teaching in Live Classes ({liveClasses.length} Active)
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white mt-0.5">
+            Live Classes Running Now ({liveClasses.length})
           </h2>
-          <p className="text-xs text-stone-500">
-            Click "Join & Inspect" on any teacher's live room to see what is being taught on their whiteboard, slides, or recitation.
+          <p className="text-xs text-slate-500">
+            Click "Join & Inspect" on any live room to observe whiteboard, Kitab Reader, or lecture slides.
           </p>
         </div>
         <Btn size="sm" variant="outline" onClick={() => setTab('live-monitor')}>
@@ -823,57 +783,59 @@ export const AdminPanel: React.FC = () => {
           return (
             <div
               key={cl.id}
-              className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-brand-50 dark:bg-stone-950/60 p-4 flex flex-col justify-between gap-4"
+              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-4 flex flex-col justify-between gap-4"
             >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-3">
                     <div
-                      className={`w-11 h-11 rounded-xl ${
-                        teacherObj?.color || 'bg-brand-700'
-                      } text-white font-bold flex items-center justify-center text-sm shrink-0`}
+                      className={`w-10 h-10 rounded-xl ${
+                        teacherObj?.color || 'bg-brand-600'
+                      } text-white font-bold flex items-center justify-center text-xs shrink-0`}
                     >
                       {teacherObj?.initials || 'TR'}
                     </div>
                     <div>
-                      <div className="font-bold text-sm text-stone-900 dark:text-white">{cl.teacher}</div>
+                      <div className="font-bold text-sm text-slate-900 dark:text-white">{cl.teacher}</div>
                       <div className="text-xs text-brand-600 dark:text-brand-300 font-semibold">{cl.course}</div>
                     </div>
                   </div>
-                  <Badge variant="red">
-                    <Radio className="w-3 h-3" />
+                  <Badge variant="camel">
                     Live · {cl.startedMinsAgo || 15}m
                   </Badge>
                 </div>
 
-                <div className="p-3 rounded-xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 space-y-1.5 text-xs">
-                  <div className="font-bold text-stone-900 dark:text-white">Topic: {cl.title}</div>
-                  <div className="text-stone-600 dark:text-stone-300 flex flex-wrap items-center gap-3">
+                <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-1.5 text-xs">
+                  <div className="font-semibold text-slate-900 dark:text-white">{cl.title}</div>
+                  <div className="text-slate-600 dark:text-slate-300 flex flex-wrap items-center gap-3">
                     <span className="inline-flex items-center gap-1">
-                      <BookOpen className="w-3.5 h-3.5 text-brand-600" />
+                      <BookOpen className="w-3.5 h-3.5 text-brand-600" strokeWidth={1.75} />
                       {cl.liveActivity || 'Interactive Teaching Session'}
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <Users className="w-3.5 h-3.5 text-brand-600" />
+                      <Users className="w-3.5 h-3.5 text-brand-600" strokeWidth={1.75} />
                       {cl.students.length} Student{cl.students.length > 1 ? 's' : ''} ({cl.type})
                     </span>
                   </div>
-                  <div className="text-[11px] text-stone-500 truncate">Students in room: {cl.students.join(', ')}</div>
+                  <div className="text-[11px] text-slate-500 truncate">In room: {cl.students.join(', ')}</div>
                 </div>
               </div>
 
               <div className="flex items-center justify-between gap-2 pt-1">
-                <span className="inline-flex items-center gap-1 text-[11px] text-stone-500">
-                  <Clock className="w-3.5 h-3.5" />
-                  Started {cl.time} · {cl.mins} min slot
+                <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+                  <Clock className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  {cl.time} · {cl.mins}m
                 </span>
                 <div className="flex gap-2">
                   <Btn size="sm" variant="outline" onClick={() => setSelectedClass(cl)}>
                     Info
                   </Btn>
+                  <Btn size="sm" variant="danger" onClick={() => endLiveClassSession(cl.id)}>
+                    End
+                  </Btn>
                   <Btn size="sm" variant="primary" onClick={() => inspectLiveClass(cl)}>
-                    <Eye className="w-3.5 h-3.5" />
-                    Join & Inspect
+                    <Eye className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    Inspect
                   </Btn>
                 </div>
               </div>
@@ -890,10 +852,19 @@ export const AdminPanel: React.FC = () => {
       <aside
         className={`${
           collapsed ? 'w-16' : 'w-64'
-        } bg-brand-shell text-stone-200 transition-all duration-200 shrink-0 hidden md:flex flex-col border-e border-stone-800`}
+        } bg-brand-shell text-slate-200 transition-all duration-200 shrink-0 hidden md:flex flex-col border-e border-white/[0.06]`}
       >
         <div className="p-4 flex items-center justify-between border-b border-stone-800">
-          {!collapsed && <span className="text-xs font-extrabold tracking-widest uppercase text-brand-300">Super Admin</span>}
+          {!collapsed && (
+            <div className="min-w-0">
+              <span className="text-xs font-extrabold tracking-widest uppercase text-brand-300 block truncate">
+                {ROLE_LABELS[currentUser?.role || 'admin'][lang]}
+              </span>
+              {currentUser?.academyId && (
+                <span className="text-[10px] font-mono text-stone-400">{currentUser.academyId}</span>
+              )}
+            </div>
+          )}
           <button
             onClick={() => setCollapsed(!collapsed)}
             aria-label="Toggle sidebar"
@@ -958,7 +929,7 @@ export const AdminPanel: React.FC = () => {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <StatCard label="Total Students" value={`${students.length} Enrolled`} delta={`${students.filter((s) => s.status === 'Active').length} Active accounts`} icon={<GraduationCap className="w-5 h-5" />} />
               <StatCard label="Verified Scholars" value={teachers.length} delta="Across Alimiyyah & Short Courses" icon={<UserCheck className="w-5 h-5" />} accent="gold" />
-              <StatCard label="Live Teachers Right Now" value={`${liveClasses.length} Live`} delta="All rooms recorded & monitored" icon={<Radio className="w-5 h-5" />} />
+              <StatCard label="Live Teachers Right Now" value={`${liveClasses.length} Live`} delta="Internal rooms · No recording" icon={<Radio className="w-5 h-5" />} />
               <StatCard label="Courses & Books" value={`${courses.length} Courses`} delta={`${courses.reduce((a, c) => a + (c.books || []).length, 0)} assigned books`} icon={<BookOpen className="w-5 h-5" />} accent="navy" />
             </div>
 
@@ -1046,23 +1017,845 @@ export const AdminPanel: React.FC = () => {
           </div>
         )}
 
+        {tab === 'users' && (() => {
+          const needle = userSearch.trim().toLowerCase();
+          const filteredAccounts = accounts
+            .filter((a) => userRoleFilter === 'ALL' || a.role === userRoleFilter)
+            .filter((a) => userStatusFilter === 'ALL' || a.status === userStatusFilter)
+            .filter(
+              (a) =>
+                !needle ||
+                a.academyId.toLowerCase().includes(needle) ||
+                a.username.toLowerCase().includes(needle) ||
+                a.name.toLowerCase().includes(needle) ||
+                (a.virtualEmail || '').toLowerCase().includes(needle)
+            );
+
+          const openEditAccountModal = (acc: AcademyAccount) => {
+            setEditingAccount(acc);
+            setEditAccForm({
+              name: acc.name,
+              username: acc.username,
+              role: acc.role,
+              phone: acc.phone || '',
+              personalEmail: acc.personalEmail || '',
+              enableVirtualEmail: Boolean(acc.virtualEmail),
+              mustChangePassword: acc.mustChangePassword,
+            });
+          };
+
+          const managerCount = accounts.filter((a) => a.role === 'manager').length;
+
+          const handleCreateAccountSubmit = (e: React.FormEvent) => {
+            e.preventDefault();
+            if (!newAccForm.name.trim()) return;
+            if (newAccForm.role === 'manager' && managerCount >= 3) {
+              addToast('Maximum 3 Manager accounts are allowed.');
+              return;
+            }
+            const cleanName = newAccForm.name.trim();
+            const initials =
+              cleanName
+                .split(' ')
+                .slice(0, 2)
+                .map((w) => w[0]?.toUpperCase() || '')
+                .join('') || 'US';
+
+            let linkedProfileId: string | undefined;
+            if (newAccForm.role === 'teacher') {
+              linkedProfileId = `t${Date.now()}`;
+              const newTeacher: Teacher = {
+                id: linkedProfileId,
+                name: cleanName,
+                email: newAccForm.personalEmail.trim() || `${cleanName.toLowerCase().replace(/\s+/g, '.')}@emahad.edu`,
+                phone: newAccForm.phone.trim() || '+44 7700 900100',
+                country: 'Online',
+                city: 'Global',
+                initials,
+                color: 'bg-brand-700',
+                photoUrl: SCHOLAR_PORTRAIT_PRESETS[0],
+                title: 'Academy Lecturer',
+                bio: 'Appointed faculty lecturer at eMahad International Islamic Seminary.',
+                academic: ['MA Islamic Studies'],
+                islamic: ['Shahadat-ul-Alamiyyah'],
+                exp: 4,
+                specs: ['Islamic Sciences'],
+                langs: ['English', 'Arabic'],
+                subjects: ['Alimiyyah Track'],
+                rating: 5.0,
+                reviews: 0,
+                rate: 22,
+                students: 0,
+                classes: 0,
+                status: 'Approved',
+                verified: true,
+                avail: ['Mon-Fri 16:00-21:00'],
+                tz: 'GMT+0',
+                earned: 0,
+                pending: 0,
+              };
+              setTeachers((prev) => [newTeacher, ...prev]);
+            } else if (newAccForm.role === 'student') {
+              linkedProfileId = `s${Date.now()}`;
+              const newStudent: Student = {
+                id: linkedProfileId,
+                name: cleanName,
+                email: newAccForm.personalEmail.trim() || 'Not provided',
+                phone: newAccForm.phone.trim() || '+44 7700 900120',
+                country: 'International',
+                city: 'Online',
+                guardian: 'Academy Enrolled',
+                initials,
+                color: 'bg-brand-700',
+                lang: 'en',
+                attendance: 100,
+                progress: 0,
+                status: 'Active',
+                payStatus: 'Up to Date',
+                courses: courses[0] ? [courses[0].id] : [],
+                assignedTeacherIds: teachers[0] ? [teachers[0].id] : [],
+                joined: new Date().toISOString().slice(0, 10),
+              };
+              setStudents((prev) => [newStudent, ...prev]);
+            }
+
+            createAcademyAccount({
+              role: newAccForm.role,
+              name: cleanName,
+              phone: newAccForm.phone.trim() || undefined,
+              personalEmail: newAccForm.personalEmail.trim() || undefined,
+              preferredUsername: newAccForm.preferredUsername.trim() || undefined,
+              generateVirtualEmail: newAccForm.generateVirtualEmail,
+              mustChangePassword: newAccForm.mustChangePassword,
+              profileId: linkedProfileId,
+            });
+            setCreateAccountOpen(false);
+            setNewAccForm({
+              role: 'teacher',
+              name: '',
+              phone: '',
+              personalEmail: '',
+              preferredUsername: '',
+              generateVirtualEmail: identityConfig.autoGenerateVirtualEmail,
+              mustChangePassword: identityConfig.requirePasswordChangeOnFirstLogin,
+            });
+          };
+
+          const handleEditAccountSubmit = (e: React.FormEvent) => {
+            e.preventDefault();
+            if (!editingAccount) return;
+            const cleanName = editAccForm.name.trim();
+            if (!cleanName) return;
+            const otherAccounts = accounts.filter((a) => a.id !== editingAccount.id);
+            const uniqueUsername = suggestUniqueUsername(
+              cleanName,
+              otherAccounts,
+              editAccForm.username.trim() || editingAccount.username
+            );
+            const nextVirtualEmail = editAccForm.enableVirtualEmail
+              ? buildVirtualAcademyEmail(uniqueUsername, identityConfig.academyDomain)
+              : undefined;
+
+            setAccounts((prev) =>
+              prev.map((a) =>
+                a.id === editingAccount.id
+                  ? {
+                      ...a,
+                      name: cleanName,
+                      username: uniqueUsername,
+                      role: isSuperAdmin ? editAccForm.role : a.role,
+                      phone: editAccForm.phone.trim() || undefined,
+                      personalEmail: editAccForm.personalEmail.trim() || undefined,
+                      virtualEmail: nextVirtualEmail,
+                      mustChangePassword: editAccForm.mustChangePassword,
+                    }
+                  : a
+              )
+            );
+            recordSecurityLog({
+              academyId: editingAccount.academyId,
+              username: uniqueUsername,
+              actorName: cleanName,
+              role: isSuperAdmin ? editAccForm.role : editingAccount.role,
+              eventType: 'PERMISSION_UPDATED',
+              status: 'Success',
+              detail: `Account profile updated by ${currentUser?.academyId || 'Admin'}`,
+            });
+            setEditingAccount(null);
+            addToast(`Updated account ${editingAccount.academyId}`);
+          };
+
+          return (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-extrabold">{authT.userMgmtTitle}</h1>
+                  <p className="text-xs text-stone-500">
+                    Sequential IDs for Teachers (TCH) and Students (STU), single Admin, and up to 3 Managers with Username login.
+                  </p>
+                </div>
+                <Btn size="sm" onClick={() => setCreateAccountOpen(true)}>
+                  <UserPlus className="w-4 h-4" />
+                  Create Account
+                </Btn>
+              </div>
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <StatCard label="Total Accounts" value={accounts.length} delta="Unique non-reused IDs" icon={<KeyRound className="w-5 h-5" />} />
+                <StatCard
+                  label="Active Accounts"
+                  value={accounts.filter((a) => a.status === 'Active').length}
+                  delta="Verified credentials"
+                  icon={<UserCheck className="w-5 h-5" />}
+                />
+                <StatCard
+                  label="Locked / Suspended"
+                  value={accounts.filter((a) => a.status === 'Locked' || a.status === 'Suspended' || a.status === 'Deactivated').length}
+                  delta="Protected & moderated"
+                  icon={<Lock className="w-5 h-5" />}
+                  accent="gold"
+                />
+                <StatCard
+                  label="First-Login Reset Pending"
+                  value={accounts.filter((a) => a.mustChangePassword).length}
+                  delta="Temporary passwords"
+                  icon={<ShieldAlert className="w-5 h-5" />}
+                  accent="navy"
+                />
+              </div>
+
+              <div className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-800 flex flex-wrap gap-3 items-center text-xs">
+                <div className="flex-1 min-w-[220px] flex items-center gap-2 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800">
+                  <Search className="w-4 h-4 text-stone-400 shrink-0" />
+                  <input
+                    aria-label="Search accounts by ID, username, or name"
+                    value={userSearch}
+                    onChange={(e) => setUserSearch(e.target.value)}
+                    className="w-full bg-transparent outline-none"
+                  />
+                </div>
+                <select
+                  value={userRoleFilter}
+                  onChange={(e) => setUserRoleFilter(e.target.value as 'ALL' | AccountRole)}
+                  className="px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 font-semibold"
+                >
+                  <option value="ALL">All Roles ({accounts.length})</option>
+                  {(['super_admin', 'admin', 'manager', 'teacher', 'student'] as AccountRole[]).map((r) => (
+                    <option key={r} value={r}>
+                      {ROLE_LABELS[r][lang]} ({accounts.filter((a) => a.role === r).length})
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={userStatusFilter}
+                  onChange={(e) => setUserStatusFilter(e.target.value as 'ALL' | AccountStatus)}
+                  className="px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 font-semibold"
+                >
+                  <option value="ALL">All Statuses</option>
+                  {(['Active', 'Pending Activation', 'Locked', 'Suspended', 'Deactivated'] as AccountStatus[]).map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 overflow-x-auto">
+                <table className="w-full text-xs text-start">
+                  <thead className="bg-stone-50 dark:bg-stone-800 text-stone-500 uppercase">
+                    <tr>
+                      <th className="p-3 text-start">ID</th>
+                      <th className="p-3 text-start">Name & Username</th>
+                      <th className="p-3 text-start">Role</th>
+                      <th className="p-3 text-start">Virtual Email</th>
+                      <th className="p-3 text-start">Status & Security</th>
+                      <th className="p-3 text-start">Last Login</th>
+                      <th className="p-3 text-end">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredAccounts.map((acc) => {
+                      const canManageTarget = acc.role !== 'super_admin' || isSuperAdmin;
+                      return (
+                        <tr key={acc.id} className="border-t border-stone-100 dark:border-stone-800 align-middle">
+                          <td className="p-3 font-mono font-extrabold text-brand-700 dark:text-brand-300 tabular-nums whitespace-nowrap">
+                            {acc.academyId}
+                          </td>
+                          <td className="p-3">
+                            <div className="font-bold text-stone-900 dark:text-white">{acc.name}</div>
+                            <div className="text-[11px] font-mono text-stone-500">@{acc.username}</div>
+                          </td>
+                          <td className="p-3 whitespace-nowrap">
+                            <Badge variant={acc.role === 'super_admin' ? 'gold' : acc.role === 'admin' ? 'camel' : 'neutral'}>
+                              {ROLE_LABELS[acc.role][lang]}
+                            </Badge>
+                          </td>
+                          <td className="p-3">
+                            {acc.virtualEmail ? (
+                              <div>
+                                <div className="font-medium text-stone-700 dark:text-stone-200">{acc.virtualEmail}</div>
+                                <div className="text-[10px] text-stone-400">Identity only · optional</div>
+                              </div>
+                            ) : (
+                              <span className="text-stone-400">Not generated</span>
+                            )}
+                          </td>
+                          <td className="p-3 space-y-1">
+                            <Badge
+                              variant={
+                                acc.status === 'Active'
+                                  ? 'camel'
+                                  : acc.status === 'Pending Activation'
+                                  ? 'gold'
+                                  : 'red'
+                              }
+                            >
+                              {acc.status}
+                            </Badge>
+                            {acc.mustChangePassword && (
+                              <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                                Must change temp password
+                              </div>
+                            )}
+                            {acc.failedAttempts > 0 && (
+                              <div className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold tabular-nums">
+                                Failed attempts: {acc.failedAttempts}/{identityConfig.maxLoginAttempts}
+                              </div>
+                            )}
+                          </td>
+                          <td className="p-3 text-[11px] text-stone-500 whitespace-nowrap">
+                            <div>{acc.lastLoginAt || 'Never logged in'}</div>
+                            {acc.lastLoginIp && <div className="font-mono text-[10px]">{acc.lastLoginIp}</div>}
+                          </td>
+                          <td className="p-3 text-end whitespace-nowrap space-x-1">
+                            <Btn
+                              size="sm"
+                              variant="outline"
+                              disabled={!canManageTarget}
+                              onClick={() => openEditAccountModal(acc)}
+                            >
+                              <Pencil className="w-3 h-3" />
+                              Edit
+                            </Btn>
+                            <Btn
+                              size="sm"
+                              variant="gold"
+                              disabled={!canManageTarget}
+                              onClick={() => resetAccountPassword(acc.id)}
+                            >
+                              <KeyRound className="w-3 h-3" />
+                              Reset Pass
+                            </Btn>
+                            {acc.status === 'Locked' ? (
+                              <Btn
+                                size="sm"
+                                disabled={!canManageTarget}
+                                onClick={() => updateAccountStatus(acc.id, 'Active', `Unlocked account ${acc.academyId}`)}
+                              >
+                                <Unlock className="w-3 h-3" />
+                                Unlock
+                              </Btn>
+                            ) : acc.status === 'Suspended' || acc.status === 'Deactivated' ? (
+                              <Btn
+                                size="sm"
+                                disabled={!canManageTarget}
+                                onClick={() => updateAccountStatus(acc.id, 'Active')}
+                              >
+                                Activate
+                              </Btn>
+                            ) : (
+                              <>
+                                <Btn
+                                  size="sm"
+                                  variant="danger"
+                                  disabled={!canManageTarget || acc.id === currentUser?.id}
+                                  onClick={() => updateAccountStatus(acc.id, 'Suspended')}
+                                >
+                                  Suspend
+                                </Btn>
+                                <Btn
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={!canManageTarget || acc.id === currentUser?.id}
+                                  onClick={() => updateAccountStatus(acc.id, 'Deactivated')}
+                                >
+                                  Deactivate
+                                </Btn>
+                              </>
+                            )}
+                            {(acc.role === 'manager' || acc.role === 'teacher' || acc.role === 'student') && (
+                              <Btn
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  setAccessTarget({
+                                    role: acc.role as 'manager' | 'teacher' | 'student',
+                                    id: acc.profileId || acc.id,
+                                    name: acc.name,
+                                  })
+                                }
+                              >
+                                Access
+                              </Btn>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <Modal
+                open={createAccountOpen}
+                onClose={() => setCreateAccountOpen(false)}
+                title="Create New Account"
+                maxWidth="max-w-xl"
+              >
+                <form onSubmit={handleCreateAccountSubmit} className="space-y-3.5 text-xs">
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="font-bold block mb-1">Account Role *</label>
+                      <select
+                        value={newAccForm.role}
+                        onChange={(e) => setNewAccForm((p) => ({ ...p, role: e.target.value as AccountRole }))}
+                        className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 font-semibold"
+                      >
+                        <option value="teacher">Teacher ({identityConfig.idPrefixes.teacher}-XXXX)</option>
+                        <option value="student">Student ({identityConfig.idPrefixes.student}-XXXX)</option>
+                        <option value="manager" disabled={managerCount >= 3}>
+                          Manager (Username Login · {managerCount}/3)
+                        </option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="font-bold block mb-1">Full Name *</label>
+                      <input
+                        required
+                        value={newAccForm.name}
+                        onChange={(e) => setNewAccForm((p) => ({ ...p, name: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold block mb-1">Phone (Used for Recovery)</label>
+                      <input
+                        value={newAccForm.phone}
+                        onChange={(e) => setNewAccForm((p) => ({ ...p, phone: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold block mb-1">Username (Auto-generated if blank)</label>
+                      <input
+                        value={newAccForm.preferredUsername}
+                        onChange={(e) => setNewAccForm((p) => ({ ...p, preferredUsername: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 font-mono"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="font-bold block mb-1">Personal Email (Optional)</label>
+                      <input
+                        type="email"
+                        value={newAccForm.personalEmail}
+                        onChange={(e) => setNewAccForm((p) => ({ ...p, personalEmail: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 p-3 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700">
+                    <label className="flex items-center justify-between gap-2 cursor-pointer">
+                      <span>
+                        <strong>Generate Optional Virtual Email</strong> (@{identityConfig.academyDomain})
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={newAccForm.generateVirtualEmail}
+                        onChange={(e) => setNewAccForm((p) => ({ ...p, generateVirtualEmail: e.target.checked }))}
+                        className="w-4 h-4 accent-brand-700"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between gap-2 cursor-pointer">
+                      <span>
+                        <strong>Force Password Change on First Login</strong>
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={newAccForm.mustChangePassword}
+                        onChange={(e) => setNewAccForm((p) => ({ ...p, mustChangePassword: e.target.checked }))}
+                        className="w-4 h-4 accent-brand-700"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-1">
+                    <Btn type="button" variant="outline" onClick={() => setCreateAccountOpen(false)}>
+                      Cancel
+                    </Btn>
+                    <Btn type="submit">
+                      {newAccForm.role === 'teacher' || newAccForm.role === 'student'
+                        ? 'Generate ID & Issue Password'
+                        : 'Create Manager Account'}
+                    </Btn>
+                  </div>
+                </form>
+              </Modal>
+
+              <Modal
+                open={!!editingAccount}
+                onClose={() => setEditingAccount(null)}
+                title={`Edit Account — ${editingAccount?.academyId || ''}`}
+              >
+                {editingAccount && (
+                  <form onSubmit={handleEditAccountSubmit} className="space-y-3 text-xs">
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="font-bold block mb-1">Full Name *</label>
+                        <input
+                          required
+                          value={editAccForm.name}
+                          onChange={(e) => setEditAccForm((p) => ({ ...p, name: e.target.value }))}
+                          className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                        />
+                      </div>
+                      <div>
+                        <label className="font-bold block mb-1">Username *</label>
+                        <input
+                          required
+                          value={editAccForm.username}
+                          onChange={(e) => setEditAccForm((p) => ({ ...p, username: e.target.value }))}
+                          className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="font-bold block mb-1">Role {isSuperAdmin ? '' : '(Super Admin controls role)'}</label>
+                        <select
+                          disabled={!isSuperAdmin}
+                          value={editAccForm.role}
+                          onChange={(e) => setEditAccForm((p) => ({ ...p, role: e.target.value as AccountRole }))}
+                          className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 disabled:opacity-60"
+                        >
+                          <option value="super_admin">Super Admin</option>
+                          <option value="admin">Admin</option>
+                          <option value="manager">Manager</option>
+                          <option value="teacher">Teacher</option>
+                          <option value="student">Student</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="font-bold block mb-1">Phone</label>
+                        <input
+                          value={editAccForm.phone}
+                          onChange={(e) => setEditAccForm((p) => ({ ...p, phone: e.target.value }))}
+                          className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="font-bold block mb-1">Personal Email (Optional)</label>
+                        <input
+                          type="email"
+                          value={editAccForm.personalEmail}
+                          onChange={(e) => setEditAccForm((p) => ({ ...p, personalEmail: e.target.value }))}
+                          className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 p-3 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700">
+                      <label className="flex items-center justify-between cursor-pointer">
+                        <span>Enable Virtual Email (@{identityConfig.academyDomain})</span>
+                        <input
+                          type="checkbox"
+                          checked={editAccForm.enableVirtualEmail}
+                          onChange={(e) => setEditAccForm((p) => ({ ...p, enableVirtualEmail: e.target.checked }))}
+                          className="w-4 h-4 accent-brand-700"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between cursor-pointer">
+                        <span>Require password change on next login</span>
+                        <input
+                          type="checkbox"
+                          checked={editAccForm.mustChangePassword}
+                          onChange={(e) => setEditAccForm((p) => ({ ...p, mustChangePassword: e.target.checked }))}
+                          className="w-4 h-4 accent-brand-700"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="flex justify-end gap-2">
+                      <Btn type="button" variant="outline" onClick={() => setEditingAccount(null)}>
+                        Cancel
+                      </Btn>
+                      <Btn type="submit">Save Account Changes</Btn>
+                    </div>
+                  </form>
+                )}
+              </Modal>
+            </div>
+          );
+        })()}
+
+        {tab === 'security' && (() => {
+          const needle = logSearch.trim().toLowerCase();
+          const filteredLogs = securityLogs
+            .filter((l) => logEventFilter === 'ALL' || l.eventType === logEventFilter)
+            .filter((l) => logOutcomeFilter === 'ALL' || l.status === logOutcomeFilter)
+            .filter(
+              (l) =>
+                !needle ||
+                l.academyId.toLowerCase().includes(needle) ||
+                l.username.toLowerCase().includes(needle) ||
+                l.actorName.toLowerCase().includes(needle) ||
+                l.detail.toLowerCase().includes(needle)
+            );
+
+          return (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-extrabold">{authT.securityLogsTitle}</h1>
+                  <p className="text-xs text-stone-500">
+                    Audit trail of all ID logins, lockouts, password changes, temporary password resets, and permission updates.
+                  </p>
+                </div>
+                <Badge variant="camel">
+                  <Activity className="w-3.5 h-3.5" />
+                  {securityLogs.length} Recorded Events
+                </Badge>
+              </div>
+
+              <div className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-800 flex flex-wrap gap-3 items-center text-xs">
+                <div className="flex-1 min-w-[220px] flex items-center gap-2 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800">
+                  <Search className="w-4 h-4 text-stone-400 shrink-0" />
+                  <input
+                    aria-label="Filter security logs"
+                    value={logSearch}
+                    onChange={(e) => setLogSearch(e.target.value)}
+                    className="w-full bg-transparent outline-none"
+                  />
+                </div>
+                <select
+                  value={logEventFilter}
+                  onChange={(e) => setLogEventFilter(e.target.value as 'ALL' | SecurityEventType)}
+                  className="px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 font-semibold"
+                >
+                  <option value="ALL">All Event Types</option>
+                  {(
+                    [
+                      'LOGIN_SUCCESS',
+                      'LOGIN_FAILED',
+                      'ACCOUNT_LOCKED',
+                      'PASSWORD_CHANGED',
+                      'PASSWORD_RESET',
+                      'TEMP_PASSWORD_ISSUED',
+                      'ACCOUNT_CREATED',
+                      'STATUS_CHANGED',
+                      'LOGOUT',
+                      'PERMISSION_UPDATED',
+                    ] as SecurityEventType[]
+                  ).map((ev) => (
+                    <option key={ev} value={ev}>
+                      {ev}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={logOutcomeFilter}
+                  onChange={(e) => setLogOutcomeFilter(e.target.value as 'ALL' | 'Success' | 'Warning' | 'Blocked')}
+                  className="px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 font-semibold"
+                >
+                  <option value="ALL">All Outcomes</option>
+                  <option value="Success">Success</option>
+                  <option value="Warning">Warning</option>
+                  <option value="Blocked">Blocked</option>
+                </select>
+              </div>
+
+              <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 overflow-x-auto">
+                <table className="w-full text-xs text-start">
+                  <thead className="bg-stone-50 dark:bg-stone-800 text-stone-500 uppercase">
+                    <tr>
+                      <th className="p-3 text-start">Timestamp</th>
+                      <th className="p-3 text-start">ID</th>
+                      <th className="p-3 text-start">Actor & Role</th>
+                      <th className="p-3 text-start">Event</th>
+                      <th className="p-3 text-start">Outcome</th>
+                      <th className="p-3 text-start">IP / Device</th>
+                      <th className="p-3 text-start">Detail</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredLogs.map((log) => (
+                      <tr key={log.id} className="border-t border-stone-100 dark:border-stone-800 align-top">
+                        <td className="p-3 font-mono text-[11px] text-stone-500 whitespace-nowrap tabular-nums">{log.timestamp}</td>
+                        <td className="p-3 font-mono font-bold text-brand-700 dark:text-brand-300 whitespace-nowrap">
+                          {log.academyId}
+                        </td>
+                        <td className="p-3">
+                          <div className="font-bold text-stone-900 dark:text-white">{log.actorName}</div>
+                          <div className="text-[11px] text-stone-500">
+                            @{log.username} · {ROLE_LABELS[log.role][lang]}
+                          </div>
+                        </td>
+                        <td className="p-3 whitespace-nowrap">
+                          <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800 font-bold">
+                            {log.eventType}
+                          </span>
+                        </td>
+                        <td className="p-3 whitespace-nowrap">
+                          <Badge variant={log.status === 'Success' ? 'camel' : log.status === 'Warning' ? 'gold' : 'red'}>
+                            {log.status}
+                          </Badge>
+                        </td>
+                        <td className="p-3 text-[11px] text-stone-500 whitespace-nowrap">
+                          <div className="font-mono">{log.ipAddress}</div>
+                          <div>{log.device}</div>
+                        </td>
+                        <td className="p-3 text-stone-700 dark:text-stone-300 min-w-[220px]">{log.detail}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          );
+        })()}
+
         {tab === 'live-monitor' && (
           <div className="space-y-6">
             <div className="flex flex-wrap justify-between items-center gap-3">
               <div>
                 <h1 className="text-2xl font-extrabold">Live Teachers Classroom Monitor</h1>
                 <p className="text-xs text-stone-500">
-                  Real-time view of every scholar currently conducting a class. Click "Join & Inspect" to enter any room and verify instruction.
+                  Real-time view of active internal classrooms, participants, and attendance status. Recording is strictly disabled.
                 </p>
               </div>
-              <Badge variant="red">
-                <Radio className="w-3.5 h-3.5" />
-                {liveClasses.length} Live Classes Running Now
-              </Badge>
+              <div className="flex items-center gap-2">
+                <Btn size="sm" variant="outline" onClick={() => setTab('attendance')}>
+                  <Clock className="w-3.5 h-3.5" />
+                  View Attendance Log
+                </Btn>
+                <Badge variant="red">
+                  <Radio className="w-3.5 h-3.5" />
+                  {liveClasses.length} Live Classes Running Now
+                </Badge>
+              </div>
             </div>
-            <LiveTeachersGrid />
+            {liveClasses.length === 0 ? (
+              <div className="bg-white dark:bg-stone-900 p-8 rounded-2xl border border-stone-200 dark:border-stone-800 text-center text-xs text-stone-500">
+                No teachers are currently hosting a live classroom.
+              </div>
+            ) : (
+              <LiveTeachersGrid />
+            )}
           </div>
         )}
+
+        {tab === 'attendance' && (() => {
+          const needle = attendanceSearch.trim().toLowerCase();
+          const filteredAttendance = attendanceRecords.filter((rec) => {
+            const matchesStatus = attendanceStatusFilter === 'ALL' || rec.status === attendanceStatusFilter;
+            const matchesSearch =
+              !needle ||
+              rec.studentName.toLowerCase().includes(needle) ||
+              rec.studentAcademyId.toLowerCase().includes(needle) ||
+              rec.teacherName.toLowerCase().includes(needle) ||
+              rec.teacherAcademyId.toLowerCase().includes(needle) ||
+              rec.courseTitle.toLowerCase().includes(needle) ||
+              rec.sessionId.toLowerCase().includes(needle);
+            return matchesStatus && matchesSearch;
+          });
+          const activeInClass = attendanceRecords.filter((r) => r.status === 'In Class').length;
+          const completedLogs = attendanceRecords.filter((r) => r.status === 'Completed').length;
+          const uniqueStudents = new Set(attendanceRecords.map((r) => r.studentId)).size;
+
+          return (
+            <div className="space-y-5">
+              <div className="flex flex-wrap justify-between items-center gap-3">
+                <div>
+                  <h1 className="text-2xl font-extrabold">Classroom Attendance Monitor</h1>
+                  <p className="text-xs text-stone-500">
+                    Tracks Student ID, Teacher ID, Course ID, Session ID, Join Time, Leave Time, and Attendance Duration (no audio/video recorded).
+                  </p>
+                </div>
+                <Badge variant="camel">{filteredAttendance.length} Records</Badge>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <StatCard label="Currently In Live Class" value={activeInClass} delta="Active attendees logged now" icon={<Radio className="w-5 h-5" />} />
+                <StatCard label="Completed Attendance Logs" value={completedLogs} delta="With leave time & duration" icon={<Clock className="w-5 h-5" />} accent="gold" />
+                <StatCard label="Unique Students Attended" value={uniqueStudents} delta="Verified via Academy ID" icon={<GraduationCap className="w-5 h-5" />} />
+              </div>
+
+              <div className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-800 flex flex-wrap gap-3 items-center justify-between text-xs">
+                <div className="relative flex-1 min-w-[220px]">
+                  <Search className="w-3.5 h-3.5 text-stone-400 absolute start-3 top-2.5" />
+                  <input
+                    value={attendanceSearch}
+                    onChange={(e) => setAttendanceSearch(e.target.value)}
+                    className="w-full ps-8 pe-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                    placeholder="Filter by Student ID, Teacher ID, Course, or Session ID..."
+                  />
+                </div>
+                <div className="flex gap-1.5">
+                  {(['ALL', 'In Class', 'Completed'] as const).map((st) => (
+                    <Btn
+                      key={st}
+                      size="sm"
+                      variant={attendanceStatusFilter === st ? 'primary' : 'outline'}
+                      onClick={() => setAttendanceStatusFilter(st)}
+                    >
+                      {st}
+                    </Btn>
+                  ))}
+                </div>
+              </div>
+
+              <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 overflow-x-auto">
+                <table className="w-full text-xs text-start">
+                  <thead className="bg-stone-50 dark:bg-stone-800 text-stone-500 uppercase">
+                    <tr>
+                      <th className="p-3 text-start">Session / Course</th>
+                      <th className="p-3 text-start">Student (ID)</th>
+                      <th className="p-3 text-start">Teacher (ID)</th>
+                      <th className="p-3 text-start">Join Time</th>
+                      <th className="p-3 text-start">Leave Time</th>
+                      <th className="p-3 text-start">Duration</th>
+                      <th className="p-3 text-start">Mode & Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredAttendance.map((rec) => (
+                      <tr key={rec.id} className="border-t border-stone-100 dark:border-stone-800">
+                        <td className="p-3">
+                          <div className="font-mono font-bold text-brand-700 dark:text-brand-300">{rec.sessionId}</div>
+                          <div className="font-semibold">{rec.courseTitle}</div>
+                          <div className="text-[11px] text-stone-400 font-mono">Course: {rec.courseId}</div>
+                        </td>
+                        <td className="p-3">
+                          <div className="font-bold">{rec.studentName}</div>
+                          <div className="font-mono text-[11px] text-stone-500">{rec.studentAcademyId}</div>
+                        </td>
+                        <td className="p-3">
+                          <div className="font-semibold">{rec.teacherName}</div>
+                          <div className="font-mono text-[11px] text-stone-500">{rec.teacherAcademyId}</div>
+                        </td>
+                        <td className="p-3 font-mono text-[11px] whitespace-nowrap">{rec.joinTime}</td>
+                        <td className="p-3 font-mono text-[11px] whitespace-nowrap">{rec.leaveTime || '—'}</td>
+                        <td className="p-3 font-bold tabular-nums whitespace-nowrap">{rec.durationLabel}</td>
+                        <td className="p-3 space-y-1">
+                          <Badge variant={rec.status === 'In Class' ? 'red' : 'camel'}>{rec.status}</Badge>
+                          {rec.mode && <div className="text-[10px] text-stone-500">{rec.mode}</div>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          );
+        })()}
 
         {tab === 'teachers' && (
           <div className="space-y-4">
@@ -1116,16 +1909,26 @@ export const AdminPanel: React.FC = () => {
                               </div>
                             )}
                             <div>
-                              <div className="font-bold text-stone-900 dark:text-white">{t.name}</div>
+                              <div className="font-bold text-stone-900 dark:text-white flex flex-wrap items-center gap-1.5">
+                                <span>{t.name}</span>
+                                {(() => {
+                                  const acc = accounts.find((a) => a.profileId === t.id && a.role === 'teacher');
+                                  return acc ? (
+                                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-brand-50 dark:bg-brand-900/50 text-brand-700 dark:text-brand-200 border border-brand-200 dark:border-brand-700">
+                                      {acc.academyId} · @{acc.username}
+                                    </span>
+                                  ) : null;
+                                })()}
+                              </div>
                               <div className="text-[11px] font-normal text-stone-400">
-                                {t.email} · {t.city}, {t.country}
+                                {t.city}, {t.country} · {t.phone}
                               </div>
                             </div>
                           </div>
                         </td>
                         <td className="p-3">
                           {activeRoom ? (
-                            <button onClick={() => inspectLiveClass(activeRoom)} className="inline-flex items-center gap-1.5 text-rose-600 dark:text-rose-400 font-bold hover:underline">
+                            <button onClick={() => inspectLiveClass(activeRoom)} className="inline-flex items-center gap-1.5 text-brand-600 dark:text-brand-300 font-bold hover:underline">
                               <Radio className="w-3.5 h-3.5" />
                               In Live Class (Check)
                             </button>
@@ -1160,7 +1963,6 @@ export const AdminPanel: React.FC = () => {
                               setAssignCourseId(courses[0]?.id || 'c1');
                               setAssignMode('book');
                               setAssignBookTitle('');
-                              setAssignBookAuthor('');
                             }}
                           >
                             Assign Book
@@ -1226,10 +2028,10 @@ export const AdminPanel: React.FC = () => {
                         </button>
                       ))}
                     </div>
+                    <label className="font-bold block mb-1">Portrait Photo URL</label>
                     <input
                       value={teacherForm.photoUrl}
                       onChange={(e) => setTeacherForm((p) => ({ ...p, photoUrl: e.target.value }))}
-                      placeholder="Or paste portrait photo URL..."
                       className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900"
                     />
                   </div>
@@ -1242,7 +2044,6 @@ export const AdminPanel: React.FC = () => {
                       required
                       value={teacherForm.name}
                       onChange={(e) => setTeacherForm((p) => ({ ...p, name: e.target.value }))}
-                      placeholder="e.g. Shaykh Dr. Ibrahim Al-Azhari"
                       className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                     />
                   </div>
@@ -1252,21 +2053,39 @@ export const AdminPanel: React.FC = () => {
                       required
                       value={teacherForm.title}
                       onChange={(e) => setTeacherForm((p) => ({ ...p, title: e.target.value }))}
-                      placeholder="e.g. Professor of Hadith & Fiqh"
                       className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                     />
                   </div>
                   <div>
-                    <label className="font-bold block mb-1">Email / Gmail *</label>
+                    <label className="font-bold block mb-1">Personal Email (Optional)</label>
                     <input
-                      required
                       type="email"
                       value={teacherForm.email}
                       onChange={(e) => setTeacherForm((p) => ({ ...p, email: e.target.value }))}
-                      placeholder="scholar@emahad.edu"
                       className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                     />
                   </div>
+                  {!editingTeacherId && (
+                    <div className="sm:col-span-2 p-3 rounded-xl bg-brand-50/70 dark:bg-brand-950/30 border border-brand-200 dark:border-brand-800 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-brand-800 dark:text-brand-200">
+                          Auto-Provision Teacher ID ({identityConfig.idPrefixes.teacher}-XXXX), Username & Temp Password
+                        </div>
+                        <div className="text-[11px] text-stone-500">
+                          Teacher must change temporary password on first sign-in.
+                        </div>
+                      </div>
+                      <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={teacherGenVirtualEmail}
+                          onChange={(e) => setTeacherGenVirtualEmail(e.target.checked)}
+                          className="w-4 h-4 accent-brand-700"
+                        />
+                        <span>Generate @{identityConfig.academyDomain} email</span>
+                      </label>
+                    </div>
+                  )}
                   <div>
                     <label className="font-bold block mb-1">Phone / WhatsApp</label>
                     <input
@@ -1276,11 +2095,10 @@ export const AdminPanel: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="font-bold block mb-1">Origin City (Where from)</label>
+                    <label className="font-bold block mb-1">Origin City</label>
                     <input
                       value={teacherForm.city}
                       onChange={(e) => setTeacherForm((p) => ({ ...p, city: e.target.value }))}
-                      placeholder="Cairo / Madinah / Lahore..."
                       className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                     />
                   </div>
@@ -1289,7 +2107,6 @@ export const AdminPanel: React.FC = () => {
                     <input
                       value={teacherForm.country}
                       onChange={(e) => setTeacherForm((p) => ({ ...p, country: e.target.value }))}
-                      placeholder="Egypt / Saudi Arabia / Pakistan..."
                       className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                     />
                   </div>
@@ -1337,27 +2154,24 @@ export const AdminPanel: React.FC = () => {
                       rows={2}
                       value={teacherForm.bio}
                       onChange={(e) => setTeacherForm((p) => ({ ...p, bio: e.target.value }))}
-                      placeholder="Academic background, teaching style, and areas of scholarship..."
                       className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                     />
                   </div>
                   <div>
-                    <label className="font-bold block mb-1">Universities & Academic Degrees (one per line)</label>
+                    <label className="font-bold block mb-1">Universities & Academic Degrees</label>
                     <textarea
                       rows={2}
                       value={teacherForm.academicText}
                       onChange={(e) => setTeacherForm((p) => ({ ...p, academicText: e.target.value }))}
-                      placeholder="PhD Quranic Studies (Al-Azhar)"
                       className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                     />
                   </div>
                   <div>
-                    <label className="font-bold block mb-1">Islamic Sanad & Ijazah Credentials (one per line)</label>
+                    <label className="font-bold block mb-1">Islamic Sanad & Ijazah Credentials</label>
                     <textarea
                       rows={2}
                       value={teacherForm.islamicText}
                       onChange={(e) => setTeacherForm((p) => ({ ...p, islamicText: e.target.value }))}
-                      placeholder="Shahadat-ul-Alamiyyah / Ijazah Kutub al-Sittah"
                       className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                     />
                   </div>
@@ -1459,7 +2273,6 @@ export const AdminPanel: React.FC = () => {
                       const newBk: CourseBook = {
                         id: `b-${Date.now()}`,
                         title: assignBookTitle.trim(),
-                        author: assignBookAuthor.trim() || 'Classical Syllabus Text',
                         teacherId: assignTeacherTarget.id,
                         teacherName: assignTeacherTarget.name,
                         schedule: assignBookSchedule.trim() || 'Tue & Thu · 18:00',
@@ -1505,29 +2318,16 @@ export const AdminPanel: React.FC = () => {
                           required
                           value={assignBookTitle}
                           onChange={(e) => setAssignBookTitle(e.target.value)}
-                          placeholder="e.g. Hidayatun Nahw or Mukhtasar al-Quduri"
                           className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900"
                         />
                       </div>
-                      <div className="grid sm:grid-cols-2 gap-2">
-                        <div>
-                          <label className="font-bold block mb-1">Author / Subject</label>
-                          <input
-                            value={assignBookAuthor}
-                            onChange={(e) => setAssignBookAuthor(e.target.value)}
-                            placeholder="e.g. Hanafi Fiqh"
-                            className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900"
-                          />
-                        </div>
-                        <div>
-                          <label className="font-bold block mb-1">Book Class Schedule</label>
-                          <input
-                            value={assignBookSchedule}
-                            onChange={(e) => setAssignBookSchedule(e.target.value)}
-                            placeholder="e.g. Mon & Wed · 18:00"
-                            className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900"
-                          />
-                        </div>
+                      <div>
+                        <label className="font-bold block mb-1">Book Class Schedule</label>
+                        <input
+                          value={assignBookSchedule}
+                          onChange={(e) => setAssignBookSchedule(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900"
+                        />
                       </div>
                       <div className="text-[11px] text-stone-500">
                         You can also reassign existing books inside any course using the <strong>Edit</strong> button in the Courses tab.
@@ -1664,7 +2464,10 @@ export const AdminPanel: React.FC = () => {
                               <div className="min-w-0">
                                 <div className="font-bold text-sm truncate text-stone-900 dark:text-white">{s.name}</div>
                                 <div className="text-[11px] text-stone-500 truncate">
-                                  {s.city}, {s.country}
+                                  {(() => {
+                                    const acc = accounts.find((a) => a.profileId === s.id && a.role === 'student');
+                                    return acc ? `${acc.academyId} · @${acc.username}` : `${s.city}, ${s.country}`;
+                                  })()}
                                 </div>
                               </div>
                             </div>
@@ -1672,7 +2475,7 @@ export const AdminPanel: React.FC = () => {
                           </div>
                           <div className="flex flex-wrap gap-1.5">
                             <Badge variant="neutral">{s.courses.length} Course(s)</Badge>
-                            <Badge variant="gold">Attendance {s.attendance}%</Badge>
+                            <Badge variant="camel">{s.lang.toUpperCase()}</Badge>
                           </div>
                           <div className="text-[11px] text-stone-600 dark:text-stone-300 truncate">
                             <strong>Teachers:</strong>{' '}
@@ -1713,21 +2516,34 @@ export const AdminPanel: React.FC = () => {
                       required
                       value={studentForm.name}
                       onChange={(e) => setStudentForm((p) => ({ ...p, name: e.target.value }))}
-                      placeholder="e.g. Bilal Siddiqui"
                       className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                     />
                   </div>
                   <div>
-                    <label className="font-bold block mb-1">Email / Gmail *</label>
+                    <label className="font-bold block mb-1">Personal Email (Optional)</label>
                     <input
-                      required
                       type="email"
                       value={studentForm.email}
                       onChange={(e) => setStudentForm((p) => ({ ...p, email: e.target.value }))}
-                      placeholder="student@gmail.com"
                       className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                     />
                   </div>
+                  {!editingStudentId && (
+                    <div className="sm:col-span-2 p-2.5 rounded-xl bg-brand-50/70 dark:bg-brand-950/30 border border-brand-200 dark:border-brand-800 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-brand-800 dark:text-brand-200">
+                        Auto-generates {identityConfig.idPrefixes.student}-XXXX ID, Username & Temp Password
+                      </span>
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={studentGenVirtualEmail}
+                          onChange={(e) => setStudentGenVirtualEmail(e.target.checked)}
+                          className="w-4 h-4 accent-brand-700"
+                        />
+                        <span>@{identityConfig.academyDomain} email</span>
+                      </label>
+                    </div>
+                  )}
                   <div>
                     <label className="font-bold block mb-1">Phone / WhatsApp</label>
                     <input
@@ -1914,16 +2730,16 @@ export const AdminPanel: React.FC = () => {
                     </div>
 
                     <div className="grid grid-cols-3 gap-2">
-                      <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800">
-                        <div className="text-stone-500">Attendance</div>
-                        <div className="font-extrabold text-base">{liveStudent.attendance}%</div>
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
+                        <div className="text-slate-500">Enrolled Courses</div>
+                        <div className="font-bold text-sm mt-0.5">{liveStudent.courses.length} Course(s)</div>
                       </div>
-                      <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800">
-                        <div className="text-stone-500">Course Progress</div>
-                        <div className="font-extrabold text-base">{liveStudent.progress}%</div>
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
+                        <div className="text-slate-500">Assigned Teachers</div>
+                        <div className="font-bold text-sm mt-0.5">{(liveStudent.assignedTeacherIds || []).length} Scholar(s)</div>
                       </div>
-                      <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800">
-                        <div className="text-stone-500">Joined Seminary</div>
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
+                        <div className="text-slate-500">Joined Seminary</div>
                         <div className="font-bold text-sm mt-0.5">{liveStudent.joined}</div>
                       </div>
                     </div>
@@ -2064,17 +2880,22 @@ export const AdminPanel: React.FC = () => {
 
         {tab === 'roles' && (
           <div className="space-y-6">
-            <div>
-              <h1 className="text-2xl font-extrabold">Live Role & Individual User Access Control</h1>
-              <p className="text-xs text-stone-500 mt-1">
-                Super Admin retains full access across every portal. Toggle what Teachers or Students can access globally or customize access per individual account.
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 className="text-2xl font-extrabold">Roles, Permissions & Super Admin Identity Governance</h1>
+                <p className="text-xs text-stone-500 mt-1">
+                  Control module access for Managers, Teachers, and Students, plus ID formats for Teachers and Students, password policies, and session security.
+                </p>
+              </div>
+              <Badge variant={isSuperAdmin ? 'gold' : 'neutral'}>
+                {isSuperAdmin ? 'Governance Unlocked' : 'Governance Read-Only'}
+              </Badge>
             </div>
 
             <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 overflow-x-auto p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="font-bold text-sm">Default Access by Role (Applies Live Across Header & Portals)</h2>
-                <Badge variant="camel">Super Admin: Unlocks All</Badge>
+                <Badge variant="camel">Super Admin & Admin: Full Access</Badge>
               </div>
               <table className="w-full text-xs">
                 <thead className="text-stone-500 uppercase border-b border-stone-200 dark:border-stone-800">
@@ -2089,16 +2910,16 @@ export const AdminPanel: React.FC = () => {
                 </thead>
                 <tbody>
                   <tr className="border-t border-stone-100 dark:border-stone-800 bg-brand-50/50 dark:bg-brand-950/30">
-                    <td className="p-2.5 font-bold text-brand-700 dark:text-brand-300">Super Admin</td>
+                    <td className="p-2.5 font-bold text-brand-700 dark:text-brand-300">Super Admin / Admin</td>
                     {ACCESS_MODULE_LABELS.map((m) => (
                       <td key={m.key} className="p-2 text-center">
                         <input type="checkbox" checked readOnly className="w-4 h-4 accent-brand-700 opacity-70" />
                       </td>
                     ))}
                   </tr>
-                  {(['teacher', 'student'] as const).map((r) => (
+                  {(['manager', 'teacher', 'student'] as const).map((r) => (
                     <tr key={r} className="border-t border-stone-100 dark:border-stone-800">
-                      <td className="p-2.5 font-bold capitalize">{r}</td>
+                      <td className="p-2.5 font-bold capitalize">{ROLE_LABELS[r][lang]}</td>
                       {ACCESS_MODULE_LABELS.map((m) => {
                         const na = (r === 'teacher' && m.scope === 'student') || (r === 'student' && m.scope === 'teacher');
                         return (
@@ -2114,6 +2935,15 @@ export const AdminPanel: React.FC = () => {
                                     ...prev,
                                     [r]: { ...prev[r], [m.key]: !prev[r][m.key] },
                                   }));
+                                  recordSecurityLog({
+                                    academyId: currentUser?.academyId || 'ADM-0001',
+                                    username: currentUser?.username || 'admin',
+                                    actorName: currentUser?.name || 'Admin',
+                                    role: currentUser?.role || 'admin',
+                                    eventType: 'PERMISSION_UPDATED',
+                                    status: 'Success',
+                                    detail: `Updated default "${m.label}" permission for ${r}`,
+                                  });
                                   addToast(`${r.toUpperCase()} "${m.label}" updated`);
                                 }}
                                 className="w-4 h-4 accent-brand-700 cursor-pointer"
@@ -2126,6 +2956,186 @@ export const AdminPanel: React.FC = () => {
                   ))}
                 </tbody>
               </table>
+            </div>
+
+            {/* Super Admin Identity & Security Governance Panel */}
+            <div className="bg-white dark:bg-stone-900 rounded-2xl border border-brand-200 dark:border-brand-800 p-5 space-y-5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-extrabold text-base text-stone-900 dark:text-white">{authT.superAdminGovTitle}</h2>
+                  <p className="text-[11px] text-stone-500">
+                    Configure sequential ID prefixes for Teachers and Students, virtual domain, lockout protection, and first-login password policies.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {(['teacher', 'student'] as AccountRole[]).map((roleKey) => (
+                  <div key={roleKey} className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 space-y-1">
+                    <label className="font-bold block text-[11px] text-stone-500 uppercase">
+                      {ROLE_LABELS[roleKey][lang]} ID Prefix
+                    </label>
+                    <input
+                      disabled={!isSuperAdmin}
+                      maxLength={5}
+                      value={identityConfig.idPrefixes[roleKey]}
+                      onChange={(e) => {
+                        const val = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                        setIdentityConfig((prev) => ({
+                          ...prev,
+                          idPrefixes: { ...prev.idPrefixes, [roleKey]: val || 'USR' },
+                          nextSequenceByPrefix: {
+                            ...prev.nextSequenceByPrefix,
+                            [val || 'USR']: prev.nextSequenceByPrefix[val || 'USR'] || 1,
+                          },
+                        }));
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono font-bold disabled:opacity-60"
+                    />
+                  </div>
+                ))}
+                <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 space-y-1">
+                  <label className="font-bold block text-[11px] text-stone-500 uppercase">ID Digit Padding</label>
+                  <select
+                    disabled={!isSuperAdmin}
+                    value={identityConfig.idDigitPadding}
+                    onChange={(e) => setIdentityConfig((p) => ({ ...p, idDigitPadding: Number(e.target.value) }))}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono font-bold disabled:opacity-60"
+                  >
+                    <option value={3}>3 digits (001)</option>
+                    <option value={4}>4 digits (0001)</option>
+                    <option value={5}>5 digits (00001)</option>
+                    <option value={6}>6 digits (000001)</option>
+                  </select>
+                </div>
+                <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 space-y-1">
+                  <label className="font-bold block text-[11px] text-stone-500 uppercase">
+                    Virtual Email Domain
+                  </label>
+                  <input
+                    disabled={!isSuperAdmin}
+                    value={identityConfig.academyDomain}
+                    onChange={(e) => setIdentityConfig((p) => ({ ...p, academyDomain: e.target.value.trim() }))}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono disabled:opacity-60"
+                  />
+                </div>
+              </div>
+
+              {/* Read-only Sequence Counters for Teachers & Students */}
+              <div className="p-3.5 rounded-xl bg-brand-50/70 dark:bg-brand-950/30 border border-brand-200 dark:border-brand-800 space-y-2">
+                <div className="font-bold text-brand-800 dark:text-brand-200">
+                  Sequential ID Counters (Teachers & Students Only · Never Reused)
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {[identityConfig.idPrefixes.teacher, identityConfig.idPrefixes.student].map((pref) => (
+                    <div key={pref} className="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 font-mono tabular-nums">
+                      <span className="font-bold text-brand-700 dark:text-brand-300">{pref}</span> → Next #{identityConfig.nextSequenceByPrefix[pref] || 1}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Security & Registration Policies */}
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                  <label className="font-bold block mb-1">Max Failed Login Attempts</label>
+                  <input
+                    type="number"
+                    min={2}
+                    max={15}
+                    disabled={!isSuperAdmin}
+                    value={identityConfig.maxLoginAttempts}
+                    onChange={(e) => setIdentityConfig((p) => ({ ...p, maxLoginAttempts: Math.max(2, Number(e.target.value)) }))}
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 disabled:opacity-60"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold block mb-1">Account Lockout (Minutes)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={240}
+                    disabled={!isSuperAdmin}
+                    value={identityConfig.lockoutMinutes}
+                    onChange={(e) => setIdentityConfig((p) => ({ ...p, lockoutMinutes: Math.max(1, Number(e.target.value)) }))}
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 disabled:opacity-60"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold block mb-1">Session Timeout (Minutes)</label>
+                  <input
+                    type="number"
+                    min={5}
+                    max={480}
+                    disabled={!isSuperAdmin}
+                    value={identityConfig.sessionTimeoutMinutes}
+                    onChange={(e) => setIdentityConfig((p) => ({ ...p, sessionTimeoutMinutes: Math.max(5, Number(e.target.value)) }))}
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 disabled:opacity-60"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold block mb-1">Min Password Length</label>
+                  <input
+                    type="number"
+                    min={6}
+                    max={32}
+                    disabled={!isSuperAdmin}
+                    value={identityConfig.minPasswordLength}
+                    onChange={(e) => setIdentityConfig((p) => ({ ...p, minPasswordLength: Math.max(6, Number(e.target.value)) }))}
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 disabled:opacity-60"
+                  />
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-3 gap-3">
+                {[
+                  ['autoGenerateVirtualEmail', 'Auto-generate optional virtual email'],
+                  ['requirePasswordChangeOnFirstLogin', 'Force temp password change on first login'],
+                  ['allowStudentSelfEnrollment', 'Allow student self-enrollment on website'],
+                ].map(([field, lbl]) => {
+                  const key = field as keyof Pick<
+                    typeof identityConfig,
+                    'autoGenerateVirtualEmail' | 'requirePasswordChangeOnFirstLogin' | 'allowStudentSelfEnrollment'
+                  >;
+                  return (
+                    <label
+                      key={field}
+                      className="flex items-center justify-between gap-2 p-3 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 cursor-pointer"
+                    >
+                      <span className="font-semibold">{lbl}</span>
+                      <input
+                        type="checkbox"
+                        disabled={!isSuperAdmin}
+                        checked={identityConfig[key]}
+                        onChange={(e) => setIdentityConfig((p) => ({ ...p, [key]: e.target.checked }))}
+                        className="w-4 h-4 accent-brand-700"
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+
+              {isSuperAdmin && (
+                <div className="flex justify-end">
+                  <Btn
+                    size="sm"
+                    onClick={() => {
+                      recordSecurityLog({
+                        academyId: currentUser?.academyId || 'ADMIN',
+                        username: currentUser?.username || 'admin',
+                        actorName: currentUser?.name || 'Admin',
+                        role: 'super_admin',
+                        eventType: 'PERMISSION_UPDATED',
+                        status: 'Success',
+                        detail: 'Updated global ID & security governance policy',
+                      });
+                      addToast('Identity & security settings saved');
+                    }}
+                  >
+                    Save Identity Governance Settings
+                  </Btn>
+                </div>
+              )}
             </div>
 
             <div className="grid md:grid-cols-2 gap-5">
@@ -2283,7 +3293,7 @@ export const AdminPanel: React.FC = () => {
                       <td className="p-3">
                         <div className="font-bold text-stone-900 dark:text-white">{c.title}</div>
                         <div className="text-[11px] text-stone-500 mt-0.5">
-                          {c.category} · {c.level} · {c.classType} · {c.weeks}w ({c.sessions} sessions)
+                          {c.category} · {c.level} · {c.classType}
                         </div>
                       </td>
                       <td className="p-3 max-w-[280px]">
@@ -2355,7 +3365,6 @@ export const AdminPanel: React.FC = () => {
                       value={courseForm.title}
                       onChange={(e) => setCourseForm((p) => ({ ...p, title: e.target.value }))}
                       required
-                      placeholder="e.g. Alimiyyah Year 2: Classical Fiqh, Nahw & Tafsir"
                       className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                     />
                   </div>
@@ -2365,7 +3374,6 @@ export const AdminPanel: React.FC = () => {
                       list="course-category-options"
                       value={courseForm.category}
                       onChange={(e) => setCourseForm((p) => ({ ...p, category: e.target.value }))}
-                      placeholder="Type or select category name..."
                       className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                     />
                     <datalist id="course-category-options">
@@ -2426,7 +3434,6 @@ export const AdminPanel: React.FC = () => {
                     <input
                       value={courseForm.language}
                       onChange={(e) => setCourseForm((p) => ({ ...p, language: e.target.value }))}
-                      placeholder="Arabic / English / Urdu"
                       className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                     />
                   </div>
@@ -2435,41 +3442,18 @@ export const AdminPanel: React.FC = () => {
                     <input
                       value={courseForm.schedule}
                       onChange={(e) => setCourseForm((p) => ({ ...p, schedule: e.target.value }))}
-                      placeholder="Tue & Thu · Live Lecture Sessions"
                       className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                     />
                   </div>
-                  <div className="grid grid-cols-3 gap-2 sm:col-span-2">
-                    <div>
-                      <label className="font-bold block mb-1">Tuition ($/mo)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={courseForm.price}
-                        onChange={(e) => setCourseForm((p) => ({ ...p, price: Number(e.target.value) }))}
-                        className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                      />
-                    </div>
-                    <div>
-                      <label className="font-bold block mb-1">Weeks</label>
-                      <input
-                        type="number"
-                        min={1}
-                        value={courseForm.weeks}
-                        onChange={(e) => setCourseForm((p) => ({ ...p, weeks: Number(e.target.value) }))}
-                        className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                      />
-                    </div>
-                    <div>
-                      <label className="font-bold block mb-1">Sessions</label>
-                      <input
-                        type="number"
-                        min={1}
-                        value={courseForm.sessions}
-                        onChange={(e) => setCourseForm((p) => ({ ...p, sessions: Number(e.target.value) }))}
-                        className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                      />
-                    </div>
+                  <div>
+                    <label className="font-bold block mb-1">Tuition ($/mo)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={courseForm.price}
+                      onChange={(e) => setCourseForm((p) => ({ ...p, price: Number(e.target.value) }))}
+                      className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                    />
                   </div>
                   <div>
                     <label className="font-bold block mb-1">Course Status</label>
@@ -2483,7 +3467,7 @@ export const AdminPanel: React.FC = () => {
                       <option>Draft</option>
                     </select>
                   </div>
-                  <label className="flex items-center gap-2 p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 cursor-pointer self-end">
+                  <label className="flex items-center gap-2 p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 cursor-pointer sm:col-span-2">
                     <input
                       type="checkbox"
                       checked={courseForm.featured}
@@ -2492,34 +3476,6 @@ export const AdminPanel: React.FC = () => {
                     />
                     <span className="font-bold">Feature on Public Homepage</span>
                   </label>
-                  <div className="sm:col-span-2">
-                    <label className="font-bold block mb-1">Course Overview & Syllabus Description</label>
-                    <textarea
-                      rows={2}
-                      value={courseForm.desc}
-                      onChange={(e) => setCourseForm((p) => ({ ...p, desc: e.target.value }))}
-                      placeholder="Describe what students will study in this course..."
-                      className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold block mb-1">Objectives (one per line)</label>
-                    <textarea
-                      rows={3}
-                      value={courseForm.objectivesText}
-                      onChange={(e) => setCourseForm((p) => ({ ...p, objectivesText: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold block mb-1">Learning Outcomes (one per line)</label>
-                    <textarea
-                      rows={3}
-                      value={courseForm.outcomesText}
-                      onChange={(e) => setCourseForm((p) => ({ ...p, outcomesText: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                    />
-                  </div>
                 </div>
 
                 {/* Multi-Book Per-Teacher Allocation Builder */}
@@ -2543,6 +3499,7 @@ export const AdminPanel: React.FC = () => {
                           className="grid sm:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700"
                         >
                           <div className="sm:col-span-4">
+                            <label className="text-[10px] font-bold text-stone-500 block mb-0.5">Book Title</label>
                             <input
                               value={bk.title}
                               onChange={(e) =>
@@ -2551,11 +3508,11 @@ export const AdminPanel: React.FC = () => {
                                   books: p.books.map((x) => (x.id === bk.id ? { ...x, title: e.target.value } : x)),
                                 }))
                               }
-                              placeholder="Book title"
                               className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 font-semibold"
                             />
                           </div>
                           <div className="sm:col-span-3">
+                            <label className="text-[10px] font-bold text-stone-500 block mb-0.5">Schedule</label>
                             <input
                               value={bk.schedule || ''}
                               onChange={(e) =>
@@ -2564,11 +3521,11 @@ export const AdminPanel: React.FC = () => {
                                   books: p.books.map((x) => (x.id === bk.id ? { ...x, schedule: e.target.value } : x)),
                                 }))
                               }
-                              placeholder="Book schedule"
                               className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                             />
                           </div>
                           <div className="sm:col-span-4">
+                            <label className="text-[10px] font-bold text-stone-500 block mb-0.5">Assigned Teacher</label>
                             <select
                               value={bk.teacherId}
                               onChange={(e) => {
@@ -2596,7 +3553,7 @@ export const AdminPanel: React.FC = () => {
                               onClick={() =>
                                 setCourseForm((p) => ({ ...p, books: p.books.filter((x) => x.id !== bk.id) }))
                               }
-                              className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -2612,16 +3569,14 @@ export const AdminPanel: React.FC = () => {
                       <input
                         value={newBookTitle}
                         onChange={(e) => setNewBookTitle(e.target.value)}
-                        placeholder="e.g. Hidayatun Nahw"
                         className="w-full px-2.5 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900"
                       />
                     </div>
                     <div className="sm:col-span-3">
-                      <label className="text-[11px] font-bold block mb-1">Author / Schedule</label>
+                      <label className="text-[11px] font-bold block mb-1">Schedule</label>
                       <input
                         value={newBookSchedule}
                         onChange={(e) => setNewBookSchedule(e.target.value)}
-                        placeholder="Mon & Wed · 18:00"
                         className="w-full px-2.5 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900"
                       />
                     </div>
@@ -2670,13 +3625,23 @@ export const AdminPanel: React.FC = () => {
         {tab === 'classes' && (
           <div className="space-y-4">
             <div className="flex flex-wrap justify-between items-center gap-3">
-              <h1 className="text-2xl font-extrabold">Live Class Management ({liveClasses.length} Live · 6 Upcoming · 5 Completed)</h1>
-              <div className="flex gap-1.5">
+              <div>
+                <h1 className="text-2xl font-extrabold">
+                  Internal Live Classrooms ({liveClasses.length} Live · {classes.filter((c) => c.status === 'Upcoming').length} Upcoming ·{' '}
+                  {classes.filter((c) => c.status === 'Completed').length} Completed)
+                </h1>
+                <p className="text-xs text-stone-500">Private academy sessions only. External links and lecture recording are disabled.</p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
                 {(['All', 'Live', 'Upcoming', 'Completed'] as const).map((f) => (
                   <Btn key={f} size="sm" variant={classFilter === f ? 'primary' : 'outline'} onClick={() => setClassFilter(f)}>
                     {f}
                   </Btn>
                 ))}
+                <Btn size="sm" variant="gold" onClick={() => setScheduleModalOpen(true)}>
+                  <Plus className="w-3.5 h-3.5" />
+                  Schedule Class
+                </Btn>
               </div>
             </div>
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -2686,22 +3651,29 @@ export const AdminPanel: React.FC = () => {
                   <div key={cl.id} className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-2.5">
                     <div className="flex justify-between items-center">
                       <Badge variant={cl.status === 'Live' ? 'red' : cl.status === 'Upcoming' ? 'gold' : 'camel'}>{cl.status}</Badge>
-                      <span className="text-[11px] font-mono text-stone-400">{cl.type}</span>
+                      <span className="text-[11px] font-mono text-stone-400">
+                        {cl.sessionCode || cl.id} · {cl.type}
+                      </span>
                     </div>
                     <div className="font-bold text-sm">{cl.title}</div>
                     <div className="text-xs text-stone-500">
-                      {cl.teacher} · {cl.date} {cl.time}
+                      {cl.teacher} · {cl.date} {cl.time} ({cl.students.length} students)
                     </div>
                     {cl.liveActivity && (
                       <div className="text-[11px] font-semibold text-brand-600 dark:text-brand-300">Now: {cl.liveActivity}</div>
                     )}
-                    <div className="flex gap-2 pt-2">
+                    <div className="flex flex-wrap gap-2 pt-2">
                       <Btn size="sm" variant="outline" onClick={() => setSelectedClass(cl)}>
-                        Details
+                        Participants & Info
                       </Btn>
+                      {cl.status === 'Live' && (
+                        <Btn size="sm" variant="danger" onClick={() => endLiveClassSession(cl.id)}>
+                          End Session
+                        </Btn>
+                      )}
                       <Btn size="sm" onClick={() => inspectLiveClass(cl)}>
                         <Eye className="w-3.5 h-3.5" />
-                        {cl.status === 'Live' ? 'Check Live Class' : 'Open Classroom'}
+                        {cl.status === 'Live' ? 'Inspect Live' : 'Open Room'}
                       </Btn>
                     </div>
                   </div>
@@ -2712,14 +3684,18 @@ export const AdminPanel: React.FC = () => {
 
         {tab === 'schedule' && (
           <div className="space-y-4">
-            <div className="flex justify-between items-center">
-              <h1 className="text-2xl font-extrabold">Scheduling & Conflict Engine</h1>
-              <div className="flex gap-1">
+            <div className="flex flex-wrap justify-between items-center gap-2">
+              <h1 className="text-2xl font-extrabold">Class Scheduling & Conflict Engine</h1>
+              <div className="flex flex-wrap gap-1.5">
                 {(['daily', 'weekly', 'monthly'] as const).map((v) => (
                   <Btn key={v} size="sm" variant={calView === v ? 'primary' : 'outline'} onClick={() => setCalView(v)}>
                     {v.toUpperCase()}
                   </Btn>
                 ))}
+                <Btn size="sm" variant="gold" onClick={() => setScheduleModalOpen(true)}>
+                  <Plus className="w-3.5 h-3.5" />
+                  Schedule New Class
+                </Btn>
               </div>
             </div>
             <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 rounded-xl p-3 text-xs flex justify-between items-center gap-3">
@@ -2745,29 +3721,6 @@ export const AdminPanel: React.FC = () => {
                     ))}
                 </div>
               ))}
-            </div>
-          </div>
-        )}
-
-        {tab === 'academics' && (
-          <div className="space-y-4">
-            <h1 className="text-2xl font-extrabold">Academics, Exams, Question Bank & Certificates</h1>
-            <div className="grid md:grid-cols-3 gap-4">
-              <StatCard label="Pending Grading" value="14 Submissions" icon={<ClipboardCheck className="w-5 h-5" />} />
-              <StatCard label="Question Bank" value="420 Verified MCQs" icon={<HelpCircle className="w-5 h-5" />} accent="gold" />
-              <StatCard label="Verified Certificates" value="340 Issued" icon={<Award className="w-5 h-5" />} />
-            </div>
-            <div className="bg-white dark:bg-stone-900 p-5 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-3">
-              <h3 className="font-bold text-sm">Certificate Serial Verification Tool</h3>
-              <div className="flex gap-2 max-w-md">
-                <input
-                  defaultValue="DH-ALM-2026-0412"
-                  className="flex-1 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs font-mono"
-                />
-                <Btn size="sm" onClick={() => addToast('Verified Authentic: Zayd Ibn Omar — Alimiyyah Year 1 Distinction')}>
-                  Verify Serial
-                </Btn>
-              </div>
             </div>
           </div>
         )}
@@ -2818,17 +3771,21 @@ export const AdminPanel: React.FC = () => {
             </div>
 
             <div className="grid md:grid-cols-2 gap-4">
-              <div className="bg-white dark:bg-stone-900 p-5 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-3">
+              <div className="bg-white dark:bg-stone-900 p-5 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-3 text-xs">
                 <h3 className="font-bold text-sm">Broadcast Announcement</h3>
-                <input
-                  placeholder="Subject (e.g. Ramadan Schedule Adjustments)"
-                  className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs"
-                />
-                <textarea
-                  rows={3}
-                  placeholder="Message to all Teachers & Students..."
-                  className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs"
-                />
+                <div>
+                  <label className="font-bold block mb-1">Subject</label>
+                  <input
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold block mb-1">Message</label>
+                  <textarea
+                    rows={3}
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                  />
+                </div>
                 <Btn size="sm" onClick={() => addToast('Announcement queued (Demo)')}>
                   Send Broadcast
                 </Btn>
@@ -2854,34 +3811,20 @@ export const AdminPanel: React.FC = () => {
           <div className="space-y-6">
             <div className="flex flex-wrap justify-between items-center gap-3">
               <div>
-                <h1 className="text-2xl font-extrabold">Website Visual CMS, Contact Info & Programs Editor</h1>
-                <p className="text-xs text-stone-500">Edit contact Gmail/phone, top banners, Programs showcase, homepage photo, and page copy live.</p>
+                <h1 className="text-2xl font-extrabold">Website CMS & Contact Settings</h1>
+                <p className="text-xs text-stone-500">Edit academy contact details, About & Vision, and homepage banner photo.</p>
               </div>
-              <div className="flex gap-2">
-                <Btn size="sm" variant="gold" onClick={openCreateProgramModal}>
-                  <Plus className="w-3.5 h-3.5" />
-                  Create Program
-                </Btn>
-                <Btn size="sm" variant="outline" onClick={() => setCmsPreview(true)}>
-                  Live Preview
-                </Btn>
-              </div>
+              <Btn size="sm" onClick={() => addToast('Website content & contact details saved live!')}>
+                Save Website Content
+              </Btn>
             </div>
 
-            {/* Live Public Website Contact, Gmail, Banner & About Content Editor */}
+            {/* Clean Website Contact, About & Vision Editor */}
             <div className="bg-white dark:bg-stone-900 rounded-2xl border border-brand-200 dark:border-brand-800 p-5 space-y-4 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-bold text-base flex items-center gap-2">
-                    <Globe className="w-4 h-4 text-brand-700 dark:text-brand-300" />
-                    <span>Website Contact, Gmail, Banner & Copy Settings (Live Edit)</span>
-                  </h2>
-                  <p className="text-stone-500">Every edit immediately updates the public Website Header, Hero, Ask Me widget, About page, Contact page, and Footer.</p>
-                </div>
-                <Btn size="sm" onClick={() => addToast('Website content & contact details saved live!')}>
-                  Save Website Content
-                </Btn>
-              </div>
+              <h2 className="font-bold text-base flex items-center gap-2">
+                <Globe className="w-4 h-4 text-brand-700 dark:text-brand-300" />
+                <span>Contact Details & About Page</span>
+              </h2>
 
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 <div>
@@ -2893,7 +3836,7 @@ export const AdminPanel: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="font-bold block mb-1">Contact Email / Gmail</label>
+                  <label className="font-bold block mb-1">Official Contact Email</label>
                   <input
                     value={siteConfig.contactEmail}
                     onChange={(e) => setSiteConfig((p) => ({ ...p, contactEmail: e.target.value }))}
@@ -2909,7 +3852,7 @@ export const AdminPanel: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="font-bold block mb-1">Contact Phone Numbers</label>
+                  <label className="font-bold block mb-1">Contact Phone</label>
                   <input
                     value={siteConfig.contactPhone}
                     onChange={(e) => setSiteConfig((p) => ({ ...p, contactPhone: e.target.value }))}
@@ -2917,7 +3860,7 @@ export const AdminPanel: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="font-bold block mb-1">Campus / Global Coverage</label>
+                  <label className="font-bold block mb-1">Location</label>
                   <input
                     value={siteConfig.campusLocation}
                     onChange={(e) => setSiteConfig((p) => ({ ...p, campusLocation: e.target.value }))}
@@ -2925,38 +3868,14 @@ export const AdminPanel: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="font-bold block mb-1">Admissions Office Hours</label>
+                  <label className="font-bold block mb-1">Office Hours</label>
                   <input
                     value={siteConfig.officeHours}
                     onChange={(e) => setSiteConfig((p) => ({ ...p, officeHours: e.target.value }))}
                     className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                   />
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="font-bold block mb-1">Top Announcement Banner Text</label>
-                  <input
-                    value={siteConfig.topBannerText}
-                    onChange={(e) => setSiteConfig((p) => ({ ...p, topBannerText: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold block mb-1">Top Banner Button Label</label>
-                  <input
-                    value={siteConfig.topBannerCta}
-                    onChange={(e) => setSiteConfig((p) => ({ ...p, topBannerCta: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="font-bold block mb-1">Hero Tagline Strip</label>
-                  <input
-                    value={siteConfig.badgeLine}
-                    onChange={(e) => setSiteConfig((p) => ({ ...p, badgeLine: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                  />
-                </div>
-                <div>
+                <div className="sm:col-span-2 lg:col-span-3">
                   <label className="font-bold block mb-1">About Page Headline</label>
                   <input
                     value={siteConfig.aboutHeadline}
@@ -2964,8 +3883,8 @@ export const AdminPanel: React.FC = () => {
                     className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                   />
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="font-bold block mb-1">About Our Seminary (Description)</label>
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <label className="font-bold block mb-1">About Our Academy</label>
                   <textarea
                     rows={2}
                     value={siteConfig.aboutBody}
@@ -2973,8 +3892,8 @@ export const AdminPanel: React.FC = () => {
                     className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                   />
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="font-bold block mb-1">Our Vision (About Page)</label>
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <label className="font-bold block mb-1">Our Vision</label>
                   <textarea
                     rows={2}
                     value={siteConfig.aboutVision}
@@ -2982,187 +3901,15 @@ export const AdminPanel: React.FC = () => {
                     className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                   />
                 </div>
-                <div>
-                  <label className="font-bold block mb-1">Footer Brand Summary</label>
-                  <textarea
-                    rows={2}
-                    value={siteConfig.footerTagline}
-                    onChange={(e) => setSiteConfig((p) => ({ ...p, footerTagline: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                  />
-                </div>
               </div>
             </div>
-
-            {/* Courses Tracks / Programs Manager */}
-            <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 space-y-4 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-bold text-base">Course Tracks & Programs Manager ({programs.length} Tracks inside Courses)</h2>
-                  <p className="text-stone-500">Create or edit study tracks shown inside the public Courses page.</p>
-                </div>
-                <Btn size="sm" onClick={openCreateProgramModal}>
-                  <Plus className="w-3.5 h-3.5" />
-                  Add Program
-                </Btn>
-              </div>
-              <div className="grid md:grid-cols-2 gap-3">
-                {programs.map((prog) => (
-                  <div key={prog.id} className="p-4 rounded-2xl bg-stone-50 dark:bg-stone-800/80 border border-stone-200 dark:border-stone-700 flex flex-col justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-sm text-stone-900 dark:text-white">{prog.title}</span>
-                        <Badge variant={prog.visible ? 'camel' : 'neutral'}>{prog.visible ? 'Visible' : 'Hidden'}</Badge>
-                      </div>
-                      <div className="text-[11px] text-brand-700 dark:text-brand-300 font-semibold">
-                        {prog.duration} · {prog.level} · {prog.courseIds.length} linked course(s)
-                      </div>
-                      <p className="text-[11px] text-stone-500 line-clamp-2">{prog.description}</p>
-                    </div>
-                    <div className="flex flex-wrap justify-end gap-1.5">
-                      <Btn size="sm" variant="gold" onClick={() => openEditProgramModal(prog)}>
-                        <Pencil className="w-3 h-3" />
-                        Edit
-                      </Btn>
-                      <Btn
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          setPrograms((p) => p.map((x) => (x.id === prog.id ? { ...x, visible: !x.visible } : x)))
-                        }
-                      >
-                        {prog.visible ? 'Hide' : 'Show'}
-                      </Btn>
-                      <Btn
-                        size="sm"
-                        variant="danger"
-                        onClick={() => {
-                          setPrograms((p) => p.filter((x) => x.id !== prog.id));
-                          addToast(`Removed program "${prog.title}"`);
-                        }}
-                      >
-                        Delete
-                      </Btn>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Create / Edit Program Modal */}
-            <Modal
-              open={programModalOpen}
-              onClose={() => {
-                setProgramModalOpen(false);
-                setEditingProgramId(null);
-              }}
-              title={editingProgramId ? 'Edit Public Program' : 'Create New Website Program'}
-              maxWidth="max-w-2xl"
-            >
-              <form onSubmit={handleSaveProgram} className="space-y-3 text-xs">
-                <div className="grid sm:grid-cols-2 gap-3">
-                  <div className="sm:col-span-2">
-                    <label className="font-bold block mb-1">Program Title *</label>
-                    <input
-                      required
-                      value={programForm.title}
-                      onChange={(e) => setProgramForm((p) => ({ ...p, title: e.target.value }))}
-                      placeholder="e.g. Dars-e-Nizami Alimiyyah 4-Year Track"
-                      className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold block mb-1">Subtitle</label>
-                    <input
-                      value={programForm.subtitle}
-                      onChange={(e) => setProgramForm((p) => ({ ...p, subtitle: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold block mb-1">Duration</label>
-                    <input
-                      value={programForm.duration}
-                      onChange={(e) => setProgramForm((p) => ({ ...p, duration: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold block mb-1">Level</label>
-                    <input
-                      value={programForm.level}
-                      onChange={(e) => setProgramForm((p) => ({ ...p, level: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold block mb-1">Class Format</label>
-                    <input
-                      value={programForm.format}
-                      onChange={(e) => setProgramForm((p) => ({ ...p, format: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="font-bold block mb-1">Program Description</label>
-                    <textarea
-                      rows={2}
-                      value={programForm.description}
-                      onChange={(e) => setProgramForm((p) => ({ ...p, description: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="font-bold block mb-1">Program Highlights (one per line)</label>
-                    <textarea
-                      rows={2}
-                      value={programForm.highlightsText}
-                      onChange={(e) => setProgramForm((p) => ({ ...p, highlightsText: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="font-bold block">Linked Courses Included in This Program</label>
-                  <div className="grid sm:grid-cols-2 gap-1.5 max-h-36 overflow-y-auto">
-                    {courses.map((c) => {
-                      const picked = programForm.courseIds.includes(c.id);
-                      return (
-                        <label key={c.id} className="flex items-center gap-2 p-2 rounded-xl bg-stone-50 dark:bg-stone-800 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={picked}
-                            onChange={() =>
-                              setProgramForm((p) => ({
-                                ...p,
-                                courseIds: picked ? p.courseIds.filter((id) => id !== c.id) : [...p.courseIds, c.id],
-                              }))
-                            }
-                            className="w-4 h-4 accent-brand-700"
-                          />
-                          <span className="truncate font-semibold">{c.title}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="flex justify-end gap-2 pt-2">
-                  <Btn type="button" variant="outline" onClick={() => setProgramModalOpen(false)}>
-                    Cancel
-                  </Btn>
-                  <Btn type="submit">{editingProgramId ? 'Save Program Changes' : 'Create & Publish Program'}</Btn>
-                </div>
-              </form>
-            </Modal>
 
             {/* Academy Homepage Banner Photo Control */}
             <div className="bg-white dark:bg-stone-900 rounded-2xl border border-brand-200 dark:border-brand-800 p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-bold text-base">Homepage Main Academy Banner Photo</h2>
-                  <p className="text-xs text-stone-500">Upload your academy campus photograph, choose a preset, or paste an image link.</p>
+                  <p className="text-xs text-stone-500">Upload a photograph, choose a preset, or paste an image link.</p>
                 </div>
                 <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold cursor-pointer transition">
                   <Upload className="w-3.5 h-3.5" />
@@ -3176,14 +3923,15 @@ export const AdminPanel: React.FC = () => {
                   <img src={heroBanner.imageUrl} alt="Academy Homepage Banner" className="w-full h-full object-cover" />
                 </div>
                 <div className="md:col-span-7 space-y-3 text-xs">
-                  <div className="flex gap-2">
-                    <input
-                      value={customBannerUrl}
-                      onChange={(e) => setCustomBannerUrl(e.target.value)}
-                      placeholder="Paste custom image URL..."
-                      className="flex-1 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                    />
-                    <Btn
+                  <div className="space-y-1">
+                    <label className="font-bold block">Custom Image URL</label>
+                    <div className="flex gap-2">
+                      <input
+                        value={customBannerUrl}
+                        onChange={(e) => setCustomBannerUrl(e.target.value)}
+                        className="flex-1 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                      />
+                      <Btn
                       size="sm"
                       onClick={() => {
                         if (!customBannerUrl.trim()) return;
@@ -3193,6 +3941,7 @@ export const AdminPanel: React.FC = () => {
                     >
                       Apply URL
                     </Btn>
+                    </div>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     {HERO_BANNER_PRESETS.map((pr) => (
@@ -3212,92 +3961,9 @@ export const AdminPanel: React.FC = () => {
                       </button>
                     ))}
                   </div>
-                  <div className="grid sm:grid-cols-2 gap-2">
-                    <input
-                      value={heroBanner.title}
-                      onChange={(e) => setHeroBanner((p) => ({ ...p, title: e.target.value }))}
-                      placeholder="Custom hero headline (optional)..."
-                      className="px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                    />
-                    <input
-                      value={heroBanner.subtitle}
-                      onChange={(e) => setHeroBanner((p) => ({ ...p, subtitle: e.target.value }))}
-                      placeholder="Custom hero subtitle (optional)..."
-                      className="px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                    />
-                  </div>
                 </div>
               </div>
             </div>
-
-            <div className="space-y-2">
-              {cmsSections.map((sec, idx) => (
-                <div key={sec.id} className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-800 flex flex-wrap items-center justify-between gap-3">
-                  <div className="space-y-1 flex-1 min-w-[200px]">
-                    <div className="text-xs font-bold text-brand-600 dark:text-brand-300">{sec.name}</div>
-                    <input
-                      value={sec.headline}
-                      onChange={(e) => setCmsSections((p) => p.map((x) => (x.id === sec.id ? { ...x, headline: e.target.value } : x)))}
-                      className="w-full px-2.5 py-1 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs font-semibold"
-                    />
-                  </div>
-                  <div className="flex gap-1.5">
-                    <Btn
-                      size="sm"
-                      variant="outline"
-                      disabled={idx === 0}
-                      onClick={() =>
-                        setCmsSections((p) => {
-                          const n = [...p];
-                          [n[idx - 1], n[idx]] = [n[idx], n[idx - 1]];
-                          return n;
-                        })
-                      }
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    </Btn>
-                    <Btn
-                      size="sm"
-                      variant="outline"
-                      disabled={idx === cmsSections.length - 1}
-                      onClick={() =>
-                        setCmsSections((p) => {
-                          const n = [...p];
-                          [n[idx + 1], n[idx]] = [n[idx], n[idx + 1]];
-                          return n;
-                        })
-                      }
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </Btn>
-                    <Btn
-                      size="sm"
-                      variant={sec.visible ? 'primary' : 'outline'}
-                      onClick={() => setCmsSections((p) => p.map((x) => (x.id === sec.id ? { ...x, visible: !x.visible } : x)))}
-                    >
-                      {sec.visible ? 'Visible' : 'Hidden'}
-                    </Btn>
-                    <Btn size="sm" variant="danger" onClick={() => setCmsSections((p) => p.filter((x) => x.id !== sec.id))}>
-                      Delete
-                    </Btn>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <Modal open={cmsPreview} onClose={() => setCmsPreview(false)} title="CMS Layout Preview">
-              <div className="space-y-2">
-                {cmsSections
-                  .filter((s) => s.visible)
-                  .map((s, i) => (
-                    <div key={s.id} className="p-3 rounded-xl bg-brand-50 dark:bg-brand-900/40 border border-brand-200 dark:border-brand-700 text-xs">
-                      <strong>
-                        {i + 1}. {s.name}:
-                      </strong>{' '}
-                      {s.headline}
-                    </div>
-                  ))}
-              </div>
-            </Modal>
           </div>
         )}
 
@@ -3388,37 +4054,190 @@ export const AdminPanel: React.FC = () => {
           </div>
         )}
 
-        <Modal open={!!selectedClass} onClose={() => setSelectedClass(null)} title={`Class Moderation Drawer — ${selectedClass?.title}`}>
-          {selectedClass && (
-            <div className="space-y-2.5 text-xs">
-              <p>
-                <strong>Course:</strong> {selectedClass.course}
-              </p>
-              <p>
-                <strong>Teacher:</strong> {selectedClass.teacher}
-              </p>
-              <p>
-                <strong>Current Activity:</strong> {selectedClass.liveActivity || 'Scheduled Session'}
-              </p>
-              <p>
-                <strong>Students ({selectedClass.students.length}):</strong> {selectedClass.students.join(', ')}
-              </p>
-              <p>
-                <strong>Recording Status:</strong> {selectedClass.rec}
-              </p>
-              <Btn
-                className="w-full mt-3"
-                onClick={() => {
-                  const target = selectedClass;
-                  setSelectedClass(null);
-                  inspectLiveClass(target);
+        <Modal open={!!selectedClass} onClose={() => setSelectedClass(null)} title={`Class Session Drawer — ${selectedClass?.title}`}>
+          {selectedClass && (() => {
+            const sessionAttendance = attendanceRecords.filter((r) => r.sessionId === selectedClass.id);
+            return (
+              <div className="space-y-3 text-xs">
+                <div className="grid grid-cols-2 gap-2 p-3 rounded-xl bg-stone-50 dark:bg-stone-800">
+                  <div><strong>Session ID:</strong> <span className="font-mono">{selectedClass.sessionCode || selectedClass.id}</span></div>
+                  <div><strong>Status:</strong> {selectedClass.status}</div>
+                  <div><strong>Course:</strong> {selectedClass.course}</div>
+                  <div><strong>Teacher:</strong> {selectedClass.teacher}</div>
+                </div>
+                <p>
+                  <strong>Current Activity:</strong> {selectedClass.liveActivity || 'Internal Scheduled Session'}
+                </p>
+                <p>
+                  <strong>Classroom Mode:</strong> Internal Academy Classroom (Recording Disabled)
+                </p>
+                <div>
+                  <strong className="block mb-1">Participant List ({selectedClass.students.length} Students):</strong>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedClass.students.length === 0 ? (
+                      <span className="text-stone-500">No students joined yet</span>
+                    ) : (
+                      selectedClass.students.map((st) => <Badge key={st} variant="camel">{st}</Badge>)
+                    )}
+                  </div>
+                </div>
+                {sessionAttendance.length > 0 && (
+                  <div className="space-y-1">
+                    <strong>Session Attendance ({sessionAttendance.length}):</strong>
+                    {sessionAttendance.map((att) => (
+                      <div key={att.id} className="p-2 rounded-lg bg-stone-50 dark:bg-stone-800 flex justify-between items-center">
+                        <span>{att.studentName} ({att.studentAcademyId})</span>
+                        <span className="font-mono text-[11px]">{att.durationLabel}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-2 pt-2">
+                  <Btn
+                    className="flex-1"
+                    onClick={() => {
+                      const target = selectedClass;
+                      setSelectedClass(null);
+                      inspectLiveClass(target);
+                    }}
+                  >
+                    <Eye className="w-4 h-4" />
+                    Enter Room as Admin Monitor
+                  </Btn>
+                  {selectedClass.status === 'Live' && (
+                    <Btn
+                      variant="danger"
+                      onClick={() => {
+                        const sid = selectedClass.id;
+                        setSelectedClass(null);
+                        endLiveClassSession(sid);
+                      }}
+                    >
+                      End Session
+                    </Btn>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+        </Modal>
+
+        {/* Admin Schedule New Class Modal */}
+        <Modal open={scheduleModalOpen} onClose={() => setScheduleModalOpen(false)} title="Schedule Internal Classroom Session">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const crs = courses.find((c) => c.id === scheduleForm.courseId) || courses[0];
+              const tch = teachers.find((t) => t.id === scheduleForm.teacherId) || teachers[0];
+              if (!crs || !tch) return;
+              const enrolledStudents = students.filter((s) => s.courses.includes(crs.id)).map((s) => s.name);
+              const created: LiveClass = {
+                id: `cl-${Date.now()}`,
+                sessionCode: `CLS-2026-${130 + classes.length}`,
+                title: scheduleForm.title.trim() || `${crs.title} Scheduled Lecture`,
+                courseId: crs.id,
+                course: crs.title,
+                bookTitle: crs.books?.[0]?.title,
+                teacherId: tch.id,
+                teacher: tch.name,
+                students: enrolledStudents,
+                type: scheduleForm.type,
+                status: 'Upcoming',
+                date: scheduleForm.date,
+                time: scheduleForm.time,
+                mins: Number(scheduleForm.mins) || 60,
+                att: 0,
+                allowStudentMics: true,
+                roomLocked: false,
+                liveActivity: 'Scheduled Internal Lecture',
+              };
+              setClasses((prev) => [created, ...prev]);
+              setScheduleModalOpen(false);
+              addToast(`Scheduled "${created.title}" for ${tch.name}`);
+            }}
+            className="space-y-3 text-xs"
+          >
+            <div>
+              <label className="font-bold block mb-1">Course</label>
+              <select
+                value={scheduleForm.courseId}
+                onChange={(e) => {
+                  const crs = courses.find((c) => c.id === e.target.value);
+                  setScheduleForm((p) => ({
+                    ...p,
+                    courseId: e.target.value,
+                    teacherId: crs?.teacherId || p.teacherId,
+                  }));
                 }}
+                className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
               >
-                <Eye className="w-4 h-4" />
-                Enter Room as Admin Monitor
+                {courses.map((c) => (
+                  <option key={c.id} value={c.id}>{c.title}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="font-bold block mb-1">Assigned Teacher</label>
+              <select
+                value={scheduleForm.teacherId}
+                onChange={(e) => setScheduleForm((p) => ({ ...p, teacherId: e.target.value }))}
+                className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+              >
+                {teachers.map((t) => (
+                  <option key={t.id} value={t.id}>{t.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="font-bold block mb-1">Lecture Title (Optional)</label>
+              <input
+                value={scheduleForm.title}
+                onChange={(e) => setScheduleForm((p) => ({ ...p, title: e.target.value }))}
+                className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="font-bold block mb-1">Date</label>
+                <input
+                  type="date"
+                  required
+                  value={scheduleForm.date}
+                  onChange={(e) => setScheduleForm((p) => ({ ...p, date: e.target.value }))}
+                  className="w-full px-2.5 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                />
+              </div>
+              <div>
+                <label className="font-bold block mb-1">Time</label>
+                <input
+                  type="time"
+                  required
+                  value={scheduleForm.time}
+                  onChange={(e) => setScheduleForm((p) => ({ ...p, time: e.target.value }))}
+                  className="w-full px-2.5 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                />
+              </div>
+              <div>
+                <label className="font-bold block mb-1">Minutes</label>
+                <input
+                  type="number"
+                  min={15}
+                  max={180}
+                  value={scheduleForm.mins}
+                  onChange={(e) => setScheduleForm((p) => ({ ...p, mins: Number(e.target.value) }))}
+                  className="w-full px-2.5 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Btn type="button" variant="outline" onClick={() => setScheduleModalOpen(false)}>
+                Cancel
+              </Btn>
+              <Btn type="submit" variant="gold">
+                Save Scheduled Class
               </Btn>
             </div>
-          )}
+          </form>
         </Modal>
 
         {/* Per-User Granular Access Modal */}
@@ -3497,7 +4316,9 @@ export const AdminPanel: React.FC = () => {
                 </Btn>
               </div>
               <div className="grid sm:grid-cols-2 gap-2">
-                {ACCESS_MODULE_LABELS.filter((m) => m.scope === 'both' || m.scope === accessTarget.role).map((m) => {
+                {ACCESS_MODULE_LABELS.filter(
+                  (m) => accessTarget.role === 'manager' || m.scope === 'both' || m.scope === accessTarget.role
+                ).map((m) => {
                   const enabled = getEffectiveAccess(accessTarget.role, accessTarget.id)[m.key];
                   return (
                     <label key={m.key} className="flex items-center justify-between p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 cursor-pointer">

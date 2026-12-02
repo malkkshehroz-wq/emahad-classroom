@@ -2,19 +2,28 @@ import React, { createContext, useContext } from 'react';
 import { I18N } from '../data';
 import {
   AcademicProgram,
+  AcademyAccount,
+  AccountRole,
+  AccountStatus,
   Assignment,
+  AttendanceRecord,
   AuthUser,
   BlogPost,
   ChatThread,
+  ClassroomNotification,
   ColorThemeId,
   Course,
   HeroBannerConfig,
+  IdentityGovernanceConfig,
+  IssuedCredentialSlip,
   LangCode,
   LiveClass,
+  LoginSecurityLog,
   Payment,
   PortalMode,
   PublicInquiry,
   RoleModuleAccess,
+  SecurityEventType,
   SiteConfig,
   Student,
   Teacher,
@@ -22,12 +31,51 @@ import {
   UserRole,
 } from '../types';
 
+export interface AuthAttemptResult {
+  ok: boolean;
+  reason?: string;
+  lockedMinutes?: number;
+  remainingAttempts?: number;
+  requiresPasswordChange?: boolean;
+  account?: AcademyAccount;
+}
+
+export interface CreateAccountInput {
+  role: AccountRole;
+  name: string;
+  phone?: string;
+  personalEmail?: string;
+  preferredUsername?: string;
+  generateVirtualEmail?: boolean;
+  mustChangePassword?: boolean;
+  profileId?: string;
+  status?: AccountStatus;
+}
+
 export interface AppContextValue {
   portal: PortalMode;
   setPortal: React.Dispatch<React.SetStateAction<PortalMode>>;
   currentUser: AuthUser | null;
   loginUser: (user: AuthUser, targetPortal?: PortalMode) => void;
   logoutUser: () => void;
+  accounts: AcademyAccount[];
+  setAccounts: React.Dispatch<React.SetStateAction<AcademyAccount[]>>;
+  securityLogs: LoginSecurityLog[];
+  setSecurityLogs: React.Dispatch<React.SetStateAction<LoginSecurityLog[]>>;
+  identityConfig: IdentityGovernanceConfig;
+  setIdentityConfig: React.Dispatch<React.SetStateAction<IdentityGovernanceConfig>>;
+  pendingPasswordAccountId: string | null;
+  setPendingPasswordAccountId: React.Dispatch<React.SetStateAction<string | null>>;
+  issuedCredentialSlip: IssuedCredentialSlip | null;
+  setIssuedCredentialSlip: React.Dispatch<React.SetStateAction<IssuedCredentialSlip | null>>;
+  sessionExpiresAt: number | null;
+  authenticateWithAcademyId: (identifier: string, password: string, rememberMe: boolean) => AuthAttemptResult;
+  completeForcedPasswordChange: (accountId: string, newPassword: string) => { ok: boolean; error?: string };
+  changeOwnPassword: (accountId: string, currentPassword: string, newPassword: string) => { ok: boolean; error?: string };
+  createAcademyAccount: (input: CreateAccountInput) => { account: AcademyAccount; credentialSlip: IssuedCredentialSlip };
+  resetAccountPassword: (accountId: string) => IssuedCredentialSlip | null;
+  updateAccountStatus: (accountId: string, status: AccountStatus, detail?: string) => void;
+  recordSecurityLog: (entry: Omit<LoginSecurityLog, 'id' | 'timestamp' | 'ipAddress' | 'device'>) => void;
   heroBanner: HeroBannerConfig;
   setHeroBanner: React.Dispatch<React.SetStateAction<HeroBannerConfig>>;
   siteConfig: SiteConfig;
@@ -42,8 +90,8 @@ export interface AppContextValue {
   setEnrollProgramId: React.Dispatch<React.SetStateAction<string>>;
   askMeOpen: boolean;
   setAskMeOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  roleAccess: Record<'teacher' | 'student', RoleModuleAccess>;
-  setRoleAccess: React.Dispatch<React.SetStateAction<Record<'teacher' | 'student', RoleModuleAccess>>>;
+  roleAccess: Record<'manager' | 'teacher' | 'student', RoleModuleAccess>;
+  setRoleAccess: React.Dispatch<React.SetStateAction<Record<'manager' | 'teacher' | 'student', RoleModuleAccess>>>;
   userAccessOverrides: Record<string, Partial<RoleModuleAccess>>;
   setUserAccessOverrides: React.Dispatch<React.SetStateAction<Record<string, Partial<RoleModuleAccess>>>>;
   getEffectiveAccess: (role: UserRole, profileId?: string) => RoleModuleAccess;
@@ -64,6 +112,26 @@ export interface AppContextValue {
   setCourses: React.Dispatch<React.SetStateAction<Course[]>>;
   classes: LiveClass[];
   setClasses: React.Dispatch<React.SetStateAction<LiveClass[]>>;
+  attendanceRecords: AttendanceRecord[];
+  setAttendanceRecords: React.Dispatch<React.SetStateAction<AttendanceRecord[]>>;
+  liveNotifications: ClassroomNotification[];
+  dismissLiveNotification: (notifId: string) => void;
+  startLiveClassSession: (
+    courseId: string,
+    teacherId: string,
+    bookTitle?: string,
+    allowDuplicate?: boolean
+  ) => { ok: boolean; session?: LiveClass; existingSession?: LiveClass; error?: string };
+  joinLiveClassSession: (
+    sessionId: string,
+    options?: { audioOnly?: boolean; asObserver?: boolean }
+  ) => { ok: boolean; error?: string };
+  leaveLiveClassSession: (sessionId: string) => void;
+  endLiveClassSession: (sessionId: string) => void;
+  updateClassroomControls: (
+    sessionId: string,
+    patch: Partial<Pick<LiveClass, 'allowStudentMics' | 'roomLocked' | 'liveActivity'>>
+  ) => void;
   assignments: Assignment[];
   setAssignments: React.Dispatch<React.SetStateAction<Assignment[]>>;
   payments: Payment[];
@@ -83,6 +151,8 @@ export interface AppContextValue {
   toggleEnroll: (cid: string) => void;
   openTrialModal: (title: string) => void;
 }
+
+export type SecurityLogEvent = SecurityEventType;
 
 export const AppCtx = createContext<AppContextValue | null>(null);
 

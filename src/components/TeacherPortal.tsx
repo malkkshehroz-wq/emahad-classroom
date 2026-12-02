@@ -6,8 +6,11 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Download,
+  Eye,
+  EyeOff,
   FileText,
   GraduationCap,
+  KeyRound,
   LayoutDashboard,
   Lock,
   Mail,
@@ -16,16 +19,18 @@ import {
   Paperclip,
   Phone,
   Plus,
+  Radio,
   Settings,
   ShieldCheck,
-  Star,
+  Square,
   UserCircle,
   Users,
   Video,
 } from 'lucide-react';
+import { evaluatePasswordStrength, isAdminTierRole } from '../authData';
 import { useApp } from '../context/AppContext';
 import { ACCESS_MODULE_LABELS } from '../data';
-import { RoleModuleAccess, Student } from '../types';
+import { LiveClass, RoleModuleAccess, Student } from '../types';
 import { Badge, Btn, Modal, StatCard, ThemeColorPicker } from './UI';
 
 export const TeacherPortal: React.FC = () => {
@@ -45,12 +50,19 @@ export const TeacherPortal: React.FC = () => {
     setPortal,
     setActiveClassId,
     setClassroomReturnPortal,
+    startLiveClassSession,
+    endLiveClassSession,
+    accounts,
+    changeOwnPassword,
+    identityConfig,
   } = useApp();
 
   const me = teachers.find((x) => x.id === currentUser?.profileId) || teachers[0];
-  const isAdminViewer = currentUser?.role === 'admin';
+  const myAccount = accounts.find((a) => a.profileId === me.id && a.role === 'teacher');
+  const isAdminViewer = isAdminTierRole(currentUser?.role);
   const effectiveAccess = getEffectiveAccess('teacher', me.id);
   const allowed = (k: keyof RoleModuleAccess) => isAdminViewer || effectiveAccess[k];
+  const [duplicateSessionPrompt, setDuplicateSessionPrompt] = useState<{ courseId: string; courseTitle: string; existingSession: LiveClass } | null>(null);
 
   const [tab, setTab] = useState('overview');
   const [activeChat, setActiveChat] = useState(chats[0]);
@@ -59,6 +71,12 @@ export const TeacherPortal: React.FC = () => {
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [gradeDrafts, setGradeDrafts] = useState<Record<string, { score: string; feedback: string }>>({});
   const [profileForm, setProfileForm] = useState({ name: me.name, tz: me.tz, city: me.city, country: me.country, bio: me.bio });
+  const [pwForm, setPwForm] = useState({ currentPw: '', newPw: '', confirmPw: '' });
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
+  const pwStrength = evaluatePasswordStrength(pwForm.newPw, identityConfig.minPasswordLength);
+  const pwBarClass =
+    pwStrength.score <= 1 ? 'bg-[#C3C6BF]' : pwStrength.score === 2 ? 'bg-[#BC984E]' : pwStrength.score === 3 ? 'bg-[#879681]' : 'bg-brand-600';
 
   const myCourses = courses.filter(
     (c) => c.teacherId === me.id || (c.books || []).some((b) => b.teacherId === me.id)
@@ -117,25 +135,50 @@ export const TeacherPortal: React.FC = () => {
     setPortal('classroom');
   };
 
+  const handleStartLiveForCourse = (courseId: string, courseTitle: string, bookTitle?: string) => {
+    if (!allowed('classroom')) {
+      addToast('Classroom access is restricted by Admin');
+      return;
+    }
+    const res = startLiveClassSession(courseId, me.id, bookTitle, false);
+    if (!res.ok && res.existingSession) {
+      setDuplicateSessionPrompt({
+        courseId,
+        courseTitle,
+        existingSession: res.existingSession,
+      });
+    } else if (!res.ok && res.error) {
+      addToast(res.error);
+    }
+  };
+
   return (
     <div className="flex min-h-[calc(100vh-64px)]">
-      <aside className="w-60 bg-brand-800 text-white hidden md:flex flex-col p-3 space-y-1 shrink-0">
-        <div className="p-3 mb-2 rounded-2xl bg-white/10">
+      <aside className="w-60 bg-brand-shell text-[#ECE6D9] hidden md:flex flex-col p-3 space-y-1 shrink-0 border-e border-white/10">
+        <div className="p-3.5 mb-2 rounded-2xl bg-white/10 border border-white/10">
           <div className="flex items-center gap-2.5">
             {me.photoUrl ? (
-              <img src={me.photoUrl} alt={me.name} className="w-10 h-10 rounded-xl object-cover border border-white/20 shrink-0" />
+              <img src={me.photoUrl} alt={me.name} className="w-10 h-10 rounded-xl object-cover border border-white/15 shrink-0" />
             ) : (
               <div className={`w-10 h-10 rounded-xl ${me.color} text-white font-bold text-xs flex items-center justify-center shrink-0`}>
                 {me.initials}
               </div>
             )}
             <div className="min-w-0">
-              <div className="text-[10px] text-brand-glow font-bold">TEACHER PORTAL</div>
-              <div className="font-bold text-sm truncate">{me.name}</div>
+              <div className="text-[10px] tracking-wider uppercase text-[#DFC387] font-bold">Teacher Portal</div>
+              <div className="font-bold text-sm truncate text-white">{me.name}</div>
             </div>
           </div>
-          <div className="text-[11px] text-brand-100 mt-1.5 truncate">{me.title}</div>
-          <div className="text-[11px] text-brand-100 mt-1">
+          <div className="text-[11px] text-[#ECE6D9]/75 mt-1.5 truncate">{me.title}</div>
+          {myAccount && (
+            <div className="mt-2.5 pt-2 border-t border-white/15 flex flex-wrap items-center gap-1.5 text-[10px]">
+              <span className="px-2 py-0.5 rounded-md bg-white/15 font-mono font-semibold text-[#DFC387]">
+                {myAccount.academyId}
+              </span>
+              <span className="text-[#ECE6D9]/75 truncate">@{myAccount.username}</span>
+            </div>
+          )}
+          <div className="text-[11px] text-[#ECE6D9]/75 mt-1.5">
             {myCourses.length} Courses · {myAssignedBooksCount} Books · {myStudents.length} Students
           </div>
         </div>
@@ -144,7 +187,7 @@ export const TeacherPortal: React.FC = () => {
             key={item.key}
             onClick={() => setTab(item.key)}
             className={`w-full flex items-center gap-2.5 text-start px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-              tab === item.key ? 'bg-white text-brand-800 shadow' : 'hover:bg-white/10 text-brand-50'
+              tab === item.key ? 'bg-[#BC984E] text-[#FAF8F4] shadow-xs' : 'hover:bg-white/10 text-[#ECE6D9]/90'
             }`}
           >
             {item.icon}
@@ -159,8 +202,8 @@ export const TeacherPortal: React.FC = () => {
             <button
               key={item.key}
               onClick={() => setTab(item.key)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap ${
-                tab === item.key ? 'bg-brand-700 text-white' : 'bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800'
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap ${
+                tab === item.key ? 'bg-brand-600 text-white' : 'bg-white dark:bg-[#33312E] border border-[#C3C6BF] dark:border-[#4D4A45]'
               }`}
             >
               {item.icon}
@@ -171,26 +214,42 @@ export const TeacherPortal: React.FC = () => {
 
         {tab === 'overview' && (
           <div className="space-y-6">
-            <div className="flex flex-wrap justify-between items-center gap-3">
+            <div className="bg-white dark:bg-[#33312E] border border-[#C3C6BF] dark:border-[#4D4A45] p-6 rounded-2xl flex flex-wrap justify-between items-center gap-3">
               <div>
-                <h1 className="text-2xl font-extrabold">As-salamu alaykum, {me.name}</h1>
-                <p className="text-xs text-stone-500">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-brand-600 dark:text-[#DFC387]">
+                  Faculty Workspace
+                </div>
+                <h1 className="text-2xl font-bold tracking-tight text-[#33312E] dark:text-[#ECE6D9] mt-0.5">
+                  As-salamu alaykum, {me.name}
+                </h1>
+                <p className="text-xs text-[#66625C] dark:text-[#C3C6BF] mt-1">
                   {me.city}, {me.country} · {me.subjects.join(' · ')}
                 </p>
               </div>
               {allowed('classroom') ? (
-                <Btn variant="gold" onClick={() => openTeacherRoom(myClasses[0]?.id || classes[0]?.id || 'cl1')}>
-                  <span>Launch Live Classroom</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Btn>
+                myCourses[0] ? (
+                  <Btn
+                    variant="primary"
+                    size="lg"
+                    onClick={() => handleStartLiveForCourse(myCourses[0].id, myCourses[0].title)}
+                  >
+                    <Radio className="w-4 h-4" strokeWidth={1.75} />
+                    <span>START LIVE CLASS</span>
+                  </Btn>
+                ) : (
+                  <Btn variant="primary" size="lg" onClick={() => setTab('courses')}>
+                    <span>View My Courses</span>
+                    <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
+                  </Btn>
+                )
               ) : (
                 <Badge variant="neutral">
-                  <Lock className="w-3.5 h-3.5" />
+                  <Lock className="w-3.5 h-3.5" strokeWidth={1.75} />
                   Classroom Restricted by Admin
                 </Badge>
               )}
             </div>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <StatCard label="My Enrolled Students" value={myStudents.length} delta={`Across ${myCourses.length} active courses`} icon={<GraduationCap className="w-5 h-5" />} />
               <StatCard
                 label="Courses & Books Taught"
@@ -205,35 +264,46 @@ export const TeacherPortal: React.FC = () => {
                 icon={<ClipboardCheck className="w-5 h-5" />}
                 accent="gold"
               />
-              <StatCard
-                label="Scholar Rating"
-                value={
-                  <span className="inline-flex items-center gap-1.5">
-                    <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
-                    {me.rating}
-                  </span>
-                }
-                delta={`${me.reviews} student reviews`}
-                icon={<Star className="w-5 h-5" />}
-              />
             </div>
             {allowed('classroom') && (
               <div className="bg-white dark:bg-stone-900 p-5 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-3">
-                <h3 className="font-bold text-sm">Today's & Upcoming Classes ({myClasses.length})</h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-bold text-sm">Internal Live Classrooms & Schedule ({myClasses.length})</h3>
+                  <span className="text-[11px] text-stone-500">Private internal rooms only · Recording disabled</span>
+                </div>
                 {myClasses.length === 0 ? (
                   <p className="text-xs text-stone-500">No live or scheduled classes assigned yet.</p>
                 ) : (
                   myClasses.map((cl) => (
                     <div key={cl.id} className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-stone-50 dark:bg-stone-800 text-xs">
                       <div>
-                        <div className="font-bold">{cl.title}</div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold">{cl.title}</span>
+                          <Badge variant={cl.status === 'Live' ? 'red' : cl.status === 'Upcoming' ? 'gold' : 'neutral'}>{cl.status}</Badge>
+                        </div>
                         <div className="text-stone-500">
                           {cl.course} {cl.bookTitle ? `· Book: ${cl.bookTitle}` : ''} · {cl.date} {cl.time} · {cl.type}
                         </div>
                       </div>
-                      <Btn size="sm" onClick={() => openTeacherRoom(cl.id)}>
-                        Start / Join Class
-                      </Btn>
+                      <div className="flex items-center gap-2">
+                        {cl.status === 'Live' ? (
+                          <>
+                            <Btn size="sm" variant="primary" onClick={() => openTeacherRoom(cl.id)}>
+                              <Radio className="w-3.5 h-3.5" />
+                              JOIN ACTIVE CLASS
+                            </Btn>
+                            <Btn size="sm" variant="danger" onClick={() => endLiveClassSession(cl.id)}>
+                              <Square className="w-3 h-3" />
+                              END CLASS
+                            </Btn>
+                          </>
+                        ) : (
+                          <Btn size="sm" variant="gold" onClick={() => handleStartLiveForCourse(cl.courseId, cl.course, cl.bookTitle)}>
+                            <Radio className="w-3.5 h-3.5" />
+                            START LIVE CLASS
+                          </Btn>
+                        )}
+                      </div>
                     </div>
                   ))
                 )}
@@ -273,7 +343,19 @@ export const TeacherPortal: React.FC = () => {
                 <div>
                   <h2 className="text-xl font-extrabold">{me.name}</h2>
                   <p className="text-brand-600 dark:text-brand-300 font-semibold">{me.title}</p>
-                  <p className="text-stone-500">{me.email}</p>
+                  {myAccount ? (
+                    <div className="flex flex-wrap items-center gap-2 mt-1">
+                      <Badge variant="camel">
+                        <span className="font-mono">{myAccount.academyId}</span>
+                      </Badge>
+                      <span className="text-[11px] text-stone-500 font-mono">@{myAccount.username}</span>
+                      {myAccount.virtualEmail && (
+                        <span className="text-[11px] text-stone-500">{myAccount.virtualEmail} (Identity address)</span>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-stone-500">{me.email || 'No personal email required'}</p>
+                  )}
                 </div>
               </div>
               <div className="grid sm:grid-cols-2 gap-4">
@@ -373,7 +455,7 @@ export const TeacherPortal: React.FC = () => {
                 myCourses.map((c) => {
                   const myBooksInCourse = (c.books || []).filter((b) => b.teacherId === me.id);
                   const courseStudents = students.filter((s) => s.courses.includes(c.id));
-                  const matchingClass = classes.find((cl) => cl.courseId === c.id && cl.teacherId === me.id) || classes.find((cl) => cl.courseId === c.id);
+                  const activeLiveForCourse = classes.find((cl) => cl.courseId === c.id && cl.status === 'Live');
                   return (
                     <div key={c.id} className="bg-white dark:bg-stone-900 p-5 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-3">
                       <div className="flex flex-wrap justify-between items-start gap-2">
@@ -381,6 +463,12 @@ export const TeacherPortal: React.FC = () => {
                           <div className="flex flex-wrap gap-1.5 mb-1.5">
                             <Badge variant="camel">{c.category}</Badge>
                             {c.teacherId === me.id && <Badge variant="gold">Lead Instructor</Badge>}
+                            {activeLiveForCourse && (
+                              <Badge variant="red">
+                                <Radio className="w-3 h-3" />
+                                LIVE NOW
+                              </Badge>
+                            )}
                           </div>
                           <div className="font-bold text-base">{c.title}</div>
                         </div>
@@ -388,7 +476,7 @@ export const TeacherPortal: React.FC = () => {
                       <div className="text-xs text-stone-500 flex flex-wrap items-center gap-3">
                         <span className="inline-flex items-center gap-1">
                           <Users className="w-3.5 h-3.5 text-brand-600" />
-                          {courseStudents.length} Active Students in Roster ({c.students} cohort)
+                          {courseStudents.length} Enrolled Students notified automatically on class start
                         </span>
                         <span>· {c.schedule}</span>
                       </div>
@@ -423,12 +511,30 @@ export const TeacherPortal: React.FC = () => {
                         )}
                       </div>
 
-                      {allowed('classroom') && matchingClass && (
-                        <div className="pt-1 flex justify-end">
-                          <Btn size="sm" onClick={() => openTeacherRoom(matchingClass.id)}>
-                            <Video className="w-3.5 h-3.5" />
-                            Launch Course Classroom
-                          </Btn>
+                      {allowed('classroom') && (
+                        <div className="pt-2 border-t border-stone-100 dark:border-stone-800 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] text-stone-500">Internal eMahad Classroom · No External Links</span>
+                          {activeLiveForCourse ? (
+                            <div className="flex flex-wrap gap-2">
+                              <Btn size="sm" variant="primary" onClick={() => openTeacherRoom(activeLiveForCourse.id)}>
+                                <Radio className="w-3.5 h-3.5" />
+                                JOIN ACTIVE CLASS
+                              </Btn>
+                              <Btn size="sm" variant="danger" onClick={() => endLiveClassSession(activeLiveForCourse.id)}>
+                                <Square className="w-3 h-3" />
+                                END CLASS
+                              </Btn>
+                            </div>
+                          ) : (
+                            <Btn
+                              size="sm"
+                              variant="gold"
+                              onClick={() => handleStartLiveForCourse(c.id, c.title, myBooksInCourse[0]?.title)}
+                            >
+                              <Radio className="w-3.5 h-3.5" />
+                              START LIVE CLASS
+                            </Btn>
+                          )}
                         </div>
                       )}
                     </div>
@@ -498,10 +604,9 @@ export const TeacherPortal: React.FC = () => {
                           </div>
                         </div>
                         <div className="flex flex-wrap gap-1.5">
-                          <Badge variant="camel">Attendance {s.attendance}%</Badge>
-                          <Badge variant="gold">Progress {s.progress}%</Badge>
-                          <Badge variant={s.status === 'Active' ? 'neutral' : 'red'}>{s.status}</Badge>
-                          {isDirectAssigned && <Badge variant="camel">Admin Assigned</Badge>}
+                          <Badge variant={s.status === 'Active' ? 'camel' : 'red'}>{s.status}</Badge>
+                          <Badge variant="neutral">{sharedCourses.length} Course(s)</Badge>
+                          {isDirectAssigned && <Badge variant="gold">Admin Assigned</Badge>}
                         </div>
                         <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 space-y-1">
                           <div className="font-bold text-[11px] text-brand-700 dark:text-brand-300">Studying With You:</div>
@@ -562,21 +667,17 @@ export const TeacherPortal: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800">
-                        <div className="text-stone-500">Attendance</div>
-                        <div className="font-extrabold text-base">{selectedStudent.attendance}%</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
+                        <div className="text-slate-500">Courses With You</div>
+                        <div className="font-bold text-sm mt-0.5">{sharedCourses.length} Active</div>
                       </div>
-                      <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800">
-                        <div className="text-stone-500">Avg Progress</div>
-                        <div className="font-extrabold text-base">{selectedStudent.progress}%</div>
-                      </div>
-                      <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800">
-                        <div className="text-stone-500">Cohort / Guardian</div>
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
+                        <div className="text-slate-500">Cohort / Guardian</div>
                         <div className="font-bold mt-0.5">{selectedStudent.guardian}</div>
                       </div>
-                      <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800">
-                        <div className="text-stone-500">Language & Joined</div>
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
+                        <div className="text-slate-500">Language & Joined</div>
                         <div className="font-bold mt-0.5 uppercase">{selectedStudent.lang} · {selectedStudent.joined}</div>
                       </div>
                     </div>
@@ -619,7 +720,7 @@ export const TeacherPortal: React.FC = () => {
                     )}
 
                     <div className="flex justify-end gap-2 pt-2">
-                      <Btn size="sm" variant="outline" onClick={() => addToast(`Progress note saved for ${selectedStudent.name}`)}>
+                      <Btn size="sm" variant="outline" onClick={() => addToast(`Academic note saved for ${selectedStudent.name}`)}>
                         Save Academic Note
                       </Btn>
                       <Btn
@@ -641,12 +742,17 @@ export const TeacherPortal: React.FC = () => {
 
         {tab === 'classes' && (
           <div className="space-y-4">
-            <div className="flex justify-between items-center">
-              <h2 className="text-xl font-extrabold">My Classrooms & Schedule ({myClasses.length})</h2>
-              <Btn size="sm" onClick={() => addToast('New recurring class scheduled (Demo)')}>
-                <Plus className="w-3.5 h-3.5" />
-                Schedule Class
-              </Btn>
+            <div className="flex flex-wrap justify-between items-center gap-2">
+              <div>
+                <h2 className="text-xl font-extrabold">My Internal Classrooms & Schedule ({myClasses.length})</h2>
+                <p className="text-xs text-stone-500">Start or manage live internal classrooms. Lectures are strictly live and never recorded.</p>
+              </div>
+              {myCourses[0] && (
+                <Btn size="sm" variant="gold" onClick={() => handleStartLiveForCourse(myCourses[0].id, myCourses[0].title)}>
+                  <Radio className="w-3.5 h-3.5" />
+                  START LIVE CLASS
+                </Btn>
+              )}
             </div>
             <div className="space-y-2">
               {myClasses.map((cl) => (
@@ -660,11 +766,24 @@ export const TeacherPortal: React.FC = () => {
                       {cl.course} {cl.bookTitle ? `· Book: ${cl.bookTitle}` : ''} · {cl.date} {cl.time} · {cl.type}
                     </div>
                   </div>
-                  <div className="flex gap-2">
-                    <Badge variant={cl.status === 'Live' ? 'red' : 'camel'}>{cl.status}</Badge>
-                    <Btn size="sm" onClick={() => openTeacherRoom(cl.id)}>
-                      Launch Room
-                    </Btn>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={cl.status === 'Live' ? 'red' : cl.status === 'Upcoming' ? 'gold' : 'camel'}>{cl.status}</Badge>
+                    {cl.status === 'Live' ? (
+                      <>
+                        <Btn size="sm" onClick={() => openTeacherRoom(cl.id)}>
+                          JOIN ACTIVE CLASS
+                        </Btn>
+                        <Btn size="sm" variant="danger" onClick={() => endLiveClassSession(cl.id)}>
+                          END CLASS
+                        </Btn>
+                      </>
+                    ) : cl.status === 'Upcoming' ? (
+                      <Btn size="sm" variant="gold" onClick={() => handleStartLiveForCourse(cl.courseId, cl.course, cl.bookTitle)}>
+                        START LIVE CLASS
+                      </Btn>
+                    ) : (
+                      <Badge variant="neutral">Session Ended</Badge>
+                    )}
                   </div>
                 </div>
               ))}
@@ -777,29 +896,33 @@ export const TeacherPortal: React.FC = () => {
                         </div>
                       )}
 
-                      <div className="grid sm:grid-cols-4 gap-2 pt-1">
-                        <input
-                          value={draft.score}
-                          onChange={(e) =>
-                            setGradeDrafts((prev) => ({
-                              ...prev,
-                              [a.id]: { score: e.target.value, feedback: draft.feedback },
-                            }))
-                          }
-                          placeholder="Score (e.g. 95/100)"
-                          className="px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                        />
-                        <input
-                          value={draft.feedback}
-                          onChange={(e) =>
-                            setGradeDrafts((prev) => ({
-                              ...prev,
-                              [a.id]: { score: draft.score, feedback: e.target.value },
-                            }))
-                          }
-                          placeholder="Scholar remarks / feedback for student..."
-                          className="sm:col-span-2 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                        />
+                      <div className="grid sm:grid-cols-4 gap-2 pt-1 items-end">
+                        <div>
+                          <label className="text-[10px] font-bold text-stone-500 block mb-1">Score</label>
+                          <input
+                            value={draft.score}
+                            onChange={(e) =>
+                              setGradeDrafts((prev) => ({
+                                ...prev,
+                                [a.id]: { score: e.target.value, feedback: draft.feedback },
+                              }))
+                            }
+                            className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="text-[10px] font-bold text-stone-500 block mb-1">Scholar Feedback</label>
+                          <input
+                            value={draft.feedback}
+                            onChange={(e) =>
+                              setGradeDrafts((prev) => ({
+                                ...prev,
+                                [a.id]: { score: draft.score, feedback: e.target.value },
+                              }))
+                            }
+                            className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                          />
+                        </div>
                         <Btn
                           size="sm"
                           onClick={() => {
@@ -876,9 +999,9 @@ export const TeacherPortal: React.FC = () => {
                 className="flex gap-2 pt-3 border-t border-stone-100 dark:border-stone-800"
               >
                 <input
+                  aria-label="Message"
                   value={msgText}
                   onChange={(e) => setMsgText(e.target.value)}
-                  placeholder="Type message..."
                   className="flex-1 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs"
                 />
                 <Btn size="sm" type="submit">
@@ -890,22 +1013,186 @@ export const TeacherPortal: React.FC = () => {
         )}
 
         {tab === 'settings' && (
-          <div className="bg-white dark:bg-stone-900 p-6 rounded-2xl border border-stone-200 dark:border-stone-800 max-w-3xl space-y-5 text-xs">
-            <h2 className="text-xl font-extrabold">Lecturer Portal Preferences</h2>
-            <ThemeColorPicker />
-            <div className="space-y-2">
-              {['Public Faculty Directory Visibility', 'Email & Push Reminders 15 mins before lecture', 'Auto-Accept Academic Consultation Requests'].map((l) => (
-                <label key={l} className="flex justify-between p-3 rounded-xl bg-stone-50 dark:bg-stone-800">
-                  <span>{l}</span>
-                  <input type="checkbox" defaultChecked className="accent-brand-700" />
-                </label>
-              ))}
+          <div className="space-y-6 max-w-3xl">
+            <div className="bg-white dark:bg-stone-900 p-6 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-brand-700 dark:text-brand-300" />
+                  <h2 className="text-lg font-extrabold">ID & Password Security</h2>
+                </div>
+                {myAccount && (
+                  <Badge variant="camel">
+                    <span className="font-mono">{myAccount.academyId}</span>
+                  </Badge>
+                )}
+              </div>
+
+              {myAccount && (
+                <div className="grid sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-stone-50 dark:bg-stone-800">
+                  <div>
+                    <div className="text-stone-500">Username</div>
+                    <div className="font-mono font-bold mt-0.5">@{myAccount.username}</div>
+                  </div>
+                  <div>
+                    <div className="text-stone-500">Virtual Email</div>
+                    <div className="font-bold mt-0.5 truncate">{myAccount.virtualEmail || 'Not assigned'}</div>
+                  </div>
+                  <div>
+                    <div className="text-stone-500">Session Timeout / Last Login</div>
+                    <div className="font-bold mt-0.5">
+                      {identityConfig.sessionTimeoutMinutes} mins · {myAccount.lastLoginAt ? new Date(myAccount.lastLoginAt).toLocaleDateString() : 'Active'}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {isAdminViewer && currentUser?.profileId !== me.id ? (
+                <div className="p-3 rounded-xl bg-brand-50 dark:bg-brand-950/30 border border-brand-200 dark:border-brand-800 text-stone-600 dark:text-stone-300">
+                  Viewing as Academy Administrator. Reset or suspend this teacher's credentials from Admin Panel → Users & IDs.
+                </div>
+              ) : myAccount ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (pwForm.newPw !== pwForm.confirmPw) {
+                      addToast('New password and confirmation do not match');
+                      return;
+                    }
+                    const res = changeOwnPassword(myAccount.id, pwForm.currentPw, pwForm.newPw);
+                    addToast(res.ok ? 'Password updated securely' : res.error || 'Could not update password');
+                    if (res.ok) {
+                      setPwForm({ currentPw: '', newPw: '', confirmPw: '' });
+                    }
+                  }}
+                  className="space-y-3"
+                >
+                  <div className="grid sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="font-bold block mb-1">Current Password</label>
+                      <div className="relative">
+                        <input
+                          required
+                          type={showCurrentPw ? 'text' : 'password'}
+                          value={pwForm.currentPw}
+                          onChange={(e) => setPwForm((p) => ({ ...p, currentPw: e.target.value }))}
+                          className="w-full pe-9 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowCurrentPw((v) => !v)}
+                          aria-label="Toggle current password"
+                          className="absolute end-2.5 top-2.5 text-stone-400 hover:text-stone-700"
+                        >
+                          {showCurrentPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="font-bold block mb-1">New Password (min {identityConfig.minPasswordLength} chars)</label>
+                      <div className="relative">
+                        <input
+                          required
+                          type={showNewPw ? 'text' : 'password'}
+                          value={pwForm.newPw}
+                          onChange={(e) => setPwForm((p) => ({ ...p, newPw: e.target.value }))}
+                          className="w-full pe-9 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowNewPw((v) => !v)}
+                          aria-label="Toggle new password"
+                          className="absolute end-2.5 top-2.5 text-stone-400 hover:text-stone-700"
+                        >
+                          {showNewPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="font-bold block mb-1">Confirm New Password</label>
+                      <input
+                        required
+                        type={showNewPw ? 'text' : 'password'}
+                        value={pwForm.confirmPw}
+                        onChange={(e) => setPwForm((p) => ({ ...p, confirmPw: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                      />
+                    </div>
+                  </div>
+                  {pwForm.newPw && (
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] text-stone-500">
+                        <span>Password Strength</span>
+                        <span className="font-bold">{pwStrength.label}</span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-stone-200 dark:bg-stone-700 overflow-hidden">
+                        <div className={`h-full transition-all ${pwBarClass}`} style={{ width: `${(pwStrength.score / 4) * 100}%` }} />
+                      </div>
+                    </div>
+                  )}
+                  <Btn type="submit" size="sm">
+                    <Lock className="w-3.5 h-3.5" />
+                    Update My Password
+                  </Btn>
+                </form>
+              ) : null}
             </div>
-            <Btn size="sm" onClick={() => addToast('Teacher preferences saved')}>
-              Save Settings
-            </Btn>
+
+            <div className="bg-white dark:bg-stone-900 p-6 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-5 text-xs">
+              <h2 className="text-xl font-extrabold">Lecturer Portal Preferences</h2>
+              <ThemeColorPicker />
+              <div className="space-y-2">
+                {['Public Faculty Directory Visibility', 'Lecture Reminders 15 mins before session', 'Auto-Accept Academic Consultation Requests'].map((l) => (
+                  <label key={l} className="flex justify-between p-3 rounded-xl bg-stone-50 dark:bg-stone-800">
+                    <span>{l}</span>
+                    <input type="checkbox" defaultChecked className="accent-brand-700" />
+                  </label>
+                ))}
+              </div>
+              <Btn size="sm" onClick={() => addToast('Teacher preferences saved')}>
+                Save Settings
+              </Btn>
+            </div>
           </div>
         )}
+
+        <Modal
+          open={!!duplicateSessionPrompt}
+          onClose={() => setDuplicateSessionPrompt(null)}
+          title="Active Live Classroom Already Running"
+        >
+          {duplicateSessionPrompt && (
+            <div className="space-y-4 text-xs">
+              <p className="text-stone-600 dark:text-stone-300">
+                A live session is already active for <strong>{duplicateSessionPrompt.courseTitle}</strong> (led by{' '}
+                <strong>{duplicateSessionPrompt.existingSession.teacher}</strong>). Duplicate sessions are prevented unless explicitly permitted.
+              </p>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Btn
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const existing = duplicateSessionPrompt.existingSession;
+                    setDuplicateSessionPrompt(null);
+                    openTeacherRoom(existing.id);
+                  }}
+                >
+                  Join Existing Class
+                </Btn>
+                <Btn
+                  size="sm"
+                  variant="gold"
+                  onClick={() => {
+                    const { courseId } = duplicateSessionPrompt;
+                    setDuplicateSessionPrompt(null);
+                    startLiveClassSession(courseId, me.id, undefined, true);
+                  }}
+                >
+                  Permit & Start Separate Session
+                </Btn>
+              </div>
+            </div>
+          )}
+        </Modal>
       </main>
     </div>
   );

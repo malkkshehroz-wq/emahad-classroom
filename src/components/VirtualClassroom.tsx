@@ -3,12 +3,11 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
-  Award,
   BookOpen,
+  BookOpenText,
   ChevronLeft,
   ChevronRight,
   Circle,
-  CircleDot,
   Download,
   Eraser,
   Eye,
@@ -16,6 +15,7 @@ import {
   FolderOpen,
   Grid3X3,
   Hand,
+  Headphones,
   Highlighter,
   Lock,
   Maximize2,
@@ -24,19 +24,21 @@ import {
   Mic,
   MicOff,
   Minimize2,
+  Minus,
   Monitor,
   MonitorUp,
   MousePointer2,
-  Pen,
+  PanelLeft,
+  PanelRight,
   PenTool,
   Pencil,
+  PhoneOff,
   Plus,
   Presentation,
-  Radio,
   Redo2,
   Send,
-  Settings,
-  Slash,
+  SlidersHorizontal,
+  Sparkles,
   Square,
   Trash2,
   Type,
@@ -45,35 +47,71 @@ import {
   Users,
   Video,
   VideoOff,
-  Wifi,
+  X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { Badge, Btn, Logo, Modal } from './UI';
+import { Btn, Logo, Modal } from './UI';
 
 const KITAB_TEXTS = [
   {
     book: 'Tafsir al-Jalalayn · Surah Al-Mulk (67:1–3)',
     passages: [
-      { num: '١', ar: 'تَبَارَكَ الَّذِي بِيَدِهِ الْمُلْكُ وَهُوَ عَلَىٰ كُلِّ شَيْءٍ قَدِيرٌ', commentary: 'Al-Jalalayn: تَعَاظَمَ وَتَعَالَى (Exalted & Blessed); بِيَدِهِ الْمُلْكُ signifies absolute sovereignty and disposal.' },
-      { num: '٢', ar: 'الَّذِي خَلَقَ الْمَوْتَ وَالْحَيَاةَ لِيَبْلُوَكُمْ أَيُّكُمْ أَحْسَنُ عَمَلًا ۚ وَهُوَ الْعَزِيزُ الْغَفُورُ', commentary: 'I’rab Note: أَيُّكُمْ introduces a suspended interrogative clause governed by لِيَبْلُوَكُمْ; "أَحْسَنُ عَمَلًا" means most sincere and compliant with Sunnah.' },
-      { num: '٣', ar: 'الَّذِي خَلَقَ سَبْعَ سَمَاوَاتٍ طِبَاقًا ۖ مَّا تَرَىٰ فِي خَلْقِ الرَّحْمَٰنِ مِن تَفَاوُتٍ', commentary: 'Balagha & Syntax: طِبَاقًا (masdar/verbal noun functioning as adjective: مُطَابَقَة); مِن تَفَاوُتٍ carries emphatic negation.' },
+      {
+        num: '١',
+        ar: 'تَبَارَكَ الَّذِي بِيَدِهِ الْمُلْكُ وَهُوَ عَلَىٰ كُلِّ شَيْءٍ قَدِيرٌ',
+        commentary: 'Al-Jalalayn: تَعَاظَمَ وَتَعَالَى (Exalted & Blessed); بِيَدِهِ الْمُلْكُ signifies absolute sovereignty and disposal.',
+      },
+      {
+        num: '٢',
+        ar: 'الَّذِي خَلَقَ الْمَوْتَ وَالْحَيَاةَ لِيَبْلُوَكُمْ أَيُّكُمْ أَحْسَنُ عَمَلًا ۚ وَهُوَ الْعَزِيزُ الْغَفُورُ',
+        commentary: 'I’rab Note: أَيُّكُمْ introduces a suspended interrogative clause governed by لِيَبْلُوَكُمْ; "أَحْسَنُ عَمَلًا" means most sincere and compliant with Sunnah.',
+      },
+      {
+        num: '٣',
+        ar: 'الَّذِي خَلَقَ سَبْعَ سَمَاوَاتٍ طِبَاقًا ۖ مَّا تَرَىٰ فِي خَلْقِ الرَّحْمَٰنِ مِن تَفَاوُتٍ',
+        commentary: 'Balagha & Syntax: طِبَاقًا (masdar functioning as adjective: مُطَابَقَة); مِن تَفَاوُتٍ carries emphatic negation.',
+      },
     ],
   },
   {
     book: 'Al-Ajurrumiyyah & Hidayatun Nahw · Bab al-Kalam',
     passages: [
-      { num: '١', ar: 'الْكَلَامُ هُوَ اللَّفْظُ الْمُرَكَّبُ الْمُفِيدُ بِالْوَضْعِ', commentary: 'Four necessary conditions of valid Kalam in Nahw: Lafz (uttered), Murakkab (compound), Mufid (complete meaning), bil-Wad‘ (Arabic convention).' },
-      { num: '٢', ar: 'وَأَقْسَامُهُ ثَلَاثَةٌ: اسْمٌ وَفِعْلٌ وَحَرْفٌ جَاءَ لِمَعْنًى', commentary: 'Tripartite division of Arabic words: Noun (Ism), Verb (Fi‘l), and Meaningful Particle (Harf) — distinct from meaningless letters.' },
-      { num: '٣', ar: 'فَالِاسْمُ يُعْرَفُ بِالْخَفْضِ وَالتَّنْوِينِ وَدُخُولِ الْأَلِفِ وَاللَّامِ', commentary: 'Diagnostic signs of an Ism: Jar/Khafd, Tanween, prefixing Al-, and acceptance of Huruf al-Jar.' },
+      {
+        num: '١',
+        ar: 'الْكَلَامُ هُوَ اللَّفْظُ الْمُرَكَّبُ الْمُفِيدُ بِالْوَضْعِ',
+        commentary: 'Four necessary conditions of valid Kalam in Nahw: Lafz (uttered), Murakkab (compound), Mufid (complete meaning), bil-Wad‘ (Arabic convention).',
+      },
+      {
+        num: '٢',
+        ar: 'وَأَقْسَامُهُ ثَلَاثَةٌ: اسْمٌ وَفِعْلٌ وَحَرْفٌ جَاءَ لِمَعْنًى',
+        commentary: 'Tripartite division of Arabic words: Noun (Ism), Verb (Fi‘l), and Meaningful Particle (Harf) — distinct from meaningless letters.',
+      },
+      {
+        num: '٣',
+        ar: 'فَالِاسْمُ يُعْرَفُ بِالْخَفْضِ وَالتَّنْوِينِ وَدُخُولِ الْأَلِفِ وَاللَّامِ',
+        commentary: 'Diagnostic signs of an Ism: Jar/Khafd, Tanween, prefixing Al-, and acceptance of Huruf al-Jar.',
+      },
     ],
   },
 ];
 
 export const VirtualClassroom: React.FC = () => {
-  const { classes, activeClassId, setActiveClassId, setPortal, classroomReturnPortal, setClassroomReturnPortal, currentUser, students, addToast } = useApp();
+  const {
+    classes,
+    activeClassId,
+    setActiveClassId,
+    classroomReturnPortal,
+    currentUser,
+    students,
+    leaveLiveClassSession,
+    endLiveClassSession,
+    updateClassroomControls,
+    addToast,
+  } = useApp();
+
   const isAdminObserver = classroomReturnPortal === 'admin';
-  const isStudentUser = currentUser?.role === 'student' && !isAdminObserver;
-  const activeStudent = isStudentUser ? students.find((s) => s.id === currentUser.profileId) || students[0] : null;
+  const isStudentUser = !isAdminObserver && (classroomReturnPortal === 'student' || currentUser?.role === 'student');
+  const activeStudent = isStudentUser ? students.find((s) => s.id === currentUser?.profileId) || students[0] : null;
   const studentAllowedClasses = activeStudent ? classes.filter((c) => activeStudent.courses.includes(c.courseId)) : classes;
   const cls =
     (isStudentUser
@@ -82,42 +120,44 @@ export const VirtualClassroom: React.FC = () => {
   const liveClasses = classes.filter((c) => c.status === 'Live');
 
   const LAYOUT_MODES = [
-    'Normal Video',
-    'Teacher Focus',
-    'Gallery',
-    'One-to-One',
-    'Group',
-    'Screen Sharing',
     'Whiteboard',
     'Kitab Reader',
-    'PDF Presentation',
     'Slide Presentation',
-    'Chat-Focused',
-    'Participants-Focused',
-    'Fullscreen',
+    'Screen Sharing',
+    'Gallery',
+    'Teacher Focus',
+    'One-to-One',
+    'PDF Presentation',
   ];
 
   const [mode, setMode] = useState('Whiteboard');
-  const [seconds, setSeconds] = useState(1425);
-  const [recording, setRecording] = useState<'Recording' | 'Paused'>('Recording');
-  const [micOn, setMicOn] = useState(!isAdminObserver);
+  const [seconds, setSeconds] = useState(cls.startedMinsAgo ? cls.startedMinsAgo * 60 : 120);
+  const [micOn, setMicOn] = useState(!isAdminObserver && (!isStudentUser || cls.allowStudentMics !== false));
   const [camOn, setCamOn] = useState(!isAdminObserver);
+  const [audioOnly, setAudioOnly] = useState(false);
   const [handRaised, setHandRaised] = useState(false);
-  const [roomLocked, setRoomLocked] = useState(false);
+  const roomLocked = Boolean(cls.roomLocked);
+  const allowStudentMics = cls.allowStudentMics !== false;
   const [studentDrawAllowed, setStudentDrawAllowed] = useState(true);
   const [screenShareOpen, setScreenShareOpen] = useState(false);
   const [activeShareSource, setActiveShareSource] = useState<string | null>(null);
   const [deviceModal, setDeviceModal] = useState(false);
   const [endConfirm, setEndConfirm] = useState(false);
-  const [rightTab, setRightTab] = useState<'chat' | 'participants' | 'files'>('chat');
+
+  const [leftTab, setLeftTab] = useState<'chat' | 'participants' | 'files'>('chat');
+  const [showLeftPanel, setShowLeftPanel] = useState(true);
+  const [showVideoRail, setShowVideoRail] = useState(true);
   const [mobileDrawer, setMobileDrawer] = useState(false);
   const [isFullscreenStage, setIsFullscreenStage] = useState(false);
 
-  // Kitab & Classical Text Reader state
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
+  const screenVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [localCamStream, setLocalCamStream] = useState<MediaStream | null>(null);
+  const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
+
   const [kitabIdx, setKitabIdx] = useState(0);
   const [activePassage, setActivePassage] = useState(0);
 
-  // Slides
   const [slideIdx, setSlideIdx] = useState(0);
   const SLIDES = [
     {
@@ -146,8 +186,8 @@ export const VirtualClassroom: React.FC = () => {
   const [chatScope, setChatScope] = useState('Group');
   const [chatInput, setChatInput] = useState('');
   const [chatMsgs, setChatMsgs] = useState([
-    { id: 1, sender: cls.teacher, role: 'Teacher', text: 'As-salamu alaykum everyone! Please open the Kitab Reader or Lecture Slide 1.', time: '22:45' },
-    { id: 2, sender: cls.students[0] || 'Student', role: 'Student', text: 'Wa alaykum as-salam Shaykh! We have the text open.', time: '22:46' },
+    { id: 1, sender: cls.teacher, role: 'Teacher', text: 'As-salamu alaykum everyone. Please follow along on the board or Kitab Reader.', time: '22:45' },
+    { id: 2, sender: cls.students[0] || 'Student', role: 'Student', text: 'Wa alaykum as-salam Shaykh. Ready to begin.', time: '22:46' },
   ]);
 
   const [participants, setParticipants] = useState(() => [
@@ -164,7 +204,6 @@ export const VirtualClassroom: React.FC = () => {
     ...(isAdminObserver ? [{ id: 'padm', name: 'Super Admin (Monitor)', role: 'Admin Observer', mic: false, cam: false, hand: false, speaking: false }] : []),
   ]);
 
-  // Reset participants & chat when Admin switches between live rooms
   useEffect(() => {
     setParticipants([
       { id: 'p1', name: cls.teacher, role: 'Teacher', mic: true, cam: true, hand: false, speaking: true },
@@ -181,14 +220,14 @@ export const VirtualClassroom: React.FC = () => {
     ]);
     setChatMsgs([
       { id: 1, sender: cls.teacher, role: 'Teacher', text: `Welcome to ${cls.title}. Let's begin today's lecture.`, time: cls.time },
-      { id: 2, sender: cls.students[0] || 'Student', role: 'Student', text: 'As-salamu alaykum! Ready to begin.', time: cls.time },
+      { id: 2, sender: cls.students[0] || 'Student', role: 'Student', text: 'As-salamu alaykum. Ready to begin.', time: cls.time },
     ]);
   }, [cls.id, isAdminObserver]);
 
   // HTML5 Whiteboard
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [wbTool, setWbTool] = useState('pen');
-  const [wbColor, setWbColor] = useState('#734E29');
+  const [wbColor, setWbColor] = useState('#23645C');
   const [wbSize, setWbSize] = useState(3);
   const [wbPage, setWbPage] = useState(0);
   const [wbPages, setWbPages] = useState<(string | null)[]>([null, null]);
@@ -204,6 +243,53 @@ export const VirtualClassroom: React.FC = () => {
     const iv = setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => clearInterval(iv);
   }, []);
+
+  useEffect(() => {
+    if (isStudentUser && !allowStudentMics && micOn) {
+      setMicOn(false);
+    }
+  }, [isStudentUser, allowStudentMics, micOn]);
+
+  useEffect(() => {
+    let activeStream: MediaStream | null = null;
+    if (!camOn || audioOnly || isAdminObserver || typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setLocalCamStream((prev) => {
+        prev?.getTracks().forEach((tr) => tr.stop());
+        return null;
+      });
+      return;
+    }
+    let cancelled = false;
+    navigator.mediaDevices
+      .getUserMedia({ video: true, audio: false })
+      .then((stream) => {
+        if (cancelled) {
+          stream.getTracks().forEach((tr) => tr.stop());
+          return;
+        }
+        activeStream = stream;
+        setLocalCamStream(stream);
+      })
+      .catch(() => {
+        // Fallback gracefully to studio avatar tile when hardware/permission is unavailable
+      });
+    return () => {
+      cancelled = true;
+      activeStream?.getTracks().forEach((tr) => tr.stop());
+    };
+  }, [camOn, audioOnly, isAdminObserver]);
+
+  useEffect(() => {
+    if (localVideoRef.current && localCamStream) {
+      localVideoRef.current.srcObject = localCamStream;
+    }
+  }, [localCamStream]);
+
+  useEffect(() => {
+    if (screenVideoRef.current && screenStream) {
+      screenVideoRef.current.srcObject = screenStream;
+    }
+  }, [screenStream]);
 
   const formatTimer = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
@@ -246,11 +332,11 @@ export const VirtualClassroom: React.FC = () => {
     if (!ctx) return;
     const pos = getCoords(e);
     if (wbTool === 'text') {
-      const txt = window.prompt('Enter whiteboard annotation text (Arabic / English):');
+      const txt = window.prompt('Enter whiteboard text (Arabic / English):');
       if (txt) {
         setHistory((h) => [...h, ctx.getImageData(0, 0, c.width, c.height)]);
         ctx.fillStyle = wbColor;
-        ctx.font = 'bold 22px "Plus Jakarta Sans", Arial';
+        ctx.font = '600 22px "Plus Jakarta Sans", Arial';
         ctx.fillText(txt, pos.x, pos.y);
       }
       return;
@@ -332,39 +418,129 @@ export const VirtualClassroom: React.FC = () => {
   };
 
   const exitClassroom = () => {
-    const dest = classroomReturnPortal || 'student';
-    setClassroomReturnPortal('student');
-    setPortal(dest);
+    localCamStream?.getTracks().forEach((tr) => tr.stop());
+    screenStream?.getTracks().forEach((tr) => tr.stop());
+    leaveLiveClassSession(cls.id);
   };
 
+  const isGalleryOnly = mode === 'Gallery' || mode === 'Teacher Focus' || mode === 'One-to-One';
   const isStageWhiteboard = mode === 'Whiteboard';
   const isStageKitab = mode === 'Kitab Reader';
   const isStageSlides = mode === 'Slide Presentation' || mode === 'PDF Presentation';
   const isStageScreen = mode === 'Screen Sharing' || !!activeShareSource;
 
   const wbTools: { key: string; label: string; icon: React.ReactNode }[] = [
-    { key: 'select', label: 'Select', icon: <MousePointer2 className="w-3.5 h-3.5" /> },
-    { key: 'pen', label: 'Pen', icon: <Pen className="w-3.5 h-3.5" /> },
-    { key: 'pencil', label: 'Pencil', icon: <Pencil className="w-3.5 h-3.5" /> },
-    { key: 'highlighter', label: 'Highlight', icon: <Highlighter className="w-3.5 h-3.5" /> },
-    { key: 'eraser', label: 'Eraser', icon: <Eraser className="w-3.5 h-3.5" /> },
-    { key: 'text', label: 'Text', icon: <Type className="w-3.5 h-3.5" /> },
-    { key: 'line', label: 'Line', icon: <Slash className="w-3.5 h-3.5" /> },
-    { key: 'arrow', label: 'Arrow', icon: <ArrowUpRight className="w-3.5 h-3.5" /> },
-    { key: 'rect', label: 'Rect', icon: <Square className="w-3.5 h-3.5" /> },
-    { key: 'circle', label: 'Circle', icon: <Circle className="w-3.5 h-3.5" /> },
+    { key: 'select', label: 'Select', icon: <MousePointer2 className="w-3.5 h-3.5" strokeWidth={1.75} /> },
+    { key: 'pen', label: 'Pen', icon: <PenTool className="w-3.5 h-3.5" strokeWidth={1.75} /> },
+    { key: 'pencil', label: 'Pencil', icon: <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} /> },
+    { key: 'highlighter', label: 'Highlight', icon: <Highlighter className="w-3.5 h-3.5" strokeWidth={1.75} /> },
+    { key: 'eraser', label: 'Eraser', icon: <Eraser className="w-3.5 h-3.5" strokeWidth={1.75} /> },
+    { key: 'text', label: 'Text', icon: <Type className="w-3.5 h-3.5" strokeWidth={1.75} /> },
+    { key: 'line', label: 'Line', icon: <Minus className="w-3.5 h-3.5" strokeWidth={1.75} /> },
+    { key: 'arrow', label: 'Arrow', icon: <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={1.75} /> },
+    { key: 'rect', label: 'Rect', icon: <Square className="w-3.5 h-3.5" strokeWidth={1.75} /> },
+    { key: 'circle', label: 'Circle', icon: <Circle className="w-3.5 h-3.5" strokeWidth={1.75} /> },
   ];
+
+  const visibleVideoParticipants =
+    mode === 'Teacher Focus'
+      ? participants.slice(0, 1)
+      : mode === 'One-to-One'
+      ? participants.slice(0, 2)
+      : participants;
+
+  const renderParticipantTile = (p: (typeof participants)[number], idx: number, large = false) => {
+    const isMeTile =
+      (p.role === 'Teacher' && !isStudentUser && !isAdminObserver) ||
+      (isStudentUser && activeStudent && p.name === activeStudent.name);
+    const showLiveCamera = isMeTile && localCamStream && camOn && !audioOnly;
+    const tileAudioOnly = isMeTile ? audioOnly : !p.cam;
+    const isTeacher = idx === 0 || p.role === 'Teacher';
+
+    return (
+      <div
+        key={p.id}
+        className={`relative rounded-xl overflow-hidden bg-[#3D3A36] border transition-colors flex flex-col items-center justify-center ${
+          large ? 'min-h-[190px] p-4' : 'aspect-video p-2.5 shrink-0'
+        } ${
+          p.speaking || isTeacher
+            ? 'border-[#BC984E] ring-1 ring-[#BC984E]/40'
+            : 'border-[#C3C6BF]/50'
+        }`}
+      >
+        {showLiveCamera ? (
+          <video
+            ref={localVideoRef}
+            autoPlay
+            muted
+            playsInline
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+        ) : (
+          <div
+            className={`${large ? 'w-14 h-14 text-base' : 'w-10 h-10 text-xs'} rounded-full flex items-center justify-center font-bold tracking-tight ${
+              isTeacher
+                ? 'bg-[#23645C] text-[#ECE6D9] ring-2 ring-[#BC984E]/70'
+                : 'bg-[#879681]/30 text-[#ECE6D9] ring-1 ring-[#C3C6BF]/40'
+            }`}
+          >
+            {p.name
+              .split(' ')
+              .slice(0, 2)
+              .map((w) => w[0])
+              .join('')}
+          </div>
+        )}
+
+        {/* Top Corner Badges */}
+        <div className="absolute top-2 start-2 z-10 flex items-center gap-1">
+          {isTeacher && (
+            <span className="px-1.5 py-0.5 rounded bg-[#BC984E] text-[#FAF8F4] text-[9px] font-semibold tracking-wide uppercase">
+              Scholar
+            </span>
+          )}
+          {tileAudioOnly && (
+            <span className="px-1.5 py-0.5 rounded bg-[#33312E]/80 text-[#ECE6D9] text-[9px] font-medium">
+              Audio
+            </span>
+          )}
+          {p.hand && (
+            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#BC984E] text-[#FAF8F4]">
+              <Hand className="w-2.5 h-2.5" strokeWidth={2} />
+            </span>
+          )}
+        </div>
+
+        {/* Bottom Glass Strip */}
+        <div className="absolute inset-x-2 bottom-2 z-10 flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-[#33312E]/85 backdrop-blur-md">
+          <span className="text-[11px] font-medium text-[#ECE6D9] truncate">{p.name}</span>
+          <span className="flex items-center gap-1 shrink-0">
+            {p.mic ? (
+              <Mic className="w-3 h-3 text-[#C3DFD8]" strokeWidth={2} />
+            ) : (
+              <MicOff className="w-3 h-3 text-[#F5A8A8]" strokeWidth={2} />
+            )}
+            {!tileAudioOnly ? (
+              <Video className="w-3 h-3 text-[#ECE6D9]" strokeWidth={2} />
+            ) : (
+              <VideoOff className="w-3 h-3 text-[#C3C6BF]" strokeWidth={2} />
+            )}
+          </span>
+        </div>
+      </div>
+    );
+  };
 
   if (isStudentUser && studentAllowedClasses.length === 0) {
     return (
-      <div className="h-screen flex items-center justify-center bg-brand-deep text-white p-6">
-        <div className="max-w-md w-full bg-brand-stage border border-stone-800 rounded-3xl p-6 text-center space-y-4">
-          <Lock className="w-10 h-10 text-brand-glow mx-auto" />
-          <h2 className="text-xl font-extrabold">No Enrolled Classroom Unlocked</h2>
-          <p className="text-xs text-stone-300">
+      <div className="h-screen flex items-center justify-center bg-[#ECE6D9] text-[#33312E] p-6">
+        <div className="max-w-md w-full bg-white border border-[#C3C6BF] rounded-2xl p-6 text-center space-y-4 shadow-lg">
+          <Lock className="w-9 h-9 text-[#BC984E] mx-auto" strokeWidth={1.75} />
+          <h2 className="text-lg font-bold">No Enrolled Classroom Unlocked</h2>
+          <p className="text-xs text-[#66625C]">
             You can only join classrooms for courses you have selected. Choose your course in the Student Portal first.
           </p>
-          <Btn variant="gold" onClick={exitClassroom} className="w-full">
+          <Btn variant="primary" onClick={exitClassroom} className="w-full">
             Return to Student Portal
           </Btn>
         </div>
@@ -373,75 +549,99 @@ export const VirtualClassroom: React.FC = () => {
   }
 
   return (
-    <div className="h-screen flex flex-col bg-brand-deep text-white overflow-hidden">
-      {/* Admin Live Observation Banner */}
+    <div className="h-screen flex flex-col bg-[#ECE6D9] text-[#33312E] overflow-hidden select-none">
+      {/* Admin Supervision Bar (Only shown to Admin / Super Admin Observer) */}
       {isAdminObserver && (
-        <div className="bg-gradient-to-r from-brand-800 via-brand-700 to-brand-900 border-b border-brand-400/40 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
-          <div className="flex items-center gap-2 font-semibold">
-            <Eye className="w-4 h-4 text-brand-glow" />
+        <div className="bg-[#33312E] border-b border-[#4D4A45] px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#ECE6D9] shrink-0">
+          <div className="flex items-center gap-2 font-medium">
+            <Eye className="w-4 h-4 text-[#BC984E]" strokeWidth={1.75} />
             <span>
-              Super Admin Live Supervision: Inspecting <strong>{cls.teacher}</strong> ({cls.title})
+              Observing <strong className="text-white">{cls.teacher}</strong> · {cls.title}
             </span>
           </div>
           <div className="flex items-center gap-2">
             <select
               value={cls.id}
               onChange={(e) => setActiveClassId(e.target.value)}
-              className="px-2.5 py-1 rounded-lg bg-brand-950 border border-brand-400/50 text-brand-glow font-bold outline-none"
+              className="px-2.5 py-1 rounded-lg bg-[#423F3B] border border-[#5C5852] text-[#ECE6D9] text-xs font-medium outline-none"
             >
               {liveClasses.map((lc) => (
                 <option key={lc.id} value={lc.id}>
-                  Switch Live Room: {lc.teacher} — {lc.course}
+                  Room: {lc.teacher} — {lc.course}
                 </option>
               ))}
             </select>
             <Btn size="sm" variant="gold" onClick={exitClassroom}>
-              Return to Admin Panel
+              Return to Admin
             </Btn>
           </div>
         </div>
       )}
 
-      {/* Top Studio Telemetry Header */}
-      <header className="h-14 px-3 md:px-5 bg-brand-stage border-b border-stone-800/90 flex items-center justify-between gap-2 shrink-0">
+      {/* Clean Modern Studio Header */}
+      <header className="h-13 px-3 md:px-4 bg-brand-600 text-[#ECE6D9] border-b border-brand-800/40 flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <Logo compact dark />
+          <div className="h-5 w-px bg-white/15 hidden sm:block" />
           <div className="min-w-0">
-            <div className="text-xs md:text-sm font-bold truncate flex items-center gap-2">
-              <span className="truncate">{cls.title}</span>
-              <span className="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-brand-900 text-brand-glow text-[10px] font-semibold">
-                {cls.type}
-              </span>
-            </div>
-            <div className="text-[11px] text-stone-400 truncate">
+            <div className="text-xs md:text-sm font-semibold text-white truncate">{cls.title}</div>
+            <div className="text-[11px] text-[#ECE6D9]/80 truncate">
               {cls.course} · {cls.teacher}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap justify-end">
-          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-900 border border-stone-800 text-xs font-mono tabular-nums">
-            <span className={`w-2 h-2 rounded-full ${recording === 'Recording' ? 'bg-rose-500 animate-pulse' : 'bg-amber-400'}`}></span>
-            <span>{recording}</span> · <span>{formatTimer(seconds)}</span>
+        <div className="flex items-center gap-2 shrink-0">
+          {/* Light Red Live Indicator + Timer + Participant Count */}
+          <div className="hidden sm:flex items-center gap-2 text-xs text-[#ECE6D9] pe-2">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#FDECEC] text-[#B83B3E] font-bold">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#E56B6F]" />
+              Live
+            </span>
+            <span className="opacity-60">·</span>
+            <span className="font-mono tabular-nums text-[#ECE6D9]">{formatTimer(seconds)}</span>
+            <span className="opacity-60">·</span>
+            <span className="inline-flex items-center gap-1 tabular-nums text-[#ECE6D9]">
+              <Users className="w-3.5 h-3.5 opacity-80" strokeWidth={1.75} />
+              {participants.length}
+            </span>
           </div>
-          <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-brand-950 border border-brand-700/60 text-brand-glow text-[11px] font-semibold">
-            <Wifi className="w-3.5 h-3.5" />
-            HD · 18ms
-          </span>
-          <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-900 border border-stone-800 text-[11px] tabular-nums">
-            <Users className="w-3.5 h-3.5 text-brand-400" />
-            {participants.length}
-          </span>
 
-          {/* Stage Quick Switcher + 13 Layout Modes */}
+          <button
+            onClick={() => setShowLeftPanel((v) => !v)}
+            title="Toggle Chat & Users Panel"
+            className={`hidden lg:inline-flex p-1.5 rounded-lg border transition ${
+              showLeftPanel
+                ? 'bg-white/15 border-white/25 text-white'
+                : 'bg-transparent border-white/15 text-[#ECE6D9]/75 hover:text-white'
+            }`}
+          >
+            <PanelLeft className="w-4 h-4" strokeWidth={1.75} />
+          </button>
+
+          {!isGalleryOnly && (
+            <button
+              onClick={() => setShowVideoRail((v) => !v)}
+              title="Toggle Video Participants Side Rail"
+              className={`hidden md:inline-flex p-1.5 rounded-lg border transition ${
+                showVideoRail
+                  ? 'bg-white/15 border-white/25 text-white'
+                  : 'bg-transparent border-white/15 text-[#ECE6D9]/75 hover:text-white'
+              }`}
+            >
+              <PanelRight className="w-4 h-4" strokeWidth={1.75} />
+            </button>
+          )}
+
           <select
+            aria-label="Stage View"
             value={mode}
             onChange={(e) => setMode(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg bg-brand-700 text-white text-xs font-bold border border-brand-400/50 outline-none"
+            className="px-2.5 py-1.5 rounded-lg bg-[#1A4E47] hover:bg-[#15413B] text-[#ECE6D9] text-xs font-medium border border-white/15 outline-none cursor-pointer"
           >
             {LAYOUT_MODES.map((m) => (
               <option key={m} value={m}>
-                Layout: {m}
+                {m}
               </option>
             ))}
           </select>
@@ -449,107 +649,335 @@ export const VirtualClassroom: React.FC = () => {
           <button
             onClick={() => setIsFullscreenStage(!isFullscreenStage)}
             title="Expand Stage"
-            className="hidden md:inline-flex p-1.5 rounded-lg bg-stone-900 border border-stone-800 hover:bg-stone-800 text-stone-300"
+            className="hidden md:inline-flex p-1.5 rounded-lg border border-white/15 hover:bg-white/10 text-[#ECE6D9] transition"
           >
-            {isFullscreenStage ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            {isFullscreenStage ? <Minimize2 className="w-4 h-4" strokeWidth={1.75} /> : <Maximize2 className="w-4 h-4" strokeWidth={1.75} />}
           </button>
 
-          <button onClick={() => setMobileDrawer(!mobileDrawer)} className="lg:hidden px-2.5 py-1.5 rounded-lg bg-stone-800 text-xs font-bold">
-            Studio Rail
+          <button
+            onClick={() => setMobileDrawer(!mobileDrawer)}
+            className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/15 text-xs font-medium text-white"
+          >
+            <MessageSquare className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span>Panel</span>
           </button>
-          <button onClick={exitClassroom} className="px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs font-semibold">
+
+          <button
+            onClick={exitClassroom}
+            className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-medium text-white transition"
+          >
             Exit
           </button>
         </div>
       </header>
 
-      {/* Main Studio Area */}
+      {/* Main 3-Column Studio Workspace: [LEFT: Chat/Users/Files] · [CENTER: Stage] · [RIGHT: Video Side Rail] */}
       <div className="flex-1 flex overflow-hidden relative">
-        <div className="flex-1 flex flex-col p-3 gap-3 overflow-hidden">
-          {/* Modern Participant Video Ribbon */}
-          {!isFullscreenStage && (
-            <div
-              className={`grid gap-2.5 shrink-0 ${
-                mode === 'Gallery'
-                  ? 'grid-cols-2 flex-1'
-                  : mode === 'One-to-One'
-                  ? 'grid-cols-2 h-44'
-                  : mode === 'Teacher Focus'
-                  ? 'grid-cols-1 h-52'
-                  : 'grid-cols-2 sm:grid-cols-4 h-28'
-              }`}
-            >
-              {(mode === 'Teacher Focus' ? participants.slice(0, 1) : mode === 'One-to-One' ? participants.slice(0, 2) : participants).map((p, idx) => (
-                <div
-                  key={p.id}
-                  className={`relative rounded-2xl bg-gradient-to-br ${
-                    idx === 0
-                      ? 'from-brand-900 via-brand-stage to-brand-deep border-2 border-brand-400 shadow-lg shadow-brand-400/10'
-                      : 'from-stone-900 to-brand-deep border border-stone-800'
-                  } flex flex-col items-center justify-center p-2 overflow-hidden`}
-                >
-                  <div
-                    className={`w-10 h-10 md:w-12 md:h-12 rounded-full ${
-                      idx === 0 ? 'bg-brand-700 border-2 border-brand-glow' : 'bg-stone-800 border border-stone-700'
-                    } flex items-center justify-center font-bold text-sm`}
+        {/* LEFT SIDEBAR: Chat / Users / Files */}
+        {(showLeftPanel || mobileDrawer) && !isFullscreenStage && (
+          <aside
+            className={`${
+              mobileDrawer ? 'fixed inset-y-13 start-0 z-40 flex' : 'hidden lg:flex'
+            } w-76 xl:w-80 bg-[#F7F4ED] border-e border-[#C3C6BF] flex-col shrink-0`}
+          >
+            <div className="p-2.5 border-b border-[#C3C6BF]/80 flex items-center gap-1.5">
+              <div className="flex-1 grid grid-cols-3 p-1 rounded-xl bg-[#ECE6D9] border border-[#C3C6BF]/70 text-[11px] font-semibold">
+                {(
+                  [
+                    ['chat', 'Chat', <MessageSquare key="c" className="w-3.5 h-3.5" strokeWidth={1.75} />],
+                    ['participants', `Users (${participants.length})`, <Users key="u" className="w-3.5 h-3.5" strokeWidth={1.75} />],
+                    ['files', 'Files', <FolderOpen key="f" className="w-3.5 h-3.5" strokeWidth={1.75} />],
+                  ] as const
+                ).map(([k, l, ic]) => (
+                  <button
+                    key={k}
+                    onClick={() => setLeftTab(k)}
+                    className={`py-1.5 px-2 rounded-lg inline-flex items-center justify-center gap-1.5 transition ${
+                      leftTab === k ? 'bg-brand-600 text-[#FAF8F4] shadow-xs' : 'text-[#5A5752] hover:text-[#33312E]'
+                    }`}
                   >
-                    {p.name
-                      .split(' ')
-                      .slice(0, 2)
-                      .map((w) => w[0])
-                      .join('')}
-                  </div>
-                  <div className="text-[11px] font-bold mt-1.5 truncate max-w-full px-2">{p.name}</div>
-                  <div className="absolute top-2 start-2 flex gap-1 items-center">
-                    <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-black/60 text-brand-glow font-semibold">{p.role}</span>
-                    {p.hand && (
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-amber-500 text-black font-bold">
-                        <Hand className="w-3 h-3" />
-                      </span>
-                    )}
-                  </div>
-                  <div className="absolute bottom-2 end-2 inline-flex items-center gap-1.5 bg-black/60 px-2 py-1 rounded-md">
-                    {p.mic ? <Mic className="w-3 h-3 text-brand-300" /> : <MicOff className="w-3 h-3 text-rose-400" />}
-                    {p.cam ? <Video className="w-3 h-3 text-brand-300" /> : <VideoOff className="w-3 h-3 text-rose-400" />}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Central Interactive Stage */}
-          {mode !== 'Gallery' && (
-            <div className="flex-1 bg-white text-stone-900 rounded-2xl border border-stone-800 overflow-hidden flex flex-col shadow-2xl">
-              {/* Clean Single-Line Stage Context Header (No Duplicate Mode Buttons) */}
-              <div className="px-3.5 py-2 bg-brand-stage text-stone-300 border-b border-stone-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <span className="font-bold text-brand-glow">{mode}</span>
-                <span className="text-stone-400 truncate">Session Topic: {cls.liveActivity || cls.title}</span>
+                    {ic}
+                    <span className="truncate">{l}</span>
+                  </button>
+                ))}
               </div>
+              {mobileDrawer && (
+                <button
+                  onClick={() => setMobileDrawer(false)}
+                  aria-label="Close panel"
+                  className="lg:hidden p-1.5 rounded-lg text-[#5A5752] hover:text-[#33312E]"
+                >
+                  <X className="w-4 h-4" strokeWidth={1.75} />
+                </button>
+              )}
+            </div>
 
+            {leftTab === 'chat' && (
+              <div className="flex-1 flex flex-col p-3 overflow-hidden">
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#ECE6D9] mb-3 text-[11px]">
+                  {['Group', 'Private (Teacher)'].map((sc) => (
+                    <button
+                      key={sc}
+                      onClick={() => setChatScope(sc)}
+                      className={`py-1.5 rounded-lg font-medium transition ${
+                        chatScope === sc ? 'bg-white text-[#33312E] shadow-xs' : 'text-[#66625C] hover:text-[#33312E]'
+                      }`}
+                    >
+                      {sc}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex-1 overflow-y-auto space-y-2.5 pe-1">
+                  {chatMsgs.map((m) => (
+                    <div key={m.id} className="p-3 rounded-xl bg-white border border-[#C3C6BF]/70 text-xs space-y-1">
+                      <div className="flex justify-between items-center text-[10px]">
+                        <span className="font-semibold text-brand-600">{m.sender}</span>
+                        <span className="text-[#78746E] tabular-nums">{m.time}</span>
+                      </div>
+                      <p className="text-[#33312E] leading-relaxed">{m.text}</p>
+                    </div>
+                  ))}
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!chatInput.trim()) return;
+                    setChatMsgs((p) => [
+                      ...p,
+                      {
+                        id: Date.now(),
+                        sender: isAdminObserver ? 'Super Admin' : 'You',
+                        role: 'Participant',
+                        text: chatScope === 'Group' ? chatInput : `[Private] ${chatInput}`,
+                        time: 'Now',
+                      },
+                    ]);
+                    setChatInput('');
+                  }}
+                  className="pt-3 mt-2 border-t border-[#C3C6BF]/70 flex items-center gap-1.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setChatInput((v) => v + ' جزاك الله خيراً')}
+                    title="Insert Dua Greeting"
+                    className="p-2 rounded-lg bg-[#ECE6D9] hover:bg-[#DFD7C6] text-brand-600 transition"
+                  >
+                    <MessageSquareHeart className="w-4 h-4" strokeWidth={1.75} />
+                  </button>
+                  <input
+                    aria-label="Chat message"
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    className="flex-1 px-3 py-2 rounded-lg bg-white border border-[#C3C6BF] text-xs text-[#33312E] outline-none focus:border-brand-600"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Send message"
+                    className="p-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-[#FAF8F4] transition"
+                  >
+                    <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {leftTab === 'participants' && (
+              <div className="flex-1 p-3 space-y-3 overflow-y-auto text-xs">
+                {!isStudentUser && (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      onClick={() => {
+                        setParticipants((p) => p.map((x) => (x.role === 'Teacher' ? x : { ...x, mic: false })));
+                        addToast('All students muted');
+                      }}
+                      className="py-1.5 px-2.5 rounded-lg bg-white hover:bg-[#ECE6D9] border border-[#C3C6BF] text-[#33312E] font-medium text-[11px] transition"
+                    >
+                      Mute All
+                    </button>
+                    <button
+                      onClick={() => {
+                        const next = !roomLocked;
+                        updateClassroomControls(cls.id, { roomLocked: next });
+                        addToast(next ? 'Classroom locked' : 'Classroom unlocked');
+                      }}
+                      className={`py-1.5 px-2.5 rounded-lg border font-medium text-[11px] inline-flex items-center justify-center gap-1 transition ${
+                        roomLocked
+                          ? 'bg-[#F3EBDA] border-[#BC984E] text-[#7D6129]'
+                          : 'bg-white hover:bg-[#ECE6D9] border-[#C3C6BF] text-[#33312E]'
+                      }`}
+                    >
+                      {roomLocked ? <Unlock className="w-3 h-3" strokeWidth={1.75} /> : <Lock className="w-3 h-3" strokeWidth={1.75} />}
+                      {roomLocked ? 'Unlock Room' : 'Lock Room'}
+                    </button>
+                    <button
+                      onClick={() => {
+                        const next = !allowStudentMics;
+                        updateClassroomControls(cls.id, { allowStudentMics: next });
+                        if (!next) {
+                          setParticipants((p) => p.map((x) => (x.role === 'Teacher' ? x : { ...x, mic: false })));
+                        }
+                        addToast(next ? 'Student mics allowed' : 'Student mics locked');
+                      }}
+                      className={`py-1.5 px-2.5 rounded-lg border font-medium text-[11px] inline-flex items-center justify-center gap-1 transition ${
+                        !allowStudentMics
+                          ? 'bg-[#FDECEC] border-[#F2BCBC] text-[#B83B3E]'
+                          : 'bg-white hover:bg-[#ECE6D9] border-[#C3C6BF] text-[#33312E]'
+                      }`}
+                    >
+                      {allowStudentMics ? <Mic className="w-3 h-3" strokeWidth={1.75} /> : <MicOff className="w-3 h-3" strokeWidth={1.75} />}
+                      {allowStudentMics ? 'Mics Allowed' : 'Mics Locked'}
+                    </button>
+                    <button
+                      onClick={() => {
+                        setParticipants((p) => p.map((x) => ({ ...x, hand: false })));
+                        setHandRaised(false);
+                        addToast('Lowered all raised hands');
+                      }}
+                      className="py-1.5 px-2.5 rounded-lg bg-white hover:bg-[#ECE6D9] border border-[#C3C6BF] text-[#33312E] font-medium text-[11px] transition"
+                    >
+                      Lower Hands
+                    </button>
+                  </div>
+                )}
+
+                {isStudentUser && !allowStudentMics && (
+                  <div className="p-2.5 rounded-xl bg-[#F3EBDA] border border-[#BC984E]/50 text-[#7D6129] text-[11px]">
+                    Teacher has restricted student mics. Use Raise Hand or Chat.
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  {participants.map((p) => (
+                    <div key={p.id} className="p-2.5 rounded-xl bg-white border border-[#C3C6BF]/70 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-medium text-[#33312E] flex items-center gap-1.5 truncate">
+                          <span className="truncate">{p.name}</span>
+                          {p.hand && <Hand className="w-3.5 h-3.5 text-[#BC984E] shrink-0" strokeWidth={1.75} />}
+                        </div>
+                        <div className="text-[10px] text-[#66625C]">{p.role}</div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {!isStudentUser && p.hand && (
+                          <button
+                            title="Lower hand"
+                            onClick={() => setParticipants((prev) => prev.map((x) => (x.id === p.id ? { ...x, hand: false } : x)))}
+                            className="p-1.5 rounded-lg bg-[#F3EBDA] text-[#8C6D32] hover:bg-[#EAE0C8]"
+                          >
+                            <Hand className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          </button>
+                        )}
+                        <button
+                          disabled={isStudentUser}
+                          onClick={() => setParticipants((prev) => prev.map((x) => (x.id === p.id ? { ...x, mic: !x.mic } : x)))}
+                          className="p-1.5 rounded-lg bg-[#ECE6D9]/70 hover:bg-[#ECE6D9] disabled:opacity-60"
+                        >
+                          {p.mic ? <Mic className="w-3.5 h-3.5 text-brand-600" strokeWidth={1.75} /> : <MicOff className="w-3.5 h-3.5 text-[#B83B3E]" strokeWidth={1.75} />}
+                        </button>
+                        <button
+                          disabled={isStudentUser}
+                          onClick={() => setParticipants((prev) => prev.map((x) => (x.id === p.id ? { ...x, cam: !x.cam } : x)))}
+                          className="p-1.5 rounded-lg bg-[#ECE6D9]/70 hover:bg-[#ECE6D9] disabled:opacity-60"
+                        >
+                          {p.cam ? <Video className="w-3.5 h-3.5 text-[#33312E]" strokeWidth={1.75} /> : <VideoOff className="w-3.5 h-3.5 text-[#78746E]" strokeWidth={1.75} />}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {!isStudentUser && (
+                  <label className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-[#C3C6BF]/70 cursor-pointer">
+                    <span className="text-[#33312E] font-medium">Allow Student Drawing</span>
+                    <input
+                      type="checkbox"
+                      checked={studentDrawAllowed}
+                      onChange={() => setStudentDrawAllowed(!studentDrawAllowed)}
+                      className="accent-[#23645C]"
+                    />
+                  </label>
+                )}
+              </div>
+            )}
+
+            {leftTab === 'files' && (
+              <div className="flex-1 p-3 space-y-2.5 overflow-y-auto text-xs">
+                <Btn
+                  size="sm"
+                  className="w-full"
+                  onClick={() => {
+                    setSharedFiles((f) => [...f, { name: `Handout_${f.length + 1}.pdf`, size: '640 KB', type: 'PDF' }]);
+                    addToast('File shared with classroom');
+                  }}
+                >
+                  <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  Share File / PDF
+                </Btn>
+                {sharedFiles.map((f) => (
+                  <div key={f.name} className="p-2.5 rounded-xl bg-white border border-[#C3C6BF]/70 flex justify-between items-center gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <FileText className="w-4 h-4 text-brand-600 shrink-0" strokeWidth={1.75} />
+                      <div className="min-w-0">
+                        <div className="font-medium text-[#33312E] truncate">{f.name}</div>
+                        <div className="text-[10px] text-[#66625C]">
+                          {f.type} · {f.size}
+                        </div>
+                      </div>
+                    </div>
+                    <button onClick={() => addToast(`Opened ${f.name}`)} className="text-brand-600 hover:underline font-semibold shrink-0">
+                      Open
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </aside>
+        )}
+
+        {/* CENTER INTERACTIVE STAGE */}
+        <div className="flex-1 flex flex-col min-w-0 p-3 pb-2 overflow-hidden relative">
+          {isGalleryOnly ? (
+            <div className="flex-1 overflow-y-auto">
+              <div
+                className={`grid gap-3 h-full ${
+                  mode === 'Teacher Focus'
+                    ? 'grid-cols-1'
+                    : mode === 'One-to-One'
+                    ? 'grid-cols-1 md:grid-cols-2'
+                    : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3'
+                }`}
+              >
+                {visibleVideoParticipants.map((p, idx) => renderParticipantTile(p, idx, true))}
+              </div>
+            </div>
+          ) : (
+            <div className="flex-1 bg-white text-[#33312E] rounded-2xl border border-[#C3C6BF] overflow-hidden flex flex-col shadow-sm">
               {/* 1. WHITEBOARD STAGE */}
               {isStageWhiteboard && (
                 <>
-                  <div className="px-3 py-2 bg-brand-50 border-b border-brand-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="px-3 py-2 bg-[#F7F4ED] border-b border-[#C3C6BF]/80 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex flex-wrap items-center gap-1">
                       {wbTools.map((tl) => (
                         <button
                           key={tl.key}
                           onClick={() => setWbTool(tl.key)}
                           title={tl.label}
-                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-semibold transition ${
-                            wbTool === tl.key ? 'bg-brand-700 text-white' : 'bg-white border border-stone-200 hover:bg-stone-100'
+                          className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg font-medium transition ${
+                            wbTool === tl.key
+                              ? 'bg-brand-600 text-[#FAF8F4] shadow-xs'
+                              : 'bg-white border border-[#C3C6BF] text-[#33312E] hover:bg-[#ECE6D9]'
                           }`}
                         >
                           {tl.icon}
-                          <span className="hidden xl:inline">{tl.label}</span>
+                          <span className="hidden 2xl:inline">{tl.label}</span>
                         </button>
                       ))}
+                      <div className="h-5 w-px bg-[#C3C6BF] mx-1" />
                       <input
                         type="color"
                         value={wbColor}
                         onChange={(e) => setWbColor(e.target.value)}
-                        className="w-7 h-7 rounded cursor-pointer border border-stone-300"
-                        title="Color Picker"
+                        className="w-7 h-7 rounded-lg cursor-pointer border border-[#C3C6BF] bg-white p-0.5"
+                        title="Ink Color"
                       />
                       <input
                         type="range"
@@ -557,90 +985,96 @@ export const VirtualClassroom: React.FC = () => {
                         max="12"
                         value={wbSize}
                         onChange={(e) => setWbSize(Number(e.target.value))}
-                        className="w-16 accent-brand-700"
-                        title="Brush Size"
+                        className="w-16 accent-[#23645C]"
+                        title="Stroke Width"
                       />
                       <button
                         onClick={() => setWbBg((b) => (b === 'dots' ? 'lined' : b === 'lined' ? 'blank' : 'dots'))}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white border border-stone-200 font-semibold"
-                        title="Switch Board Paper Pattern"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#C3C6BF] text-[#33312E] hover:bg-[#ECE6D9] font-medium"
+                        title="Board Grid Pattern"
                       >
-                        <Grid3X3 className="w-3.5 h-3.5 text-brand-700" />
+                        <Grid3X3 className="w-3.5 h-3.5 text-brand-600" strokeWidth={1.75} />
                         <span className="capitalize">{wbBg}</span>
                       </button>
                     </div>
                     <div className="flex items-center gap-1">
-                      <button onClick={handleUndo} className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white border border-stone-200">
-                        <Undo2 className="w-3.5 h-3.5" />
-                        Undo
+                      <button onClick={handleUndo} title="Undo" className="p-1.5 rounded-lg bg-white border border-[#C3C6BF] hover:bg-[#ECE6D9] text-[#33312E]">
+                        <Undo2 className="w-3.5 h-3.5" strokeWidth={1.75} />
                       </button>
-                      <button onClick={handleRedo} className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white border border-stone-200">
-                        <Redo2 className="w-3.5 h-3.5" />
-                        Redo
+                      <button onClick={handleRedo} title="Redo" className="p-1.5 rounded-lg bg-white border border-[#C3C6BF] hover:bg-[#ECE6D9] text-[#33312E]">
+                        <Redo2 className="w-3.5 h-3.5" strokeWidth={1.75} />
                       </button>
                       <button
                         onClick={() => {
                           const ctx = canvasRef.current?.getContext('2d');
                           ctx?.clearRect(0, 0, 1200, 700);
                         }}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-rose-50 text-rose-700 border border-rose-200"
+                        title="Clear Canvas"
+                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[#ECE6D9] text-[#33312E] border border-[#C3C6BF] hover:bg-[#DFD7C6] font-medium"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        Clear
+                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        <span className="hidden sm:inline">Clear</span>
                       </button>
+                      <div className="h-5 w-px bg-[#C3C6BF] mx-1" />
                       <button
                         onClick={() => wbPage > 0 && switchWbPage(wbPage - 1)}
                         aria-label="Previous board page"
-                        className="p-1.5 rounded bg-white border border-stone-200"
+                        className="p-1.5 rounded-lg bg-white border border-[#C3C6BF] hover:bg-[#ECE6D9]"
                       >
-                        <ChevronLeft className="w-3.5 h-3.5" />
+                        <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
                       </button>
-                      <span className="font-mono px-1 tabular-nums">
-                        Pg {wbPage + 1}/{wbPages.length}
+                      <span className="font-mono text-[11px] px-1 tabular-nums text-[#5A5752]">
+                        {wbPage + 1}/{wbPages.length}
                       </span>
                       <button
                         onClick={() => wbPage < wbPages.length - 1 && switchWbPage(wbPage + 1)}
                         aria-label="Next board page"
-                        className="p-1.5 rounded bg-white border border-stone-200"
+                        className="p-1.5 rounded-lg bg-white border border-[#C3C6BF] hover:bg-[#ECE6D9]"
                       >
-                        <ChevronRight className="w-3.5 h-3.5" />
+                        <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
                       </button>
                       <button
                         onClick={() => {
                           setWbPages((p) => [...p, null]);
-                          addToast('Whiteboard page added');
+                          addToast('Added new whiteboard page');
                         }}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-brand-700 text-white"
+                        title="Add Page"
+                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-[#FAF8F4] font-medium"
                       >
-                        <Plus className="w-3.5 h-3.5" />
-                        Page
+                        <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        <span className="hidden sm:inline">Page</span>
                       </button>
-                      <button onClick={() => setWbZoom((z) => (z === 100 ? 120 : 100))} className="px-2 py-1 rounded bg-white border border-stone-200 tabular-nums">
+                      <button
+                        onClick={() => setWbZoom((z) => (z === 100 ? 120 : 100))}
+                        className="px-2 py-1.5 rounded-lg bg-white border border-[#C3C6BF] text-[#33312E] tabular-nums font-medium"
+                      >
                         {wbZoom}%
                       </button>
                       <button
-                        onClick={() => addToast('Whiteboard exported as PDF/PNG (Demo)')}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-stone-900 text-white"
+                        onClick={() => addToast('Whiteboard exported as PDF')}
+                        title="Export PDF"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#879681] hover:bg-[#75856F] text-white font-medium"
                       >
-                        <Download className="w-3.5 h-3.5" />
-                        Export PDF
+                        <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        <span className="hidden md:inline">Export</span>
                       </button>
                     </div>
                   </div>
+
                   <div
                     className="flex-1 relative overflow-auto bg-white"
                     style={
                       wbBg === 'dots'
-                        ? { backgroundImage: 'radial-gradient(#D6D3D1 1px, transparent 1px)', backgroundSize: '18px 18px' }
+                        ? { backgroundImage: 'radial-gradient(#C3C6BF 1px, transparent 1px)', backgroundSize: '18px 18px' }
                         : wbBg === 'lined'
-                        ? { backgroundImage: 'linear-gradient(transparent 31px, #EFE3D3 32px)', backgroundSize: '100% 32px' }
+                        ? { backgroundImage: 'linear-gradient(transparent 31px, #ECE6D9 32px)', backgroundSize: '100% 32px' }
                         : undefined
                     }
                   >
                     <canvas
                       ref={canvasRef}
                       width={1100}
-                      height={540}
+                      height={560}
                       onMouseDown={onDown}
                       onMouseMove={onMove}
                       onMouseUp={onUp}
@@ -650,8 +1084,8 @@ export const VirtualClassroom: React.FC = () => {
                       style={{ transform: `scale(${wbZoom / 100})`, transformOrigin: 'top left' }}
                       className="w-full h-full cursor-crosshair touch-none"
                     />
-                    <div className="absolute bottom-2 start-3 text-[11px] text-stone-400 pointer-events-none">
-                      Interactive Collaborative Whiteboard · Student Draw: {studentDrawAllowed ? 'Enabled' : 'Teacher Only'}
+                    <div className="absolute bottom-2.5 start-3 text-[11px] text-[#78746E] pointer-events-none">
+                      {cls.liveActivity || cls.title} · Student Draw: {studentDrawAllowed ? 'On' : 'Locked'}
                     </div>
                   </div>
                 </>
@@ -659,15 +1093,23 @@ export const VirtualClassroom: React.FC = () => {
 
               {/* 2. BUILT-IN KITAB & CLASSICAL TEXT READER STAGE */}
               {isStageKitab && (
-                <div className="flex-1 flex flex-col bg-brand-50 text-stone-900 p-6 overflow-y-auto justify-between">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Badge variant="camel">{KITAB_TEXTS[kitabIdx].book}</Badge>
-                      <span className="text-xs text-stone-500">Select a passage to view commentary & I’rab</span>
+                <div className="flex-1 flex flex-col bg-[#F7F4ED] text-[#33312E] p-6 overflow-y-auto justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2 max-w-3xl mx-auto w-full">
+                    <div>
+                      <div className="text-xs font-bold text-brand-600">{KITAB_TEXTS[kitabIdx].book}</div>
+                      <div className="text-[11px] text-[#66625C]">Select any line to inspect commentary and I’rab</div>
                     </div>
                     <div className="flex gap-1.5">
                       {KITAB_TEXTS.map((p, idx) => (
-                        <Btn key={p.book} size="sm" variant={kitabIdx === idx ? 'primary' : 'outline'} onClick={() => { setKitabIdx(idx); setActivePassage(0); }}>
+                        <Btn
+                          key={p.book}
+                          size="sm"
+                          variant={kitabIdx === idx ? 'primary' : 'outline'}
+                          onClick={() => {
+                            setKitabIdx(idx);
+                            setActivePassage(0);
+                          }}
+                        >
                           {p.book.split(' · ')[0]}
                         </Btn>
                       ))}
@@ -681,22 +1123,22 @@ export const VirtualClassroom: React.FC = () => {
                         onClick={() => setActivePassage(idx)}
                         className={`p-4 rounded-2xl border cursor-pointer transition ${
                           activePassage === idx
-                            ? 'bg-white border-brand-600 shadow-md'
-                            : 'bg-white/60 border-brand-200 hover:bg-white'
+                            ? 'bg-white border-brand-600 shadow-sm'
+                            : 'bg-white/75 border-[#C3C6BF] hover:bg-white'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-4">
-                          <span className="w-7 h-7 rounded-full bg-brand-100 text-brand-700 text-xs font-bold flex items-center justify-center shrink-0">
+                          <span className="w-7 h-7 rounded-lg bg-[#ECE6D9] text-brand-600 border border-[#C3C6BF] text-xs font-bold flex items-center justify-center shrink-0">
                             {ay.num}
                           </span>
-                          <p dir="rtl" className="font-arabic text-2xl md:text-3xl leading-loose text-end flex-1 text-stone-900">
+                          <p dir="rtl" className="font-arabic text-2xl md:text-3xl leading-loose text-end flex-1 text-[#33312E]">
                             {ay.ar}
                           </p>
                         </div>
                         {activePassage === idx && (
-                          <div className="mt-2 pt-2 border-t border-brand-200 text-xs font-semibold text-brand-700 flex items-center gap-2">
-                            <Award className="w-4 h-4 shrink-0" />
-                            <span>Scholar Commentary: {ay.commentary}</span>
+                          <div className="mt-3 pt-2.5 border-t border-[#C3C6BF]/70 text-xs font-medium text-brand-600 flex items-center gap-2">
+                            <Sparkles className="w-4 h-4 text-[#BC984E] shrink-0" strokeWidth={1.75} />
+                            <span>{ay.commentary}</span>
                           </div>
                         )}
                       </div>
@@ -705,10 +1147,10 @@ export const VirtualClassroom: React.FC = () => {
 
                   <div className="flex justify-center gap-2 text-xs">
                     <Btn size="sm" variant="outline" onClick={() => setMode('Whiteboard')}>
-                      Diagram I’rab on Whiteboard
+                      Diagram on Whiteboard
                     </Btn>
                     <Btn size="sm" onClick={() => addToast('Kitab passage marker synced for all students')}>
-                      Sync Kitab Marker
+                      Sync Marker
                     </Btn>
                   </div>
                 </div>
@@ -716,394 +1158,313 @@ export const VirtualClassroom: React.FC = () => {
 
               {/* 3. SLIDES / PDF PRESENTATION STAGE */}
               {isStageSlides && (
-                <div className="flex-1 flex flex-col bg-brand-stage text-white p-6 justify-between">
+                <div className="flex-1 flex flex-col bg-brand-600 text-[#ECE6D9] p-6 justify-between">
                   <div className="flex justify-between items-center text-xs">
-                    <Badge variant="gold">
+                    <span className="text-[#ECE6D9]/85 font-medium tabular-nums">
                       {mode} · Slide {slideIdx + 1} of {SLIDES.length}
-                    </Badge>
-                    <Btn size="sm" variant="outline" className="!text-white !border-stone-700" onClick={() => addToast('Presentation uploaded (Demo)')}>
-                      Upload PDF / PPTX
-                    </Btn>
+                    </span>
+                    <button
+                      onClick={() => addToast('Presentation uploaded')}
+                      className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/15 text-xs font-medium text-white transition"
+                    >
+                      Upload PDF / Slides
+                    </button>
                   </div>
-                  <div className="my-auto text-center space-y-4 max-w-2xl mx-auto">
-                    <h2 className="text-2xl font-extrabold text-brand-glow">{SLIDES[slideIdx].title}</h2>
-                    <div className="font-arabic text-3xl md:text-4xl p-6 rounded-2xl bg-white/5 border border-brand-400/30">
+                  <div className="my-auto text-center space-y-5 max-w-2xl mx-auto">
+                    <h2 className="text-xl md:text-2xl font-bold text-white">{SLIDES[slideIdx].title}</h2>
+                    <div dir="rtl" className="font-arabic text-3xl md:text-4xl p-6 rounded-2xl bg-white/10 border border-white/15 text-[#E8CF96]">
                       {SLIDES[slideIdx].arabic}
                     </div>
-                    <p className="text-sm text-stone-300">{SLIDES[slideIdx].notes}</p>
+                    <p className="text-sm text-[#ECE6D9] leading-relaxed">{SLIDES[slideIdx].notes}</p>
                   </div>
-                  <div className="flex justify-center gap-3">
-                    <Btn size="sm" variant="outline" className="!text-white !border-stone-700" disabled={slideIdx === 0} onClick={() => setSlideIdx((i) => i - 1)}>
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                      Previous Slide
+                  <div className="flex justify-center gap-2.5">
+                    <Btn
+                      size="sm"
+                      variant="outline"
+                      className="!text-white !border-white/25 !bg-white/10 hover:!bg-white/20"
+                      disabled={slideIdx === 0}
+                      onClick={() => setSlideIdx((i) => i - 1)}
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      Previous
                     </Btn>
                     <Btn size="sm" variant="gold" disabled={slideIdx === SLIDES.length - 1} onClick={() => setSlideIdx((i) => i + 1)}>
                       Next Slide
-                      <ArrowRight className="w-3.5 h-3.5" />
+                      <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
                     </Btn>
                   </div>
                 </div>
               )}
 
-              {/* 4. SCREEN SHARING OR DEFAULT VIDEO STAGE */}
+              {/* 4. SCREEN SHARING STAGE */}
               {!isStageWhiteboard && !isStageSlides && !isStageKitab && (
-                <div className="flex-1 bg-brand-stage text-white flex flex-col items-center justify-center p-6 text-center space-y-4">
-                  <div className="w-16 h-16 rounded-2xl bg-brand-900 flex items-center justify-center border border-brand-400/40">
-                    {isStageScreen ? <Monitor className="w-8 h-8 text-brand-glow" /> : <BookOpen className="w-8 h-8 text-brand-glow" />}
-                  </div>
-                  <h3 className="text-xl font-bold">{isStageScreen ? `Sharing: ${activeShareSource || 'Entire Screen Preview'}` : `${mode} Active`}</h3>
-                  <p className="text-xs text-stone-400 max-w-md">
-                    Switch seamlessly between <strong>Whiteboard</strong>, <strong>Kitab Reader</strong>, <strong>Slide Presentation</strong>, or{' '}
-                    <strong>Screen Sharing</strong> anytime.
+                <div className="flex-1 bg-[#33312E] text-[#ECE6D9] flex flex-col items-center justify-center p-6 text-center space-y-4">
+                  {screenStream ? (
+                    <div className="w-full max-w-3xl rounded-2xl overflow-hidden border border-[#C3C6BF]/30 bg-[#272522]">
+                      <video ref={screenVideoRef} autoPlay muted playsInline className="w-full max-h-[380px] object-contain" />
+                    </div>
+                  ) : (
+                    <div className="w-14 h-14 rounded-2xl bg-brand-600/40 flex items-center justify-center border border-[#BC984E]/45">
+                      {isStageScreen ? (
+                        <Monitor className="w-7 h-7 text-[#E8CF96]" strokeWidth={1.75} />
+                      ) : (
+                        <BookOpen className="w-7 h-7 text-[#E8CF96]" strokeWidth={1.75} />
+                      )}
+                    </div>
+                  )}
+                  <h3 className="text-lg font-bold text-white">{isStageScreen ? `Screen Share: ${activeShareSource || 'Live Window'}` : `${mode} Active`}</h3>
+                  <p className="text-xs text-[#C3C6BF] max-w-md">
+                    Switch cleanly between Whiteboard, Kitab Reader, Slides, or Screen Sharing from the control bar below.
                   </p>
-                  <div className="flex flex-wrap justify-center gap-2">
-                    <Btn size="sm" variant="gold" onClick={() => setMode('Whiteboard')}>
-                      Open Whiteboard
+                  {(activeShareSource || screenStream) && !isStudentUser && (
+                    <Btn
+                      size="sm"
+                      variant="danger"
+                      onClick={() => {
+                        screenStream?.getTracks().forEach((tr) => tr.stop());
+                        setScreenStream(null);
+                        setActiveShareSource(null);
+                        setMode('Whiteboard');
+                      }}
+                    >
+                      Stop Sharing
                     </Btn>
-                    <Btn size="sm" variant="outline" className="!text-white !border-stone-700" onClick={() => setMode('Kitab Reader')}>
-                      Open Kitab Reader
-                    </Btn>
-                    <Btn size="sm" variant="outline" className="!text-white !border-stone-700" onClick={() => setMode('Slide Presentation')}>
-                      Open Slides
-                    </Btn>
-                    {activeShareSource && (
-                      <Btn
-                        size="sm"
-                        variant="danger"
-                        onClick={() => {
-                          setActiveShareSource(null);
-                          setMode('Normal Video');
-                        }}
-                      >
-                        Stop Sharing
-                      </Btn>
-                    )}
-                  </div>
+                  )}
                 </div>
               )}
             </div>
           )}
+
+          {/* Mobile Side Video Strip */}
+          {!isFullscreenStage && !isGalleryOnly && showVideoRail && (
+            <div className="md:hidden grid grid-cols-2 gap-2 pt-2 shrink-0">
+              {participants.slice(0, 2).map((p, idx) => renderParticipantTile(p, idx))}
+            </div>
+          )}
         </div>
 
-        {/* Right Studio Sidebar (Chat / Users / Files) */}
-        <aside
-          className={`${
-            mobileDrawer ? 'fixed inset-y-14 end-0 z-40 flex' : 'hidden'
-          } lg:flex w-80 bg-brand-stage border-s border-stone-800 flex-col shrink-0`}
-        >
-          <div className="flex border-b border-stone-800 text-[11px] font-bold">
-            {(
-              [
-                ['chat', 'Chat', <MessageSquare key="c" className="w-3.5 h-3.5" />],
-                ['participants', 'Users', <Users key="u" className="w-3.5 h-3.5" />],
-                ['files', 'Files', <FolderOpen key="f" className="w-3.5 h-3.5" />],
-              ] as const
-            ).map(([k, l, ic]) => (
+        {/* RIGHT SIDE VIDEO RAIL */}
+        {!isFullscreenStage && !isGalleryOnly && showVideoRail && (
+          <aside className="hidden md:flex w-56 xl:w-64 bg-[#F7F4ED] border-s border-[#C3C6BF] p-3 flex-col gap-2.5 overflow-y-auto shrink-0">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-[#5A5752] px-0.5">
+              <span>Live Cameras</span>
+              <span className="tabular-nums">{participants.length}</span>
+            </div>
+            {participants.map((p, idx) => renderParticipantTile(p, idx))}
+          </aside>
+        )}
+      </div>
+
+      {/* Floating Bottom Control Dock */}
+      <footer className="px-3 pb-3 pt-1 flex items-center justify-center shrink-0">
+        <div className="w-full max-w-5xl bg-[#33312E]/95 backdrop-blur-xl border border-[#C3C6BF]/30 rounded-2xl px-3 py-2 flex items-center justify-between gap-2 overflow-x-auto shadow-xl">
+          {/* Audio & Video Controls */}
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => {
+                if (isStudentUser && !allowStudentMics) {
+                  addToast('Microphone locked by teacher — raise hand to request speaking');
+                  return;
+                }
+                setMicOn(!micOn);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition ${
+                isStudentUser && !allowStudentMics
+                  ? 'bg-white/5 text-[#C3C6BF]/60 cursor-not-allowed'
+                  : micOn
+                  ? 'bg-white/10 hover:bg-white/20 text-[#ECE6D9]'
+                  : 'bg-[#4A2626] border border-[#F2BCBC]/50 text-[#FAD6D6] hover:bg-[#5B2E2E]'
+              }`}
+            >
+              {micOn ? <Mic className="w-4 h-4" strokeWidth={1.75} /> : <MicOff className="w-4 h-4" strokeWidth={1.75} />}
+              <span className="hidden sm:inline">{isStudentUser && !allowStudentMics ? 'Mic Locked' : micOn ? 'Mute' : 'Unmute'}</span>
+            </button>
+
+            <button
+              onClick={() => {
+                if (audioOnly) {
+                  setAudioOnly(false);
+                  setCamOn(true);
+                } else {
+                  setCamOn(!camOn);
+                }
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition ${
+                camOn && !audioOnly
+                  ? 'bg-white/10 hover:bg-white/20 text-[#ECE6D9]'
+                  : 'bg-[#4A2626] border border-[#F2BCBC]/50 text-[#FAD6D6] hover:bg-[#5B2E2E]'
+              }`}
+            >
+              {camOn && !audioOnly ? <Video className="w-4 h-4" strokeWidth={1.75} /> : <VideoOff className="w-4 h-4" strokeWidth={1.75} />}
+              <span className="hidden sm:inline">{camOn && !audioOnly ? 'Camera' : 'Cam Off'}</span>
+            </button>
+
+            <button
+              onClick={() => {
+                const next = !audioOnly;
+                setAudioOnly(next);
+                if (next) setCamOn(false);
+                addToast(next ? 'Audio-only mode enabled' : 'Video + Audio enabled');
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition ${
+                audioOnly ? 'bg-brand-600 text-[#FAF8F4]' : 'bg-white/10 hover:bg-white/15 text-[#ECE6D9]'
+              }`}
+            >
+              <Headphones className="w-4 h-4" strokeWidth={1.75} />
+              <span className="hidden md:inline">{audioOnly ? 'Audio-Only' : 'Audio Mode'}</span>
+            </button>
+
+            <button
+              onClick={() => setDeviceModal(true)}
+              aria-label="Audio and Video Settings"
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/15 text-[#ECE6D9] transition"
+            >
+              <SlidersHorizontal className="w-4 h-4" strokeWidth={1.75} />
+            </button>
+          </div>
+
+          <div className="h-6 w-px bg-white/15 hidden md:block shrink-0" />
+
+          {/* Teaching Stage Tools */}
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => setMode('Whiteboard')}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition ${
+                mode === 'Whiteboard' ? 'bg-brand-600 text-[#FAF8F4]' : 'bg-white/10 hover:bg-white/15 text-[#ECE6D9]'
+              }`}
+            >
+              <PenTool className="w-4 h-4" strokeWidth={1.75} />
+              <span className="hidden sm:inline">Board</span>
+            </button>
+
+            <button
+              onClick={() => setMode('Kitab Reader')}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition ${
+                mode === 'Kitab Reader' ? 'bg-brand-600 text-[#FAF8F4]' : 'bg-white/10 hover:bg-white/15 text-[#ECE6D9]'
+              }`}
+            >
+              <BookOpenText className="w-4 h-4" strokeWidth={1.75} />
+              <span className="hidden sm:inline">Kitab</span>
+            </button>
+
+            <button
+              onClick={() => setMode('Slide Presentation')}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition ${
+                isStageSlides ? 'bg-brand-600 text-[#FAF8F4]' : 'bg-white/10 hover:bg-white/15 text-[#ECE6D9]'
+              }`}
+            >
+              <Presentation className="w-4 h-4" strokeWidth={1.75} />
+              <span className="hidden sm:inline">Slides</span>
+            </button>
+
+            {!isStudentUser && (
               <button
-                key={k}
-                onClick={() => setRightTab(k)}
-                className={`flex-1 py-3 inline-flex items-center justify-center gap-1 transition ${
-                  rightTab === k ? 'text-brand-glow border-b-2 border-brand-400 bg-brand-950/40' : 'text-stone-400 hover:text-white'
+                onClick={() => setScreenShareOpen(true)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition ${
+                  isStageScreen ? 'bg-brand-600 text-[#FAF8F4]' : 'bg-white/10 hover:bg-white/15 text-[#ECE6D9]'
                 }`}
               >
-                {ic}
-                <span>{l}</span>
+                <MonitorUp className="w-4 h-4" strokeWidth={1.75} />
+                <span className="hidden sm:inline">Share</span>
+              </button>
+            )}
+
+            <button
+              onClick={() => {
+                const next = !handRaised;
+                setHandRaised(next);
+                const targetName = activeStudent?.name || currentUser?.name;
+                if (targetName) {
+                  setParticipants((p) => p.map((x) => (x.name === targetName ? { ...x, hand: next } : x)));
+                }
+                addToast(next ? 'Hand raised — teacher notified' : 'Hand lowered');
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition ${
+                handRaised ? 'bg-[#BC984E] text-[#FAF8F4] font-semibold' : 'bg-white/10 hover:bg-white/15 text-[#ECE6D9]'
+              }`}
+            >
+              <Hand className="w-4 h-4" strokeWidth={1.75} />
+              <span className="hidden lg:inline">Raise Hand</span>
+            </button>
+          </div>
+
+          {/* Light Red End / Leave Action */}
+          <button
+            onClick={() => setEndConfirm(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FDECEC] hover:bg-[#FAD6D6] border border-[#F2BCBC] text-[#B83B3E] text-xs font-bold whitespace-nowrap shrink-0 transition"
+          >
+            <PhoneOff className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span>{isStudentUser ? 'Leave' : isAdminObserver ? 'Exit / End' : 'End Class'}</span>
+          </button>
+        </div>
+      </footer>
+
+      <Modal open={screenShareOpen} onClose={() => setScreenShareOpen(false)} title="Share Screen Inside Classroom">
+        <div className="space-y-3 text-xs">
+          <p className="text-[#66625C] dark:text-[#C3C6BF]">Select what you want to share inside this private academy classroom.</p>
+          <div className="grid grid-cols-3 gap-3 text-center">
+            {['Entire Screen', 'Application Window', 'Browser Tab'].map((src) => (
+              <button
+                key={src}
+                onClick={async () => {
+                  setActiveShareSource(src);
+                  setMode('Screen Sharing');
+                  setScreenShareOpen(false);
+                  if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getDisplayMedia) {
+                    try {
+                      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+                      setScreenStream(stream);
+                    } catch {
+                      // Fallback to preview mode
+                    }
+                  }
+                  addToast(`Screen sharing started: ${src}`);
+                }}
+                className="p-4 rounded-xl border border-[#C3C6BF] dark:border-[#4D4A45] hover:border-brand-600 font-semibold space-y-2 flex flex-col items-center transition"
+              >
+                <Monitor className="w-7 h-7 text-brand-600 dark:text-[#BC984E]" strokeWidth={1.75} />
+                <div>{src}</div>
               </button>
             ))}
           </div>
-
-          {rightTab === 'chat' && (
-            <div className="flex-1 flex flex-col p-3 overflow-hidden">
-              <div className="flex gap-1 mb-2 text-[11px]">
-                {['Group', 'Private (Teacher)'].map((sc) => (
-                  <button
-                    key={sc}
-                    onClick={() => setChatScope(sc)}
-                    className={`flex-1 py-1 rounded-lg font-semibold ${chatScope === sc ? 'bg-brand-700 text-white' : 'bg-stone-900 text-stone-400'}`}
-                  >
-                    {sc}
-                  </button>
-                ))}
-              </div>
-              <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-                {chatMsgs.map((m) => (
-                  <div key={m.id} className="p-2.5 rounded-xl bg-stone-900/90 border border-stone-800 text-xs space-y-1">
-                    <div className="flex justify-between text-[10px]">
-                      <span className="font-bold text-brand-glow">{m.sender}</span>
-                      <span className="text-stone-400 tabular-nums">{m.time}</span>
-                    </div>
-                    <p className="text-stone-200">{m.text}</p>
-                  </div>
-                ))}
-              </div>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!chatInput.trim()) return;
-                  setChatMsgs((p) => [
-                    ...p,
-                    { id: Date.now(), sender: isAdminObserver ? 'Super Admin' : 'You', role: 'Participant', text: `[${chatScope}] ${chatInput}`, time: 'Now' },
-                  ]);
-                  setChatInput('');
-                }}
-                className="pt-2 flex gap-1.5"
-              >
-                <button
-                  type="button"
-                  onClick={() => setChatInput((v) => v + ' جزاك الله خيراً')}
-                  className="px-2 rounded-lg bg-stone-900 hover:bg-stone-800 text-brand-glow"
-                  title="Insert Dua Greeting"
-                >
-                  <MessageSquareHeart className="w-4 h-4" />
-                </button>
-                <input
-                  value={chatInput}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  placeholder="Message..."
-                  className="flex-1 px-2.5 py-2 rounded-lg bg-stone-900 border border-stone-800 text-xs outline-none"
-                />
-                <Btn size="sm" type="submit">
-                  <Send className="w-3.5 h-3.5" />
-                </Btn>
-              </form>
-            </div>
-          )}
-
-          {rightTab === 'participants' && (
-            <div className="flex-1 p-3 space-y-3 overflow-y-auto text-xs">
-              <div className="grid grid-cols-2 gap-1.5">
-                <Btn
-                  size="sm"
-                  variant="outline"
-                  className="!text-white !border-stone-700"
-                  onClick={() => {
-                    setParticipants((p) => p.map((x) => (x.role === 'Teacher' ? x : { ...x, mic: false })));
-                    addToast('All students muted');
-                  }}
-                >
-                  Mute All
-                </Btn>
-                <Btn
-                  size="sm"
-                  variant={roomLocked ? 'danger' : 'outline'}
-                  className={!roomLocked ? '!text-white !border-stone-700' : ''}
-                  onClick={() => setRoomLocked(!roomLocked)}
-                >
-                  {roomLocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                  {roomLocked ? 'Unlock Room' : 'Lock Room'}
-                </Btn>
-              </div>
-              {participants.map((p) => (
-                <div key={p.id} className="p-2.5 rounded-xl bg-stone-900 border border-stone-800 flex items-center justify-between">
-                  <div>
-                    <div className="font-bold flex items-center gap-1.5">
-                      <span>{p.name}</span>
-                      {p.hand && <Hand className="w-3.5 h-3.5 text-amber-400" />}
-                    </div>
-                    <div className="text-[10px] text-stone-400">{p.role}</div>
-                  </div>
-                  <div className="flex gap-1">
-                    <button
-                      onClick={() => setParticipants((prev) => prev.map((x) => (x.id === p.id ? { ...x, mic: !x.mic } : x)))}
-                      className="p-1.5 rounded bg-stone-800 hover:bg-stone-700"
-                    >
-                      {p.mic ? <Mic className="w-3.5 h-3.5 text-brand-300" /> : <MicOff className="w-3.5 h-3.5 text-rose-400" />}
-                    </button>
-                    <button
-                      onClick={() => setParticipants((prev) => prev.map((x) => (x.id === p.id ? { ...x, cam: !x.cam } : x)))}
-                      className="p-1.5 rounded bg-stone-800 hover:bg-stone-700"
-                    >
-                      {p.cam ? <Video className="w-3.5 h-3.5 text-brand-300" /> : <VideoOff className="w-3.5 h-3.5 text-rose-400" />}
-                    </button>
-                  </div>
-                </div>
-              ))}
-              <label className="flex items-center justify-between p-2.5 rounded-xl bg-stone-900 border border-stone-800">
-                <span>Allow Student Whiteboard</span>
-                <input type="checkbox" checked={studentDrawAllowed} onChange={() => setStudentDrawAllowed(!studentDrawAllowed)} className="accent-brand-400" />
-              </label>
-            </div>
-          )}
-
-          {rightTab === 'files' && (
-            <div className="flex-1 p-3 space-y-3 overflow-y-auto text-xs">
-              <Btn
-                size="sm"
-                className="w-full"
-                onClick={() => {
-                  setSharedFiles((f) => [...f, { name: `Handout_${f.length + 1}.pdf`, size: '640 KB', type: 'PDF' }]);
-                  addToast('File shared with classroom (Demo)');
-                }}
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Upload Document / PDF
-              </Btn>
-              {sharedFiles.map((f) => (
-                <div key={f.name} className="p-2.5 rounded-xl bg-stone-900 border border-stone-800 flex justify-between items-center">
-                  <div className="flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-brand-400 shrink-0" />
-                    <div>
-                      <div className="font-bold">{f.name}</div>
-                      <div className="text-[10px] text-stone-400">
-                        {f.type} · {f.size}
-                      </div>
-                    </div>
-                  </div>
-                  <button onClick={() => addToast(`Previewing ${f.name}`)} className="text-brand-glow font-bold">
-                    Open
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-        </aside>
-      </div>
-
-      {/* Bottom Floating Studio Control Dock */}
-      <footer className="h-16 px-3 bg-brand-stage border-t border-stone-800 flex items-center justify-between gap-2 overflow-x-auto shrink-0">
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={() => setMicOn(!micOn)}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap ${
-              micOn ? 'bg-stone-800 hover:bg-stone-700' : 'bg-rose-600'
-            }`}
-          >
-            {micOn ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
-            <span>{micOn ? 'Mute' : 'Unmute'}</span>
-          </button>
-          <button
-            onClick={() => setCamOn(!camOn)}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap ${
-              camOn ? 'bg-stone-800 hover:bg-stone-700' : 'bg-rose-600'
-            }`}
-          >
-            {camOn ? <Video className="w-3.5 h-3.5" /> : <VideoOff className="w-3.5 h-3.5" />}
-            <span>{camOn ? 'Video' : 'Cam Off'}</span>
-          </button>
-          <button
-            onClick={() => setDeviceModal(true)}
-            aria-label="Audio and Video Settings"
-            className="p-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200"
-          >
-            <Settings className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={() => setMode('Whiteboard')}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap ${
-              mode === 'Whiteboard' ? 'bg-brand-700 text-white' : 'bg-stone-800 hover:bg-stone-700'
-            }`}
-          >
-            <PenTool className="w-3.5 h-3.5" />
-            <span>Whiteboard</span>
-          </button>
-          <button
-            onClick={() => setMode('Kitab Reader')}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap ${
-              mode === 'Kitab Reader' ? 'bg-brand-700 text-white' : 'bg-stone-800 hover:bg-stone-700'
-            }`}
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>Kitab Reader</span>
-          </button>
-          <button
-            onClick={() => setMode('Slide Presentation')}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap ${
-              isStageSlides ? 'bg-brand-700 text-white' : 'bg-stone-800 hover:bg-stone-700'
-            }`}
-          >
-            <Presentation className="w-3.5 h-3.5" />
-            <span>Slides / PDF</span>
-          </button>
-          <button
-            onClick={() => setScreenShareOpen(true)}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap ${
-              isStageScreen ? 'bg-brand-700 text-white' : 'bg-stone-800 hover:bg-stone-700'
-            }`}
-          >
-            <MonitorUp className="w-3.5 h-3.5" />
-            <span>Share Screen</span>
-          </button>
-          <button
-            onClick={() => {
-              setHandRaised(!handRaised);
-              addToast(handRaised ? 'Hand lowered' : 'Hand raised');
-            }}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap ${
-              handRaised ? 'bg-brand-400 text-brand-950' : 'bg-stone-800 hover:bg-stone-700'
-            }`}
-          >
-            <Hand className="w-3.5 h-3.5" />
-            <span>Raise Hand</span>
-          </button>
-          <button
-            onClick={() => setRecording((r) => (r === 'Recording' ? 'Paused' : 'Recording'))}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-xs font-bold whitespace-nowrap"
-          >
-            <CircleDot className={`w-3.5 h-3.5 ${recording === 'Recording' ? 'text-rose-500' : 'text-amber-400'}`} />
-            <span>{recording === 'Recording' ? 'Pause Rec' : 'Resume Rec'}</span>
-          </button>
-        </div>
-
-        <Btn size="sm" variant="danger" onClick={() => setEndConfirm(true)}>
-          End / Leave
-        </Btn>
-      </footer>
-
-      <Modal open={screenShareOpen} onClose={() => setScreenShareOpen(false)} title="Select Screen Sharing Source (Preview)">
-        <div className="grid grid-cols-3 gap-3 text-xs text-center">
-          {['Entire Screen', 'Application Window', 'Browser Tab'].map((src) => (
-            <button
-              key={src}
-              onClick={() => {
-                setActiveShareSource(src);
-                setMode('Screen Sharing');
-                setScreenShareOpen(false);
-                addToast(`Screen sharing preview: ${src}`);
-              }}
-              className="p-4 rounded-xl border border-stone-200 dark:border-stone-700 hover:border-brand-600 font-bold space-y-2 flex flex-col items-center"
-            >
-              <Monitor className="w-7 h-7 text-brand-700 dark:text-brand-300" />
-              <div>{src}</div>
-            </button>
-          ))}
         </div>
       </Modal>
 
-      <Modal open={deviceModal} onClose={() => setDeviceModal(false)} title="Audio & Video Studio Settings">
+      <Modal open={deviceModal} onClose={() => setDeviceModal(false)} title="Audio & Video Devices">
         <div className="space-y-4 text-xs">
           <div>
-            <label className="font-bold">Microphone</label>
-            <select className="w-full mt-1 p-2 rounded-lg border dark:bg-stone-800 dark:border-stone-700">
+            <label className="font-bold block mb-1">Microphone</label>
+            <select className="w-full p-2.5 rounded-xl border border-[#C3C6BF] dark:bg-[#3D3A36] dark:border-[#524E49]">
               <option>Studio USB Mic (Default)</option>
-              <option>MacBook Array Mic</option>
+              <option>Built-in Array Mic</option>
             </select>
           </div>
           <div>
-            <label className="font-bold">Camera</label>
-            <select className="w-full mt-1 p-2 rounded-lg border dark:bg-stone-800 dark:border-stone-700">
-              <option>FaceTime HD Camera (1080p)</option>
+            <label className="font-bold block mb-1">Camera</label>
+            <select className="w-full p-2.5 rounded-xl border border-[#C3C6BF] dark:bg-[#3D3A36] dark:border-[#524E49]">
+              <option>HD Webcam (1080p)</option>
             </select>
           </div>
           <div>
-            <label className="font-bold">Speaker</label>
-            <select className="w-full mt-1 p-2 rounded-lg border dark:bg-stone-800 dark:border-stone-700">
-              <option>Headphones (Acoustic Echo Cancel)</option>
+            <label className="font-bold block mb-1">Speaker</label>
+            <select className="w-full p-2.5 rounded-xl border border-[#C3C6BF] dark:bg-[#3D3A36] dark:border-[#524E49]">
+              <option>Headphones (Echo Cancellation)</option>
             </select>
           </div>
           <Btn className="w-full" onClick={() => setDeviceModal(false)}>
-            Apply Settings
+            Apply Device Settings
           </Btn>
         </div>
       </Modal>
 
-      <Modal open={endConfirm} onClose={() => setEndConfirm(false)} title="Leave or End Live Class?">
+      <Modal open={endConfirm} onClose={() => setEndConfirm(false)} title={isStudentUser ? 'Leave Live Classroom?' : 'Leave or End Live Class?'}>
         <div className="space-y-4 text-xs">
-          <p>Choose whether to return to your portal or end this session for all participants.</p>
-          <div className="flex gap-2 justify-end">
+          <p className="text-[#5A5752] dark:text-[#C3C6BF]">
+            {isStudentUser
+              ? 'Leave this live lecture and return to your Student Portal?'
+              : 'Ending the class terminates the active lecture session for all enrolled participants.'}
+          </p>
+          <div className="flex flex-wrap gap-2 justify-end">
             <Btn variant="outline" onClick={() => setEndConfirm(false)}>
               Stay in Class
             </Btn>
@@ -1114,18 +1475,21 @@ export const VirtualClassroom: React.FC = () => {
                 exitClassroom();
               }}
             >
-              {isAdminObserver ? 'Return to Admin Panel' : 'Leave Class'}
+              {isAdminObserver ? 'Return to Admin' : 'Leave Class'}
             </Btn>
-            <Btn
-              variant="danger"
-              onClick={() => {
-                setEndConfirm(false);
-                setPortal('teacher');
-                addToast('Class ended for all participants (Demo)');
-              }}
-            >
-              End for Everyone
-            </Btn>
+            {!isStudentUser && (
+              <Btn
+                variant="danger"
+                onClick={() => {
+                  setEndConfirm(false);
+                  localCamStream?.getTracks().forEach((tr) => tr.stop());
+                  screenStream?.getTracks().forEach((tr) => tr.stop());
+                  endLiveClassSession(cls.id);
+                }}
+              >
+                End Class for Everyone
+              </Btn>
+            )}
           </div>
         </div>
       </Modal>

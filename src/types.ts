@@ -1,5 +1,7 @@
 export type PortalMode = 'public' | 'admin' | 'teacher' | 'student' | 'classroom';
-export type UserRole = 'admin' | 'teacher' | 'student';
+export type AccountRole = 'super_admin' | 'admin' | 'manager' | 'teacher' | 'student';
+export type UserRole = AccountRole;
+export type AccountStatus = 'Active' | 'Pending Activation' | 'Suspended' | 'Deactivated' | 'Locked';
 export type LangCode = 'en' | 'ar' | 'ur';
 export type ThemeMode = 'light' | 'dark';
 export type ColorThemeId = 'camel' | 'teal-sand' | 'sand-sage' | 'graphite';
@@ -19,10 +21,86 @@ export interface RoleModuleAccess {
 
 export interface AuthUser {
   id: string;
+  academyId: string;
+  username: string;
   role: UserRole;
   name: string;
   email: string;
+  virtualEmail?: string;
+  mustChangePassword?: boolean;
   profileId?: string;
+}
+
+export interface AcademyAccount {
+  id: string;
+  academyId: string;
+  username: string;
+  virtualEmail?: string;
+  personalEmail?: string;
+  role: AccountRole;
+  name: string;
+  phone?: string;
+  profileId?: string;
+  status: AccountStatus;
+  mustChangePassword: boolean;
+  passwordSalt: string;
+  passwordHash: string;
+  failedAttempts: number;
+  lockedUntil?: string;
+  lastLoginAt?: string;
+  lastLoginIp?: string;
+  createdAt: string;
+  assignedCoursesCount?: number;
+}
+
+export type SecurityEventType =
+  | 'LOGIN_SUCCESS'
+  | 'LOGIN_FAILED'
+  | 'ACCOUNT_LOCKED'
+  | 'PASSWORD_CHANGED'
+  | 'PASSWORD_RESET'
+  | 'TEMP_PASSWORD_ISSUED'
+  | 'ACCOUNT_CREATED'
+  | 'STATUS_CHANGED'
+  | 'LOGOUT'
+  | 'PERMISSION_UPDATED';
+
+export interface LoginSecurityLog {
+  id: string;
+  academyId: string;
+  username: string;
+  actorName: string;
+  role: AccountRole;
+  eventType: SecurityEventType;
+  status: 'Success' | 'Warning' | 'Blocked';
+  detail: string;
+  ipAddress: string;
+  device: string;
+  timestamp: string;
+}
+
+export interface IdentityGovernanceConfig {
+  academyDomain: string;
+  idPrefixes: Record<AccountRole, string>;
+  idDigitPadding: number;
+  nextSequenceByPrefix: Record<string, number>;
+  maxLoginAttempts: number;
+  lockoutMinutes: number;
+  sessionTimeoutMinutes: number;
+  allowStudentSelfEnrollment: boolean;
+  requirePasswordChangeOnFirstLogin: boolean;
+  autoGenerateVirtualEmail: boolean;
+  minPasswordLength: number;
+}
+
+export interface IssuedCredentialSlip {
+  academyId: string;
+  username: string;
+  temporaryPassword: string;
+  virtualEmail?: string;
+  name: string;
+  role: AccountRole;
+  mustChangePassword: boolean;
 }
 
 export interface HeroBannerConfig {
@@ -168,6 +246,7 @@ export interface Course {
 
 export interface LiveClass {
   id: string;
+  sessionCode?: string;
   title: string;
   courseId: string;
   course: string;
@@ -180,10 +259,43 @@ export interface LiveClass {
   date: string;
   time: string;
   mins: number;
-  rec: string;
   att: number;
   liveActivity?: string;
   startedMinsAgo?: number;
+  startedAtIso?: string;
+  endedAtIso?: string;
+  roomLocked?: boolean;
+  allowStudentMics?: boolean;
+}
+
+export interface AttendanceRecord {
+  id: string;
+  sessionId: string;
+  courseId: string;
+  courseTitle: string;
+  teacherId: string;
+  teacherAcademyId: string;
+  teacherName: string;
+  studentId: string;
+  studentAcademyId: string;
+  studentName: string;
+  joinTime: string;
+  leaveTime?: string;
+  durationSeconds?: number;
+  durationLabel: string;
+  status: 'In Class' | 'Completed';
+  mode?: 'Video' | 'Audio-Only';
+}
+
+export interface ClassroomNotification {
+  id: string;
+  sessionId: string;
+  courseId: string;
+  courseTitle: string;
+  teacherId: string;
+  teacherName: string;
+  startedAt: string;
+  message: string;
 }
 
 export interface Assignment {

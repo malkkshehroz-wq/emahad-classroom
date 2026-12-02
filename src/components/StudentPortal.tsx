@@ -3,15 +3,19 @@ import {
   ArrowRight,
   Award,
   BookOpen,
-  CheckCircle2,
   ClipboardCheck,
+  Eye,
+  EyeOff,
   FileText,
+  Headphones,
   Home,
   Image as ImageIcon,
+  KeyRound,
   Lock,
   MessageSquare,
   Paperclip,
   Plus,
+  Radio,
   Send,
   Settings,
   ShieldCheck,
@@ -21,6 +25,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
+import { evaluatePasswordStrength, isAdminTierRole } from '../authData';
 import { useApp } from '../context/AppContext';
 import { ACCESS_MODULE_LABELS, INITIAL_CERTIFICATES } from '../data';
 import { Assignment, Certificate, RoleModuleAccess } from '../types';
@@ -35,20 +40,24 @@ export const StudentPortal: React.FC = () => {
     teachers,
     courses,
     classes,
+    liveNotifications,
+    dismissLiveNotification,
+    joinLiveClassSession,
     assignments,
     setAssignments,
     chats,
     addToast,
-    setPortal,
-    setActiveClassId,
-    setClassroomReturnPortal,
     toggleEnroll,
     theme,
     setTheme,
+    accounts,
+    changeOwnPassword,
+    identityConfig,
   } = useApp();
 
   const me = students.find((x) => x.id === currentUser?.profileId) || students[0];
-  const isAdminViewer = currentUser?.role === 'admin';
+  const myAccount = accounts.find((a) => a.profileId === me.id && a.role === 'student');
+  const isAdminViewer = isAdminTierRole(currentUser?.role);
   const effectiveAccess = getEffectiveAccess('student', me.id);
   const allowed = (k: keyof RoleModuleAccess) => isAdminViewer || effectiveAccess[k];
 
@@ -57,6 +66,12 @@ export const StudentPortal: React.FC = () => {
   const [quizAns, setQuizAns] = useState<number | null>(null);
   const [certModal, setCertModal] = useState<Certificate | null>(null);
   const [chooseCoursesOpen, setChooseCoursesOpen] = useState(false);
+  const [pwForm, setPwForm] = useState({ currentPw: '', newPw: '', confirmPw: '' });
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
+  const pwStrength = evaluatePasswordStrength(pwForm.newPw, identityConfig.minPasswordLength);
+  const pwBarClass =
+    pwStrength.score <= 1 ? 'bg-[#C3C6BF]' : pwStrength.score === 2 ? 'bg-[#BC984E]' : pwStrength.score === 3 ? 'bg-[#879681]' : 'bg-brand-600';
   const [profileForm, setProfileForm] = useState({
     name: me.name,
     guardian: me.guardian,
@@ -241,37 +256,46 @@ export const StudentPortal: React.FC = () => {
     }
   }, [nav, tab]);
 
-  const joinStudentClass = (classId: string) => {
+  const joinStudentClass = (classId: string, audioOnly = false) => {
     if (!allowed('classroom')) {
       addToast('Classroom access is restricted by Admin');
       return;
     }
-    const targetClass = classes.find((cl) => cl.id === classId);
-    if (!targetClass || (!isAdminViewer && !me.courses.includes(targetClass.courseId))) {
-      addToast('You can only join classrooms for your enrolled courses');
-      return;
+    const res = joinLiveClassSession(classId, { audioOnly });
+    if (!res.ok && res.error) {
+      addToast(res.error);
     }
-    setActiveClassId(classId);
-    setClassroomReturnPortal('student');
-    setPortal('classroom');
   };
+
+  const myLiveClasses = myClasses.filter((cl) => cl.status === 'Live');
+  const myLiveNotifications = liveNotifications.filter(
+    (n) => me.courses.includes(n.courseId) || isAdminViewer
+  );
 
   return (
     <div className="flex min-h-[calc(100vh-64px)]">
-      <aside className="w-60 bg-brand-shell text-white hidden md:flex flex-col p-3 space-y-1 shrink-0">
-        <div className="p-3 mb-2 rounded-2xl bg-white/10">
-          <div className="text-xs text-brand-glow font-bold">STUDENT PORTAL</div>
-          <div className="font-bold text-sm mt-0.5">{me.name}</div>
-          <div className="text-[11px] text-stone-300">
+      <aside className="w-60 bg-brand-shell text-[#ECE6D9] hidden md:flex flex-col p-3 space-y-1 shrink-0 border-e border-white/10">
+        <div className="p-3.5 mb-2 rounded-2xl bg-white/10 border border-white/10">
+          <div className="text-[10px] tracking-wider uppercase text-[#DFC387] font-bold">Student Portal</div>
+          <div className="font-bold text-sm mt-0.5 text-white">{me.name}</div>
+          <div className="text-[11px] text-[#ECE6D9]/75">
             {me.city}, {me.country}
           </div>
+          {myAccount && (
+            <div className="mt-2.5 pt-2 border-t border-white/15 flex flex-wrap items-center gap-1.5 text-[10px]">
+              <span className="px-2 py-0.5 rounded-md bg-white/15 font-mono font-semibold text-[#DFC387]">
+                {myAccount.academyId}
+              </span>
+              <span className="text-[#ECE6D9]/75 truncate">@{myAccount.username}</span>
+            </div>
+          )}
         </div>
         {nav.map((item) => (
           <button
             key={item.key}
             onClick={() => setTab(item.key)}
             className={`w-full flex items-center gap-2.5 text-start px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-              tab === item.key ? 'bg-brand-700 text-white' : 'hover:bg-white/10 text-stone-300'
+              tab === item.key ? 'bg-[#BC984E] text-[#FAF8F4] shadow-xs' : 'hover:bg-white/10 text-[#ECE6D9]/90'
             }`}
           >
             {item.icon}
@@ -286,8 +310,8 @@ export const StudentPortal: React.FC = () => {
             <button
               key={item.key}
               onClick={() => setTab(item.key)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap ${
-                tab === item.key ? 'bg-brand-700 text-white' : 'bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800'
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap ${
+                tab === item.key ? 'bg-brand-600 text-white' : 'bg-white dark:bg-[#33312E] border border-[#C3C6BF] dark:border-[#4D4A45]'
               }`}
             >
               {item.icon}
@@ -296,43 +320,108 @@ export const StudentPortal: React.FC = () => {
           ))}
         </div>
 
+        {allowed('classroom') && (myLiveClasses.length > 0 || myLiveNotifications.length > 0) && (
+          <div className="space-y-2">
+            {myLiveClasses.map((cl) => {
+              const matchingNotif = myLiveNotifications.find((n) => n.sessionId === cl.id);
+              return (
+                <div
+                  key={cl.id}
+                  className="bg-[#FFF6F6] dark:bg-[#3E2727] text-[#33312E] dark:text-[#ECE6D9] border border-[#F2C6C6] dark:border-[#6E3D3D] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs shadow-sm"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-[#FDECEC] dark:bg-[#523030] border border-[#F2BCBC] dark:border-[#7B4444] text-[#C64545] dark:text-[#F5A8A8] flex items-center justify-center shrink-0">
+                      <Radio className="w-4 h-4" strokeWidth={1.75} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#FDECEC] dark:bg-[#523030] text-[10px] font-bold tracking-wider uppercase text-[#B83B3E] dark:text-[#F7B5B5]">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#E56B6F]" />
+                          Live Now
+                        </span>
+                        <span className="text-[#C3C6BF]">·</span>
+                        <span className="font-bold text-sm text-[#33312E] dark:text-white truncate">{cl.course}</span>
+                      </div>
+                      <div className="text-[#66625C] dark:text-[#C3C6BF] truncate mt-0.5">
+                        {matchingNotif?.message || `${cl.teacher} is conducting a live classroom session.`}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => joinStudentClass(cl.id, true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-[#ECE6D9] dark:bg-[#33312E] dark:hover:bg-[#3D3A36] border border-[#C3C6BF] dark:border-[#524E49] text-[#33312E] dark:text-[#ECE6D9] font-semibold transition"
+                    >
+                      <Headphones className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      <span>Audio</span>
+                    </button>
+                    <Btn size="sm" variant="primary" onClick={() => joinStudentClass(cl.id)}>
+                      <Video className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      JOIN NOW
+                    </Btn>
+                    {matchingNotif && (
+                      <button
+                        type="button"
+                        onClick={() => dismissLiveNotification(matchingNotif.id)}
+                        aria-label="Dismiss notification"
+                        className="p-1.5 rounded-lg text-[#66625C] hover:text-[#33312E] hover:bg-[#FDECEC] dark:text-[#C3C6BF] dark:hover:text-white transition"
+                      >
+                        <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {tab === 'dashboard' && (
           <div className="space-y-6">
-            <div className="bg-gradient-to-r from-brand-800 to-brand-shell text-white p-6 rounded-3xl flex flex-wrap justify-between items-center gap-4">
+            <div className="bg-white dark:bg-[#33312E] border border-[#C3C6BF] dark:border-[#4D4A45] p-6 rounded-2xl flex flex-wrap justify-between items-center gap-4">
               <div>
-                <Badge variant="gold">{nextJoinableClass ? `${nextJoinableClass.status} · Enrolled Course` : 'Select Your Course'}</Badge>
-                <h1 className="text-2xl font-extrabold mt-2">Welcome back, {me.name}</h1>
-                <p className="text-xs text-brand-100 mt-1">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-brand-600 dark:text-[#DFC387]">
                   {nextJoinableClass
-                    ? `Your Classroom: ${nextJoinableClass.title} (${nextJoinableClass.teacher})`
+                    ? nextJoinableClass.status === 'Live'
+                      ? 'Active Classroom Ready'
+                      : `${nextJoinableClass.status} · Enrolled Course`
+                    : 'Course Selection'}
+                </div>
+                <h1 className="text-2xl font-bold tracking-tight text-[#33312E] dark:text-[#ECE6D9] mt-1">
+                  Welcome back, {me.name}
+                </h1>
+                <p className="text-xs text-[#66625C] dark:text-[#C3C6BF] mt-1">
+                  {nextJoinableClass
+                    ? `${nextJoinableClass.title} · ${nextJoinableClass.teacher}`
                     : 'Choose your course in My Courses to unlock your dedicated classroom.'}
                 </p>
               </div>
               {!allowed('classroom') ? (
                 <Badge variant="neutral">
-                  <Lock className="w-3.5 h-3.5" />
+                  <Lock className="w-3.5 h-3.5" strokeWidth={1.75} />
                   Classroom Restricted by Admin
                 </Badge>
               ) : nextJoinableClass ? (
-                <Btn variant="gold" size="lg" onClick={() => joinStudentClass(nextJoinableClass.id)}>
-                  <span>Join My Classroom Now</span>
-                  <ArrowRight className="w-4 h-4" />
+                <Btn variant="primary" size="lg" onClick={() => joinStudentClass(nextJoinableClass.id)}>
+                  <span>{nextJoinableClass.status === 'Live' ? 'JOIN NOW' : 'Enter Class Schedule'}</span>
+                  <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
                 </Btn>
               ) : (
-                <Btn variant="gold" size="lg" onClick={() => setTab('courses')}>
+                <Btn variant="primary" size="lg" onClick={() => setTab('courses')}>
                   <span>Choose Your Course</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
                 </Btn>
               )}
             </div>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <StatCard label="Enrolled Courses" value={`${me.courses.length} Active`} delta={`${myTeachers.length} assigned teachers`} icon={<BookOpen className="w-5 h-5" />} />
-              <StatCard label="My Teachers" value={myTeachers.length} delta="Assigned by Academy & Courses" icon={<Users className="w-5 h-5" />} />
-              <StatCard label="Attendance Rate" value={`${me.attendance}%`} delta="Top 5% in cohort" icon={<CheckCircle2 className="w-5 h-5" />} />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <StatCard label="Enrolled Courses" value={`${me.courses.length} Active`} delta={`${myTeachers.length} assigned teachers`} icon={<BookOpen className="w-4 h-4" strokeWidth={1.75} />} />
+              <StatCard label="My Teachers" value={myTeachers.length} delta="Assigned by Academy & Courses" icon={<Users className="w-4 h-4" strokeWidth={1.75} />} />
               <StatCard
                 label="Pending Assignments"
                 value={allowed('assignments') ? myAssignments.filter((a) => a.status === 'Pending').length : 'Restricted'}
-                icon={<ClipboardCheck className="w-5 h-5" />}
+                delta="Submitted work & reviews"
+                icon={<ClipboardCheck className="w-4 h-4" strokeWidth={1.75} />}
                 accent="gold"
               />
             </div>
@@ -418,7 +507,20 @@ export const StudentPortal: React.FC = () => {
                 </div>
                 <div>
                   <h2 className="text-xl font-extrabold">{me.name}</h2>
-                  <p className="text-brand-600 dark:text-brand-300 font-semibold">{me.email}</p>
+                  {myAccount && (
+                    <div className="flex flex-wrap items-center gap-2 mt-1">
+                      <Badge variant="camel">
+                        <span className="font-mono">{myAccount.academyId}</span>
+                      </Badge>
+                      <span className="text-[11px] text-stone-500 font-mono">@{myAccount.username}</span>
+                      {myAccount.virtualEmail && (
+                        <span className="text-[11px] text-stone-500">{myAccount.virtualEmail} (Identity address)</span>
+                      )}
+                    </div>
+                  )}
+                  <p className="text-brand-600 dark:text-brand-300 font-semibold mt-0.5">
+                    {me.email || 'No personal email required'}
+                  </p>
                   <p className="text-stone-500">Joined {me.joined} · Status: {me.status}</p>
                 </div>
               </div>
@@ -509,25 +611,22 @@ export const StudentPortal: React.FC = () => {
               </div>
             ) : (
               <div className="grid md:grid-cols-2 gap-5">
-                {myCourses.map((c, idx) => {
+                {myCourses.map((c) => {
                   const courseClass =
                     myClasses.find((cl) => cl.courseId === c.id && cl.status === 'Live') ||
                     myClasses.find((cl) => cl.courseId === c.id);
                   return (
-                    <div key={c.id} className="bg-white dark:bg-stone-900 p-5 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-3 flex flex-col justify-between">
+                    <div key={c.id} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3 flex flex-col justify-between">
                       <div className="space-y-3">
                         <div className="flex justify-between items-center">
                           <Badge variant="camel">{c.category}</Badge>
-                          <span className="text-xs font-bold tabular-nums">{Math.max(40, 82 - idx * 8)}% Complete</span>
+                          <span className="text-[11px] text-slate-500 font-medium">{(c.books || []).length} Books</span>
                         </div>
-                        <div className="font-bold text-base">{c.title}</div>
-                        <div className="h-2 bg-stone-100 dark:bg-stone-800 rounded-full overflow-hidden">
-                          <div className="h-full bg-brand-700" style={{ width: `${Math.max(40, 82 - idx * 8)}%` }}></div>
-                        </div>
-                        <div className="text-xs text-stone-500 flex flex-wrap items-center gap-2">
+                        <div className="font-bold text-base text-slate-900 dark:text-white">{c.title}</div>
+                        <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
                           <span className="inline-flex items-center gap-1">
-                            <Users className="w-3.5 h-3.5 text-brand-600" />
-                            Lead Scholar: <strong className="text-stone-700 dark:text-stone-200">{c.teacherName}</strong>
+                            <Users className="w-3.5 h-3.5 text-brand-600" strokeWidth={1.75} />
+                            Lead Scholar: <strong className="text-slate-700 dark:text-slate-200">{c.teacherName}</strong>
                           </span>
                           <span>· {c.schedule}</span>
                         </div>
@@ -564,10 +663,14 @@ export const StudentPortal: React.FC = () => {
                         >
                           Remove Course
                         </Btn>
-                        {allowed('classroom') && courseClass && (
-                          <Btn size="sm" onClick={() => joinStudentClass(courseClass.id)}>
-                            <Video className="w-3.5 h-3.5" />
-                            Join Classroom
+                        {allowed('classroom') && courseClass && courseClass.status !== 'Completed' && (
+                          <Btn
+                            size="sm"
+                            variant={courseClass.status === 'Live' ? 'primary' : 'outline'}
+                            onClick={() => joinStudentClass(courseClass.id)}
+                          >
+                            {courseClass.status === 'Live' ? <Radio className="w-3.5 h-3.5" /> : <Video className="w-3.5 h-3.5" />}
+                            {courseClass.status === 'Live' ? 'JOIN NOW' : 'Enter Classroom'}
                           </Btn>
                         )}
                       </div>
@@ -665,9 +768,9 @@ export const StudentPortal: React.FC = () => {
         {tab === 'classes' && (
           <div className="space-y-4">
             <div>
-              <h2 className="text-xl font-extrabold">My Enrolled Classrooms ({myClasses.length})</h2>
+              <h2 className="text-xl font-extrabold">My Classes ({myClasses.length})</h2>
               <p className="text-xs text-stone-500">
-                Only live, upcoming, and recorded classrooms for your decided courses appear here.
+                Enrolled courses and assigned teachers. When your teacher starts a live class, JOIN NOW appears automatically.
               </p>
             </div>
             {myClasses.length === 0 ? (
@@ -682,24 +785,37 @@ export const StudentPortal: React.FC = () => {
                 {myClasses.map((cl) => (
                   <div
                     key={cl.id}
-                    className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-800 flex flex-wrap justify-between items-center gap-3 text-xs"
+                    className={`bg-white dark:bg-slate-900 p-4 rounded-2xl border flex flex-wrap justify-between items-center gap-3 text-xs ${
+                      cl.status === 'Live'
+                        ? 'border-brand-500/60 dark:border-brand-500/50'
+                        : 'border-slate-200 dark:border-slate-800'
+                    }`}
                   >
                     <div>
-                      <div className="font-bold text-sm">{cl.title}</div>
-                      <div className="text-stone-500">
-                        {cl.course} {cl.bookTitle ? `· Book: ${cl.bookTitle}` : ''} · {cl.teacher} · {cl.date} {cl.time} ({cl.mins} mins)
+                      <div className="font-bold text-sm text-slate-900 dark:text-white">{cl.title}</div>
+                      <div className="text-slate-500">
+                        {cl.course} {cl.bookTitle ? `· Book: ${cl.bookTitle}` : ''} · Teacher: {cl.teacher} · {cl.date} {cl.time} ({cl.mins} mins)
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Badge variant={cl.status === 'Live' ? 'red' : cl.status === 'Upcoming' ? 'gold' : 'camel'}>{cl.status}</Badge>
-                      {cl.status !== 'Completed' ? (
-                        <Btn size="sm" onClick={() => joinStudentClass(cl.id)}>
-                          Join My Class
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant={cl.status === 'Live' ? 'camel' : cl.status === 'Upcoming' ? 'gold' : 'neutral'}>{cl.status}</Badge>
+                      {cl.status === 'Live' ? (
+                        <>
+                          <Btn size="sm" variant="outline" onClick={() => joinStudentClass(cl.id, true)}>
+                            <Headphones className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            Audio-Only
+                          </Btn>
+                          <Btn size="sm" onClick={() => joinStudentClass(cl.id)}>
+                            <Video className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            JOIN NOW
+                          </Btn>
+                        </>
+                      ) : cl.status === 'Upcoming' ? (
+                        <Btn size="sm" variant="outline" onClick={() => joinStudentClass(cl.id)}>
+                          Waiting Room
                         </Btn>
                       ) : (
-                        <Btn size="sm" variant="outline" onClick={() => addToast('Recorded HD replay opened (Demo)')}>
-                          Watch Recording
-                        </Btn>
+                        <Badge variant="neutral">Session Ended</Badge>
                       )}
                     </div>
                   </div>
@@ -800,7 +916,6 @@ export const StudentPortal: React.FC = () => {
                   <input
                     value={uploadForm.title}
                     onChange={(e) => setUploadForm((prev) => ({ ...prev, title: e.target.value }))}
-                    placeholder="e.g. Week 4 Irab Worksheet / Written Homework"
                     className="w-full mt-1 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                   />
                 </div>
@@ -812,7 +927,6 @@ export const StudentPortal: React.FC = () => {
                   rows={2}
                   value={uploadForm.studentNote}
                   onChange={(e) => setUploadForm((prev) => ({ ...prev, studentNote: e.target.value }))}
-                  placeholder="Write any explanation or question for your scholar along with your file..."
                   className="w-full mt-1 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                 />
               </div>
@@ -1034,27 +1148,152 @@ export const StudentPortal: React.FC = () => {
         )}
 
         {tab === 'settings' && (
-          <div className="bg-white dark:bg-stone-900 p-6 rounded-2xl border border-stone-200 dark:border-stone-800 max-w-3xl space-y-5 text-xs">
-            <h2 className="text-xl font-extrabold">Student Display & Portal Preferences</h2>
-            <div className="flex items-center justify-between p-3 rounded-xl bg-stone-50 dark:bg-stone-800">
-              <span className="font-semibold">Display Mode (Light / Dark)</span>
-              <div className="flex gap-2">
-                <Btn size="sm" variant={theme === 'light' ? 'primary' : 'outline'} onClick={() => setTheme('light')}>
-                  Light
-                </Btn>
-                <Btn size="sm" variant={theme === 'dark' ? 'primary' : 'outline'} onClick={() => setTheme('dark')}>
-                  Dark
-                </Btn>
+          <div className="space-y-6 max-w-3xl">
+            <div className="bg-white dark:bg-stone-900 p-6 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-brand-700 dark:text-brand-300" />
+                  <h2 className="text-lg font-extrabold">ID & Password Security</h2>
+                </div>
+                {myAccount && (
+                  <Badge variant="camel">
+                    <span className="font-mono">{myAccount.academyId}</span>
+                  </Badge>
+                )}
               </div>
+
+              {myAccount && (
+                <div className="grid sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-stone-50 dark:bg-stone-800">
+                  <div>
+                    <div className="text-stone-500">Username</div>
+                    <div className="font-mono font-bold mt-0.5">@{myAccount.username}</div>
+                  </div>
+                  <div>
+                    <div className="text-stone-500">Virtual Email</div>
+                    <div className="font-bold mt-0.5 truncate">{myAccount.virtualEmail || 'Not assigned'}</div>
+                  </div>
+                  <div>
+                    <div className="text-stone-500">Session Timeout / Last Login</div>
+                    <div className="font-bold mt-0.5">
+                      {identityConfig.sessionTimeoutMinutes} mins · {myAccount.lastLoginAt ? new Date(myAccount.lastLoginAt).toLocaleDateString() : 'Active'}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {isAdminViewer && currentUser?.profileId !== me.id ? (
+                <div className="p-3 rounded-xl bg-brand-50 dark:bg-brand-950/30 border border-brand-200 dark:border-brand-800 text-stone-600 dark:text-stone-300">
+                  Viewing as Academy Administrator. Reset or suspend this student's credentials from Admin Panel → Users & IDs.
+                </div>
+              ) : myAccount ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (pwForm.newPw !== pwForm.confirmPw) {
+                      addToast('New password and confirmation do not match');
+                      return;
+                    }
+                    const res = changeOwnPassword(myAccount.id, pwForm.currentPw, pwForm.newPw);
+                    addToast(res.ok ? 'Password updated securely' : res.error || 'Could not update password');
+                    if (res.ok) {
+                      setPwForm({ currentPw: '', newPw: '', confirmPw: '' });
+                    }
+                  }}
+                  className="space-y-3"
+                >
+                  <div className="grid sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="font-bold block mb-1">Current Password</label>
+                      <div className="relative">
+                        <input
+                          required
+                          type={showCurrentPw ? 'text' : 'password'}
+                          value={pwForm.currentPw}
+                          onChange={(e) => setPwForm((p) => ({ ...p, currentPw: e.target.value }))}
+                          className="w-full pe-9 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowCurrentPw((v) => !v)}
+                          aria-label="Toggle current password"
+                          className="absolute end-2.5 top-2.5 text-stone-400 hover:text-stone-700"
+                        >
+                          {showCurrentPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="font-bold block mb-1">New Password (min {identityConfig.minPasswordLength} chars)</label>
+                      <div className="relative">
+                        <input
+                          required
+                          type={showNewPw ? 'text' : 'password'}
+                          value={pwForm.newPw}
+                          onChange={(e) => setPwForm((p) => ({ ...p, newPw: e.target.value }))}
+                          className="w-full pe-9 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowNewPw((v) => !v)}
+                          aria-label="Toggle new password"
+                          className="absolute end-2.5 top-2.5 text-stone-400 hover:text-stone-700"
+                        >
+                          {showNewPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="font-bold block mb-1">Confirm New Password</label>
+                      <input
+                        required
+                        type={showNewPw ? 'text' : 'password'}
+                        value={pwForm.confirmPw}
+                        onChange={(e) => setPwForm((p) => ({ ...p, confirmPw: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                      />
+                    </div>
+                  </div>
+                  {pwForm.newPw && (
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] text-stone-500">
+                        <span>Password Strength</span>
+                        <span className="font-bold">{pwStrength.label}</span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-stone-200 dark:bg-stone-700 overflow-hidden">
+                        <div className={`h-full transition-all ${pwBarClass}`} style={{ width: `${(pwStrength.score / 4) * 100}%` }} />
+                      </div>
+                    </div>
+                  )}
+                  <Btn type="submit" size="sm">
+                    <Lock className="w-3.5 h-3.5" />
+                    Update My Password
+                  </Btn>
+                </form>
+              ) : null}
             </div>
-            <ThemeColorPicker />
-            <div className="space-y-2">
-              {['Send lecture reminders 15 mins before session', 'Notify when graded assignment feedback is posted'].map((l) => (
-                <label key={l} className="flex justify-between p-3 rounded-xl bg-stone-50 dark:bg-stone-800">
-                  <span>{l}</span>
-                  <input type="checkbox" defaultChecked className="accent-brand-700" />
-                </label>
-              ))}
+
+            <div className="bg-white dark:bg-stone-900 p-6 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-5 text-xs">
+              <h2 className="text-xl font-extrabold">Student Display & Portal Preferences</h2>
+              <div className="flex items-center justify-between p-3 rounded-xl bg-stone-50 dark:bg-stone-800">
+                <span className="font-semibold">Display Mode (Light / Dark)</span>
+                <div className="flex gap-2">
+                  <Btn size="sm" variant={theme === 'light' ? 'primary' : 'outline'} onClick={() => setTheme('light')}>
+                    Light
+                  </Btn>
+                  <Btn size="sm" variant={theme === 'dark' ? 'primary' : 'outline'} onClick={() => setTheme('dark')}>
+                    Dark
+                  </Btn>
+                </div>
+              </div>
+              <ThemeColorPicker />
+              <div className="space-y-2">
+                {['Send lecture reminders 15 mins before session', 'Notify when graded assignment feedback is posted'].map((l) => (
+                  <label key={l} className="flex justify-between p-3 rounded-xl bg-stone-50 dark:bg-stone-800">
+                    <span>{l}</span>
+                    <input type="checkbox" defaultChecked className="accent-brand-700" />
+                  </label>
+                ))}
+              </div>
             </div>
           </div>
         )}
