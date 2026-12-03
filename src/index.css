@@ -2,87 +2,87 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --brand-50: #F5F2EB;
+  --brand-50: #FAF8F3;
   --brand-100: #ECE6D9;
-  --brand-200: #D8DBD3;
-  --brand-300: #C3C6BF;
+  --brand-200: #DFD7C6;
+  --brand-300: #C8C1B4;
   --brand-400: #BC984E;
-  --brand-500: #879681;
-  --brand-600: #23645C;
-  --brand-700: #1C504A;
-  --brand-800: #163E39;
+  --brand-500: #A88440;
+  --brand-600: #9C7835;
+  --brand-700: #85642B;
+  --brand-800: #6B5022;
   --brand-900: #33312E;
-  --brand-950: #282624;
-  --brand-glow: #DFC387;
-  --brand-shell: #23645C;
+  --brand-950: #2E2B27;
+  --brand-glow: #E3CA94;
+  --brand-shell: #3D3832;
   --brand-stage: #ECE6D9;
   --brand-stage-deep: #33312E;
-  --brand-grid-a: rgba(35, 100, 92, 0.12);
-  --brand-grid-b: rgba(188, 152, 78, 0.14);
-  --brand-scroll: rgba(135, 150, 129, 0.55);
+  --brand-grid-a: rgba(188, 152, 78, 0.14);
+  --brand-grid-b: rgba(138, 128, 114, 0.12);
+  --brand-scroll: rgba(188, 152, 78, 0.5);
 }
 
-:root[data-color="teal-sand"] {
-  --brand-50: #F4F5F1;
-  --brand-100: #ECE6D9;
-  --brand-200: #D7DDD3;
-  --brand-300: #C3C6BF;
-  --brand-400: #BC984E;
-  --brand-500: #879681;
-  --brand-600: #5E6F58;
-  --brand-700: #4C5B47;
-  --brand-800: #3B4737;
-  --brand-900: #33312E;
-  --brand-950: #272623;
-  --brand-glow: #DFC387;
-  --brand-shell: #5E6F58;
-  --brand-stage: #ECE6D9;
-  --brand-stage-deep: #33312E;
-  --brand-grid-a: rgba(135, 150, 129, 0.16);
-  --brand-grid-b: rgba(188, 152, 78, 0.12);
-  --brand-scroll: rgba(135, 150, 129, 0.55);
+:root[data-color="pewter-sand"] {
+  --brand-50: #F4F5F6;
+  --brand-100: #E9EBEC;
+  --brand-200: #D7DADF;
+  --brand-300: #B9BEC2;
+  --brand-400: #C8B69E;
+  --brand-500: #878B8E;
+  --brand-600: #707477;
+  --brand-700: #595D60;
+  --brand-800: #45484B;
+  --brand-900: #323537;
+  --brand-950: #282A2C;
+  --brand-glow: #E2D5C3;
+  --brand-shell: #53575A;
+  --brand-stage: #E9EBEC;
+  --brand-stage-deep: #323537;
+  --brand-grid-a: rgba(112, 116, 119, 0.13);
+  --brand-grid-b: rgba(200, 182, 158, 0.18);
+  --brand-scroll: rgba(112, 116, 119, 0.45);
 }
 
-:root[data-color="sand-sage"] {
-  --brand-50: #F8F4EC;
-  --brand-100: #ECE6D9;
-  --brand-200: #DED3BA;
-  --brand-300: #C3C6BF;
-  --brand-400: #BC984E;
-  --brand-500: #A5833F;
-  --brand-600: #8C6D32;
-  --brand-700: #735827;
-  --brand-800: #59441E;
-  --brand-900: #33312E;
-  --brand-950: #272522;
-  --brand-glow: #ECE6D9;
-  --brand-shell: #33312E;
-  --brand-stage: #ECE6D9;
-  --brand-stage-deep: #2B2926;
-  --brand-grid-a: rgba(188, 152, 78, 0.16);
-  --brand-grid-b: rgba(135, 150, 129, 0.12);
-  --brand-scroll: rgba(188, 152, 78, 0.45);
+:root[data-color="mauve-pearl"] {
+  --brand-50: #F8F5F7;
+  --brand-100: #EDE7EC;
+  --brand-200: #DDD3DB;
+  --brand-300: #C4B7C2;
+  --brand-400: #C7A98B;
+  --brand-500: #A497A2;
+  --brand-600: #90848E;
+  --brand-700: #756A73;
+  --brand-800: #5C525A;
+  --brand-900: #363035;
+  --brand-950: #2B262A;
+  --brand-glow: #E5D1BE;
+  --brand-shell: #5F545D;
+  --brand-stage: #EDE7EC;
+  --brand-stage-deep: #363035;
+  --brand-grid-a: rgba(144, 132, 142, 0.14);
+  --brand-grid-b: rgba(199, 169, 139, 0.16);
+  --brand-scroll: rgba(144, 132, 142, 0.48);
 }
 
-:root[data-color="graphite"] {
-  --brand-50: #F5F4F0;
-  --brand-100: #ECE6D9;
-  --brand-200: #D7D8D3;
-  --brand-300: #C3C6BF;
-  --brand-400: #BC984E;
-  --brand-500: #879681;
-  --brand-600: #4A4843;
-  --brand-700: #3D3B37;
-  --brand-800: #33312E;
-  --brand-900: #33312E;
-  --brand-950: #262522;
-  --brand-glow: #ECE6D9;
-  --brand-shell: #33312E;
-  --brand-stage: #ECE6D9;
-  --brand-stage-deep: #2B2926;
-  --brand-grid-a: rgba(51, 49, 46, 0.12);
-  --brand-grid-b: rgba(195, 198, 191, 0.25);
-  --brand-scroll: rgba(51, 49, 46, 0.38);
+:root[data-color="oxford-brass"] {
+  --brand-50: #F3F6F9;
+  --brand-100: #E6ECF2;
+  --brand-200: #CFD9E3;
+  --brand-300: #9FB2C4;
+  --brand-400: #C9AA71;
+  --brand-500: #4A6F8C;
+  --brand-600: #2D4F6A;
+  --brand-700: #233F56;
+  --brand-800: #1B3144;
+  --brand-900: #252E36;
+  --brand-950: #1D242B;
+  --brand-glow: #E5CFA2;
+  --brand-shell: #2D4F6A;
+  --brand-stage: #E6ECF2;
+  --brand-stage-deep: #252E36;
+  --brand-grid-a: rgba(45, 79, 106, 0.13);
+  --brand-grid-b: rgba(201, 170, 113, 0.16);
+  --brand-scroll: rgba(45, 79, 106, 0.45);
 }
 
 @theme inline {

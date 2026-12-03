@@ -71,7 +71,7 @@ export const StudentPortal: React.FC = () => {
   const [showNewPw, setShowNewPw] = useState(false);
   const pwStrength = evaluatePasswordStrength(pwForm.newPw, identityConfig.minPasswordLength);
   const pwBarClass =
-    pwStrength.score <= 1 ? 'bg-[#C3C6BF]' : pwStrength.score === 2 ? 'bg-[#BC984E]' : pwStrength.score === 3 ? 'bg-[#879681]' : 'bg-brand-600';
+    pwStrength.score <= 1 ? 'bg-[#C8C1B4]' : pwStrength.score === 2 ? 'bg-[#DFC387]' : pwStrength.score === 3 ? 'bg-[#BC984E]' : 'bg-brand-600';
   const [profileForm, setProfileForm] = useState({
     name: me.name,
     guardian: me.guardian,
@@ -295,7 +295,7 @@ export const StudentPortal: React.FC = () => {
             key={item.key}
             onClick={() => setTab(item.key)}
             className={`w-full flex items-center gap-2.5 text-start px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-              tab === item.key ? 'bg-[#BC984E] text-[#FAF8F4] shadow-xs' : 'hover:bg-white/10 text-[#ECE6D9]/90'
+              tab === item.key ? 'bg-brand-400 text-[#FAF8F4] shadow-xs' : 'hover:bg-white/10 text-[#ECE6D9]/90'
             }`}
           >
             {item.icon}
@@ -616,17 +616,17 @@ export const StudentPortal: React.FC = () => {
                     myClasses.find((cl) => cl.courseId === c.id && cl.status === 'Live') ||
                     myClasses.find((cl) => cl.courseId === c.id);
                   return (
-                    <div key={c.id} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3 flex flex-col justify-between">
+                    <div key={c.id} className="bg-white dark:bg-[#33312E] p-5 rounded-2xl border border-[#C3C6BF] dark:border-[#4D4A45] space-y-3 flex flex-col justify-between">
                       <div className="space-y-3">
                         <div className="flex justify-between items-center">
                           <Badge variant="camel">{c.category}</Badge>
-                          <span className="text-[11px] text-slate-500 font-medium">{(c.books || []).length} Books</span>
+                          <span className="text-[11px] text-[#66625C] dark:text-[#C3C6BF] font-medium">{(c.books || []).length} Books</span>
                         </div>
-                        <div className="font-bold text-base text-slate-900 dark:text-white">{c.title}</div>
-                        <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
+                        <div className="font-bold text-base text-[#33312E] dark:text-[#ECE6D9]">{c.title}</div>
+                        <div className="text-xs text-[#66625C] dark:text-[#C3C6BF] flex flex-wrap items-center gap-2">
                           <span className="inline-flex items-center gap-1">
                             <Users className="w-3.5 h-3.5 text-brand-600" strokeWidth={1.75} />
-                            Lead Scholar: <strong className="text-slate-700 dark:text-slate-200">{c.teacherName}</strong>
+                            Lead Scholar: <strong className="text-[#33312E] dark:text-[#ECE6D9]">{c.teacherName}</strong>
                           </span>
                           <span>· {c.schedule}</span>
                         </div>
@@ -785,20 +785,20 @@ export const StudentPortal: React.FC = () => {
                 {myClasses.map((cl) => (
                   <div
                     key={cl.id}
-                    className={`bg-white dark:bg-slate-900 p-4 rounded-2xl border flex flex-wrap justify-between items-center gap-3 text-xs ${
+                    className={`bg-white dark:bg-[#33312E] p-4 rounded-2xl border flex flex-wrap justify-between items-center gap-3 text-xs ${
                       cl.status === 'Live'
-                        ? 'border-brand-500/60 dark:border-brand-500/50'
-                        : 'border-slate-200 dark:border-slate-800'
+                        ? 'border-[#F2BCBC] dark:border-[#6E3838]'
+                        : 'border-[#C3C6BF] dark:border-[#4D4A45]'
                     }`}
                   >
                     <div>
-                      <div className="font-bold text-sm text-slate-900 dark:text-white">{cl.title}</div>
-                      <div className="text-slate-500">
+                      <div className="font-bold text-sm text-[#33312E] dark:text-[#ECE6D9]">{cl.title}</div>
+                      <div className="text-[#66625C] dark:text-[#C3C6BF]">
                         {cl.course} {cl.bookTitle ? `· Book: ${cl.bookTitle}` : ''} · Teacher: {cl.teacher} · {cl.date} {cl.time} ({cl.mins} mins)
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant={cl.status === 'Live' ? 'camel' : cl.status === 'Upcoming' ? 'gold' : 'neutral'}>{cl.status}</Badge>
+                      <Badge variant={cl.status === 'Live' ? 'red' : cl.status === 'Upcoming' ? 'gold' : 'neutral'}>{cl.status}</Badge>
                       {cl.status === 'Live' ? (
                         <>
                           <Btn size="sm" variant="outline" onClick={() => joinStudentClass(cl.id, true)}>

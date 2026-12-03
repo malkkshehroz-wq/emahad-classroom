@@ -300,17 +300,17 @@ export const PublicSite: React.FC = () => {
         setSelectedCourseId(c.id);
         navigate('/course-details');
       }}
-      className={`bg-white dark:bg-stone-900 rounded-3xl border-2 border-amber-400/90 dark:border-brand-400/80 shadow-sm hover:shadow-lg transition p-7 cursor-pointer flex ${
+      className={`bg-white dark:bg-[#33312E] rounded-3xl border-2 border-[#BC984E] shadow-sm hover:shadow-lg transition p-7 cursor-pointer flex ${
         viewMode === 'list' && route === '/courses'
           ? 'flex-col md:flex-row items-center justify-between gap-6 text-center md:text-start'
           : 'flex-col justify-between items-center text-center gap-6'
       }`}
     >
       <div className="space-y-3 w-full">
-        <h3 className="text-xl font-extrabold text-stone-900 dark:text-white leading-snug">
+        <h3 className="text-xl font-extrabold text-[#33312E] dark:text-[#ECE6D9] leading-snug">
           {c.title}
         </h3>
-        <div className="space-y-1.5 text-sm text-stone-600 dark:text-stone-300">
+        <div className="space-y-1.5 text-sm text-[#5A5752] dark:text-[#C3C6BF]">
           <div>{c.teacherName}</div>
           <div>
             {(c.books || []).length} Book{(c.books || []).length === 1 ? '' : 's'}
@@ -328,7 +328,7 @@ export const PublicSite: React.FC = () => {
             setSelectedCourseId(c.id);
             navigate('/course-details');
           }}
-          className="rounded-full border-2 border-amber-400/90 dark:border-brand-400/80 px-6 py-2 text-xs font-bold text-stone-900 dark:text-white hover:bg-amber-50 dark:hover:bg-stone-800 transition whitespace-nowrap"
+          className="rounded-full border-2 border-[#BC984E] px-6 py-2 text-xs font-bold text-[#33312E] dark:text-[#ECE6D9] hover:bg-[#ECE6D9] dark:hover:bg-[#3D3A36] transition whitespace-nowrap"
         >
           View Books
         </button>
@@ -342,7 +342,7 @@ export const PublicSite: React.FC = () => {
               openEnrollDrawer([c.id]);
             }
           }}
-          className="rounded-full bg-brand-700 hover:bg-brand-800 text-white px-5 py-2 text-xs font-bold transition whitespace-nowrap inline-flex items-center gap-1"
+          className="rounded-full bg-brand-600 hover:bg-brand-700 text-[#FAF8F4] px-5 py-2 text-xs font-bold transition whitespace-nowrap inline-flex items-center gap-1"
         >
           {currentUser?.role === 'student' && enrolledIds.includes(c.id) ? (
             <>
@@ -373,8 +373,8 @@ export const PublicSite: React.FC = () => {
           Back to Courses
         </button>
 
-        {/* Dark Header Band Matching Card Layout */}
-        <div className="rounded-3xl bg-brand-950 text-white px-6 pt-12 pb-20 text-center shadow-xl space-y-4">
+        {/* Pine Teal Header Band Matching Card Layout */}
+        <div className="rounded-3xl bg-brand-600 text-white px-6 pt-12 pb-20 text-center shadow-xl space-y-4">
           <h1 className="text-3xl md:text-4xl font-extrabold text-white max-w-3xl mx-auto leading-tight">
             {c.title}
           </h1>
@@ -417,13 +417,13 @@ export const PublicSite: React.FC = () => {
         {/* Clean White Gold-Bordered Book Cards */}
         <div className="-mt-14 px-2 sm:px-6 relative z-10">
           {courseBooks.length === 0 ? (
-            <div className="bg-white dark:bg-stone-900 rounded-3xl border-2 border-amber-400/90 dark:border-brand-400/80 shadow-lg p-10 text-center space-y-3 max-w-xl mx-auto">
-              <div className="text-xl font-extrabold text-stone-900 dark:text-white">{c.title}</div>
-              <p className="text-sm text-stone-500">Books for this course can be added from Admin Panel → Courses.</p>
+            <div className="bg-white dark:bg-[#33312E] rounded-3xl border-2 border-[#BC984E] shadow-lg p-10 text-center space-y-3 max-w-xl mx-auto">
+              <div className="text-xl font-extrabold text-[#33312E] dark:text-[#ECE6D9]">{c.title}</div>
+              <p className="text-sm text-[#66625C] dark:text-[#C3C6BF]">Books for this course can be added from Admin Panel → Courses.</p>
               <button
                 type="button"
                 onClick={() => openEnrollDrawer([c.id])}
-                className="rounded-full border-2 border-amber-400/90 dark:border-brand-400/80 px-6 py-2 text-xs font-bold text-stone-900 dark:text-white hover:bg-amber-50 dark:hover:bg-stone-800 transition"
+                className="rounded-full border-2 border-[#BC984E] px-6 py-2 text-xs font-bold text-[#33312E] dark:text-[#ECE6D9] hover:bg-[#ECE6D9] dark:hover:bg-[#3D3A36] transition"
               >
                 Enroll Now
               </button>
@@ -435,16 +435,16 @@ export const PublicSite: React.FC = () => {
                 return (
                   <div
                     key={bk.id}
-                    className="bg-white dark:bg-stone-900 rounded-3xl border-2 border-amber-400/90 dark:border-brand-400/80 shadow-lg p-7 flex flex-col justify-between items-center text-center gap-6"
+                    className="bg-white dark:bg-[#33312E] rounded-3xl border-2 border-[#BC984E] shadow-lg p-7 flex flex-col justify-between items-center text-center gap-6"
                   >
                     <div className="space-y-4 w-full">
-                      <h3 className="text-xl font-extrabold text-stone-900 dark:text-white leading-snug">
+                      <h3 className="text-xl font-extrabold text-[#33312E] dark:text-[#ECE6D9] leading-snug">
                         {bk.title}
                       </h3>
-                      <div className="space-y-2 text-sm text-stone-600 dark:text-stone-300">
-                        <div className="font-semibold text-stone-800 dark:text-stone-100">{bk.teacherName}</div>
+                      <div className="space-y-2 text-sm text-[#5A5752] dark:text-[#C3C6BF]">
+                        <div className="font-semibold text-[#33312E] dark:text-[#ECE6D9]">{bk.teacherName}</div>
                         {bk.schedule && <div>{bk.schedule}</div>}
-                        <div className="text-xs text-stone-500">{c.title}</div>
+                        <div className="text-xs text-[#66625C] dark:text-[#C3C6BF]">{c.title}</div>
                       </div>
                     </div>
 
@@ -456,7 +456,7 @@ export const PublicSite: React.FC = () => {
                             setSelectedTeacherId(bookTeacher.id);
                             navigate('/teacher-profile');
                           }}
-                          className="rounded-full border-2 border-amber-400/90 dark:border-brand-400/80 px-6 py-2 text-xs font-bold text-stone-900 dark:text-white hover:bg-amber-50 dark:hover:bg-stone-800 transition"
+                          className="rounded-full border-2 border-[#BC984E] px-6 py-2 text-xs font-bold text-[#33312E] dark:text-[#ECE6D9] hover:bg-[#ECE6D9] dark:hover:bg-[#3D3A36] transition"
                         >
                           Scholar Profile
                         </button>
@@ -1055,7 +1055,7 @@ export const PublicSite: React.FC = () => {
     <div className="space-y-16 pb-16">
       {/* Top Full-Bleed Campus Hero & Search Bar */}
       <div>
-        <section className="relative overflow-hidden bg-brand-950 text-white min-h-[440px] md:min-h-[520px] flex items-end">
+        <section className="relative overflow-hidden bg-brand-600 text-white min-h-[440px] md:min-h-[520px] flex items-end">
           {/* Campus / Academy Banner Image with Styled Fallback */}
           {!heroImgFailed && heroBanner.imageUrl ? (
             <img
@@ -1066,11 +1066,11 @@ export const PublicSite: React.FC = () => {
               className="absolute inset-0 w-full h-full object-cover object-center"
             />
           ) : (
-            <div className="absolute inset-0 bg-gradient-to-br from-brand-950 via-brand-800 to-brand-shell islamic-grid" />
+            <div className="absolute inset-0 bg-gradient-to-br from-[#574E45] via-brand-600 to-[#BC984E] islamic-grid" />
           )}
 
           {/* Subtle Bottom Scrim for Clean CTA Contrast */}
-          <div className="absolute inset-0 bg-gradient-to-t from-brand-950/85 via-brand-950/20 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#3D3832]/85 via-[#3D3832]/25 to-transparent" />
 
           <div className="max-w-7xl mx-auto w-full px-4 py-10 md:py-14 relative z-10 flex flex-wrap items-end justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3">
@@ -1081,7 +1081,7 @@ export const PublicSite: React.FC = () => {
               <Btn
                 variant="outline"
                 size="lg"
-                className="!border-white/40 !bg-black/25 !text-white hover:!bg-white/15 backdrop-blur-sm"
+                className="!border-white/40 !bg-[#3D3832]/70 !text-white hover:!bg-[#BC984E]/80 backdrop-blur-sm"
                 onClick={() => navigate('/courses')}
               >
                 <BookOpen className="w-4 h-4" />
@@ -1090,7 +1090,7 @@ export const PublicSite: React.FC = () => {
               <Btn
                 variant="outline"
                 size="lg"
-                className="!border-white/40 !bg-black/25 !text-white hover:!bg-white/15 backdrop-blur-sm"
+                className="!border-white/40 !bg-[#3D3832]/70 !text-white hover:!bg-[#BC984E]/80 backdrop-blur-sm"
                 onClick={() => setAskMeOpen(true)}
               >
                 <MessageCircle className="w-4 h-4" />
@@ -1147,7 +1147,7 @@ export const PublicSite: React.FC = () => {
       {/* Admin Hero Banner Customizer Modal */}
       <Modal open={bannerModalOpen} onClose={() => setBannerModalOpen(false)} title="Customize Homepage Banner Photo" maxWidth="max-w-2xl">
         <div className="space-y-5 text-xs">
-          <div className="rounded-2xl overflow-hidden border border-stone-200 dark:border-stone-700 h-44 bg-brand-950 relative">
+          <div className="rounded-2xl overflow-hidden border border-[#C3C6BF] dark:border-[#4D4A45] h-44 bg-brand-600 relative">
             <img src={heroBanner.imageUrl} alt="Banner Preview" className="w-full h-full object-cover" />
           </div>
 
@@ -1440,13 +1440,13 @@ export const PublicSite: React.FC = () => {
 
       {/* Student-Only "Enroll Now" Slide-Over Drawer */}
       {enrollDrawerOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/55 backdrop-blur-sm">
-          <div className="w-full max-w-lg bg-white dark:bg-stone-900 h-full shadow-2xl border-s border-stone-200 dark:border-stone-800 flex flex-col overflow-hidden animate-in slide-in-from-right duration-200">
-            <div className="p-5 bg-brand-800 text-white flex items-center justify-between gap-3">
+        <div className="fixed inset-0 z-50 flex justify-end bg-[#33312E]/55 backdrop-blur-sm">
+          <div className="w-full max-w-lg bg-white dark:bg-[#33312E] h-full shadow-2xl border-s border-[#C3C6BF] dark:border-[#4D4A45] flex flex-col overflow-hidden animate-in slide-in-from-right duration-200">
+            <div className="p-5 bg-brand-600 text-[#ECE6D9] flex items-center justify-between gap-3">
               <div>
                 <Badge variant="gold">Students Only</Badge>
-                <h2 className="text-lg font-extrabold mt-1">Enroll Now</h2>
-                <p className="text-[11px] text-brand-100">
+                <h2 className="text-lg font-extrabold text-white mt-1">Enroll Now</h2>
+                <p className="text-[11px] text-[#ECE6D9]/85">
                   Fill in your details and choose your course below.
                 </p>
               </div>

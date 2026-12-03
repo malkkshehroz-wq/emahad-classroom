@@ -4,10 +4,8 @@ import { AppCtx } from '../context/AppContext';
 import { COLOR_THEMES } from '../data';
 
 export const Logo: React.FC<{ compact?: boolean; dark?: boolean }> = ({ compact = false, dark = false }) => {
-  const ctx = useContext(AppCtx);
-  const isWarmBronze = ctx?.colorTheme === 'sand-sage';
   const lightLogo = '/assets/aistudio/emahad_logo_camel.png';
-  const darkLogo = isWarmBronze ? '/assets/aistudio/emahad_logo_gold.png' : '/assets/aistudio/emahad_logo_sand.png';
+  const darkLogo = '/assets/aistudio/emahad_logo_sand.png';
 
   return (
     <div className="flex items-center gap-2.5 select-none shrink-0">
@@ -58,7 +56,7 @@ export const ThemeColorPicker: React.FC = () => {
               className={`flex items-center justify-between gap-3 p-3 rounded-xl border text-start transition ${
                 active
                   ? 'border-brand-600 bg-[#ECE6D9]/80 dark:bg-[#3A3733] ring-1 ring-brand-600/30'
-                  : 'border-[#C3C6BF]/70 dark:border-[#4D4A45] bg-[#F5F2EB] dark:bg-[#33312E] hover:border-[#879681]'
+                  : 'border-[#C8C1B4]/80 dark:border-[#4D4A45] bg-[#F5F2EB] dark:bg-[#33312E] hover:border-[#BC984E]'
               }`}
             >
               <div className="min-w-0">
@@ -90,11 +88,11 @@ export type BadgeVariant = 'camel' | 'gold' | 'red' | 'blue' | 'neutral';
 
 export const Badge: React.FC<{ children: React.ReactNode; variant?: BadgeVariant }> = ({ children, variant = 'neutral' }) => {
   const cls: Record<BadgeVariant, string> = {
-    camel: 'bg-[#ECE6D9] text-[#23645C] dark:bg-[#23645C]/30 dark:text-[#DFC387] border-[#C3C6BF]/80 dark:border-[#23645C]/50',
-    gold: 'bg-[#F3EBDA] text-[#7D6129] dark:bg-[#BC984E]/20 dark:text-[#E7CF9B] border-[#BC984E]/45 dark:border-[#BC984E]/40',
+    camel: 'bg-brand-100 text-brand-700 dark:bg-brand-400/20 dark:text-brand-glow border-brand-300/80 dark:border-brand-400/40',
+    gold: 'bg-brand-50 text-brand-600 dark:bg-brand-400/20 dark:text-brand-glow border-brand-400/45 dark:border-brand-400/40',
     red: 'bg-[#FDECEC] text-[#B83B3E] dark:bg-[#4A2626] dark:text-[#F5B7B7] border-[#F4C4C4] dark:border-[#6E3838]',
-    blue: 'bg-[#E5EAE3] text-[#4C5B47] dark:bg-[#879681]/25 dark:text-[#DCE2D9] border-[#879681]/45 dark:border-[#879681]/40',
-    neutral: 'bg-[#ECE6D9]/70 text-[#33312E] dark:bg-[#3D3A36] dark:text-[#ECE6D9] border-[#C3C6BF]/80 dark:border-[#524E49]',
+    blue: 'bg-[#EDE8DF] text-[#574E45] dark:bg-[#786C5F]/25 dark:text-[#ECE6D9] border-[#C8C1B4]/70 dark:border-[#786C5F]/40',
+    neutral: 'bg-[#ECE6D9]/70 text-[#33312E] dark:bg-[#3D3A36] dark:text-[#ECE6D9] border-[#C8C1B4]/80 dark:border-[#524E49]',
   };
   return (
     <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap ${cls[variant]}`}>
@@ -111,8 +109,8 @@ interface BtnProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 export const Btn: React.FC<BtnProps> = ({ children, variant = 'primary', size = 'md', className = '', ...props }) => {
   const v = {
     primary: 'bg-brand-600 hover:bg-brand-700 text-[#FAF8F4] shadow-xs dark:bg-brand-600 dark:hover:bg-brand-500',
-    secondary: 'bg-[#879681] hover:bg-[#768670] text-white dark:bg-[#5E6F58] dark:hover:bg-[#6E8068]',
-    gold: 'bg-[#BC984E] hover:bg-[#AA8740] text-[#FAF8F4] font-bold shadow-xs',
+    secondary: 'bg-brand-500 hover:bg-brand-600 text-white dark:bg-brand-700 dark:hover:bg-brand-600',
+    gold: 'bg-brand-400 hover:bg-brand-500 text-[#FAF8F4] font-bold shadow-xs',
     outline: 'border border-[#C3C6BF] dark:border-[#524E49] bg-white dark:bg-[#33312E] hover:bg-[#ECE6D9]/60 dark:hover:bg-[#3D3A36] text-[#33312E] dark:text-[#ECE6D9]',
     ghost: 'hover:bg-[#ECE6D9] dark:hover:bg-[#3D3A36] text-[#33312E] dark:text-[#ECE6D9]',
     danger: 'bg-[#FDECEC] hover:bg-[#FAD6D6] text-[#B83B3E] border border-[#F2BCBC] dark:bg-[#4A2626] dark:hover:bg-[#5E3030] dark:text-[#F7C3C3] dark:border-[#783E3E] shadow-xs',
@@ -162,10 +160,10 @@ export const StatCard: React.FC<{
   icon: React.ReactNode;
   accent?: 'camel' | 'gold' | 'navy';
 }> = ({ label, value, delta, icon, accent = 'camel' }) => (
-  <div className="bg-white dark:bg-[#33312E] rounded-2xl p-5 border border-[#C3C6BF]/80 dark:border-[#4D4A45] hover:border-[#879681] dark:hover:border-[#879681] transition">
+  <div className="bg-white dark:bg-[#33312E] rounded-2xl p-5 border border-[#C8C1B4]/80 dark:border-[#4D4A45] hover:border-[#BC984E] dark:hover:border-[#BC984E] transition">
     <div className="flex items-start justify-between gap-3">
       <div>
-        <p className="text-xs font-medium text-[#66625C] dark:text-[#C3C6BF]">{label}</p>
+        <p className="text-xs font-medium text-[#66625C] dark:text-[#C8C1B4]">{label}</p>
         <p className="text-2xl font-bold tracking-tight mt-1 text-[#33312E] dark:text-[#ECE6D9] tabular-nums">{value}</p>
       </div>
       <div
@@ -173,8 +171,8 @@ export const StatCard: React.FC<{
           accent === 'gold'
             ? 'bg-[#F3EBDA] text-[#8C6D32] border-[#BC984E]/45 dark:bg-[#BC984E]/20 dark:text-[#E7CF9B] dark:border-[#BC984E]/40'
             : accent === 'navy'
-            ? 'bg-[#ECE6D9] text-[#33312E] border-[#C3C6BF] dark:bg-[#3D3A36] dark:text-[#ECE6D9] dark:border-[#524E49]'
-            : 'bg-[#ECE6D9]/80 text-[#23645C] border-[#C3C6BF] dark:bg-[#23645C]/30 dark:text-[#DFC387] dark:border-[#23645C]/50'
+            ? 'bg-[#ECE6D9] text-[#33312E] border-[#C8C1B4] dark:bg-[#3D3A36] dark:text-[#ECE6D9] dark:border-[#524E49]'
+            : 'bg-[#ECE6D9]/80 text-[#85642B] border-[#C8C1B4] dark:bg-[#BC984E]/20 dark:text-[#DFC387] dark:border-[#BC984E]/40'
         }`}
       >
         {icon}

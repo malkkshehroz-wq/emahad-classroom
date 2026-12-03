@@ -4,7 +4,7 @@ export type UserRole = AccountRole;
 export type AccountStatus = 'Active' | 'Pending Activation' | 'Suspended' | 'Deactivated' | 'Locked';
 export type LangCode = 'en' | 'ar' | 'ur';
 export type ThemeMode = 'light' | 'dark';
-export type ColorThemeId = 'camel' | 'teal-sand' | 'sand-sage' | 'graphite';
+export type ColorThemeId = 'camel' | 'pewter-sand' | 'mauve-pearl' | 'oxford-brass';
 
 export interface RoleModuleAccess {
   classroom: boolean;

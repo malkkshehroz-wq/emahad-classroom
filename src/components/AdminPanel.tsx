@@ -564,7 +564,7 @@ export const AdminPanel: React.FC = () => {
     { key: 'overview', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
     { key: 'users', label: `Users & IDs (${accounts.length})`, icon: <KeyRound className="w-4 h-4 shrink-0" /> },
     { key: 'security', label: `Security Logs (${securityLogs.length})`, icon: <ShieldAlert className="w-4 h-4 shrink-0" /> },
-    { key: 'live-monitor', label: `Live Monitor (${liveClasses.length})`, icon: <Radio className="w-4 h-4 shrink-0 text-sky-400" /> },
+    { key: 'live-monitor', label: `Live Monitor (${liveClasses.length})`, icon: <Radio className="w-4 h-4 shrink-0 text-[#F5A8A8]" /> },
     { key: 'attendance', label: `Attendance (${attendanceRecords.length})`, icon: <Clock className="w-4 h-4 shrink-0" /> },
     { key: 'teachers', label: `Scholars (${teachers.length})`, icon: <UserCheck className="w-4 h-4 shrink-0" /> },
     { key: 'students', label: `Students (${students.length})`, icon: <GraduationCap className="w-4 h-4 shrink-0" /> },
@@ -758,18 +758,18 @@ export const AdminPanel: React.FC = () => {
   };
 
   const LiveTeachersGrid = () => (
-    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+    <div className="bg-white dark:bg-[#33312E] rounded-2xl border border-[#C3C6BF] dark:border-[#4D4A45] p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="inline-flex items-center gap-2 text-[11px] font-bold text-brand-600 dark:text-brand-300 uppercase tracking-wider">
-            <Radio className="w-3.5 h-3.5" strokeWidth={1.75} />
+          <div className="inline-flex items-center gap-2 text-[11px] font-bold text-[#B83B3E] dark:text-[#F5B7B7] uppercase tracking-wider">
+            <Radio className="w-3.5 h-3.5 text-[#E56B6F]" strokeWidth={1.75} />
             <span>Active Classroom Supervision</span>
           </div>
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white mt-0.5">
+          <h2 className="text-lg font-bold text-[#33312E] dark:text-[#ECE6D9] mt-0.5">
             Live Classes Running Now ({liveClasses.length})
           </h2>
-          <p className="text-xs text-slate-500">
-            Click "Join & Inspect" on any live room to observe whiteboard, Kitab Reader, or lecture slides.
+          <p className="text-xs text-[#66625C] dark:text-[#C3C6BF]">
+            Click "Inspect" on any live room to observe whiteboard, Kitab Reader, or lecture slides.
           </p>
         </div>
         <Btn size="sm" variant="outline" onClick={() => setTab('live-monitor')}>
@@ -783,7 +783,7 @@ export const AdminPanel: React.FC = () => {
           return (
             <div
               key={cl.id}
-              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-4 flex flex-col justify-between gap-4"
+              className="rounded-2xl border border-[#C3C6BF] dark:border-[#4D4A45] bg-[#F5F2EB] dark:bg-[#3D3A36] p-4 flex flex-col justify-between gap-4"
             >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
@@ -796,33 +796,34 @@ export const AdminPanel: React.FC = () => {
                       {teacherObj?.initials || 'TR'}
                     </div>
                     <div>
-                      <div className="font-bold text-sm text-slate-900 dark:text-white">{cl.teacher}</div>
-                      <div className="text-xs text-brand-600 dark:text-brand-300 font-semibold">{cl.course}</div>
+                      <div className="font-bold text-sm text-[#33312E] dark:text-[#ECE6D9]">{cl.teacher}</div>
+                      <div className="text-xs text-brand-600 dark:text-[#DFC387] font-semibold">{cl.course}</div>
                     </div>
                   </div>
-                  <Badge variant="camel">
+                  <Badge variant="red">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#E56B6F]" />
                     Live · {cl.startedMinsAgo || 15}m
                   </Badge>
                 </div>
 
-                <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-1.5 text-xs">
-                  <div className="font-semibold text-slate-900 dark:text-white">{cl.title}</div>
-                  <div className="text-slate-600 dark:text-slate-300 flex flex-wrap items-center gap-3">
+                <div className="p-3 rounded-xl bg-white dark:bg-[#33312E] border border-[#C3C6BF]/80 dark:border-[#4D4A45] space-y-1.5 text-xs">
+                  <div className="font-semibold text-[#33312E] dark:text-[#ECE6D9]">{cl.title}</div>
+                  <div className="text-[#5A5752] dark:text-[#C3C6BF] flex flex-wrap items-center gap-3">
                     <span className="inline-flex items-center gap-1">
-                      <BookOpen className="w-3.5 h-3.5 text-brand-600" strokeWidth={1.75} />
+                      <BookOpen className="w-3.5 h-3.5 text-brand-600 dark:text-[#DFC387]" strokeWidth={1.75} />
                       {cl.liveActivity || 'Interactive Teaching Session'}
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <Users className="w-3.5 h-3.5 text-brand-600" strokeWidth={1.75} />
+                      <Users className="w-3.5 h-3.5 text-brand-600 dark:text-[#DFC387]" strokeWidth={1.75} />
                       {cl.students.length} Student{cl.students.length > 1 ? 's' : ''} ({cl.type})
                     </span>
                   </div>
-                  <div className="text-[11px] text-slate-500 truncate">In room: {cl.students.join(', ')}</div>
+                  <div className="text-[11px] text-[#66625C] dark:text-[#C3C6BF] truncate">In room: {cl.students.join(', ')}</div>
                 </div>
               </div>
 
               <div className="flex items-center justify-between gap-2 pt-1">
-                <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+                <span className="inline-flex items-center gap-1 text-[11px] text-[#66625C] dark:text-[#C3C6BF]">
                   <Clock className="w-3.5 h-3.5" strokeWidth={1.75} />
                   {cl.time} · {cl.mins}m
                 </span>
@@ -852,23 +853,23 @@ export const AdminPanel: React.FC = () => {
       <aside
         className={`${
           collapsed ? 'w-16' : 'w-64'
-        } bg-brand-shell text-slate-200 transition-all duration-200 shrink-0 hidden md:flex flex-col border-e border-white/[0.06]`}
+        } bg-brand-shell text-[#ECE6D9] transition-all duration-200 shrink-0 hidden md:flex flex-col border-e border-white/10`}
       >
-        <div className="p-4 flex items-center justify-between border-b border-stone-800">
+        <div className="p-4 flex items-center justify-between border-b border-white/15">
           {!collapsed && (
             <div className="min-w-0">
-              <span className="text-xs font-extrabold tracking-widest uppercase text-brand-300 block truncate">
+              <span className="text-xs font-extrabold tracking-widest uppercase text-[#DFC387] block truncate">
                 {ROLE_LABELS[currentUser?.role || 'admin'][lang]}
               </span>
               {currentUser?.academyId && (
-                <span className="text-[10px] font-mono text-stone-400">{currentUser.academyId}</span>
+                <span className="text-[10px] font-mono text-[#ECE6D9]/75">{currentUser.academyId}</span>
               )}
             </div>
           )}
           <button
             onClick={() => setCollapsed(!collapsed)}
             aria-label="Toggle sidebar"
-            className="p-1.5 rounded-lg hover:bg-stone-800 text-stone-300"
+            className="p-1.5 rounded-lg hover:bg-white/10 text-[#ECE6D9]"
           >
             {collapsed ? <ArrowRight className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
           </button>
@@ -879,7 +880,7 @@ export const AdminPanel: React.FC = () => {
               key={item.key}
               onClick={() => setTab(item.key)}
               className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-                tab === item.key ? 'bg-brand-700 text-white shadow' : 'hover:bg-stone-800/80 text-stone-300'
+                tab === item.key ? 'bg-brand-400 text-[#FAF8F4] shadow-xs' : 'hover:bg-white/10 text-[#ECE6D9]/90'
               }`}
             >
               {item.icon}
@@ -1313,12 +1314,12 @@ export const AdminPanel: React.FC = () => {
                               {acc.status}
                             </Badge>
                             {acc.mustChangePassword && (
-                              <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                              <div className="text-[10px] font-bold text-[#8C6D32] dark:text-[#E7CF9B]">
                                 Must change temp password
                               </div>
                             )}
                             {acc.failedAttempts > 0 && (
-                              <div className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold tabular-nums">
+                              <div className="text-[10px] text-[#B83B3E] dark:text-[#F5B7B7] font-semibold tabular-nums">
                                 Failed attempts: {acc.failedAttempts}/{identityConfig.maxLoginAttempts}
                               </div>
                             )}
@@ -2730,17 +2731,17 @@ export const AdminPanel: React.FC = () => {
                     </div>
 
                     <div className="grid grid-cols-3 gap-2">
-                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
-                        <div className="text-slate-500">Enrolled Courses</div>
-                        <div className="font-bold text-sm mt-0.5">{liveStudent.courses.length} Course(s)</div>
+                      <div className="p-3 rounded-xl bg-[#F5F2EB] dark:bg-[#3D3A36]">
+                        <div className="text-[#66625C] dark:text-[#C3C6BF]">Enrolled Courses</div>
+                        <div className="font-bold text-sm mt-0.5 text-[#33312E] dark:text-[#ECE6D9]">{liveStudent.courses.length} Course(s)</div>
                       </div>
-                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
-                        <div className="text-slate-500">Assigned Teachers</div>
-                        <div className="font-bold text-sm mt-0.5">{(liveStudent.assignedTeacherIds || []).length} Scholar(s)</div>
+                      <div className="p-3 rounded-xl bg-[#F5F2EB] dark:bg-[#3D3A36]">
+                        <div className="text-[#66625C] dark:text-[#C3C6BF]">Assigned Teachers</div>
+                        <div className="font-bold text-sm mt-0.5 text-[#33312E] dark:text-[#ECE6D9]">{(liveStudent.assignedTeacherIds || []).length} Scholar(s)</div>
                       </div>
-                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
-                        <div className="text-slate-500">Joined Seminary</div>
-                        <div className="font-bold text-sm mt-0.5">{liveStudent.joined}</div>
+                      <div className="p-3 rounded-xl bg-[#F5F2EB] dark:bg-[#3D3A36]">
+                        <div className="text-[#66625C] dark:text-[#C3C6BF]">Joined Seminary</div>
+                        <div className="font-bold text-sm mt-0.5 text-[#33312E] dark:text-[#ECE6D9]">{liveStudent.joined}</div>
                       </div>
                     </div>
 
@@ -3553,7 +3554,7 @@ export const AdminPanel: React.FC = () => {
                               onClick={() =>
                                 setCourseForm((p) => ({ ...p, books: p.books.filter((x) => x.id !== bk.id) }))
                               }
-                              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                              className="p-1.5 rounded-lg text-[#66625C] hover:bg-[#ECE6D9] dark:hover:bg-[#3D3A36]"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -3698,9 +3699,9 @@ export const AdminPanel: React.FC = () => {
                 </Btn>
               </div>
             </div>
-            <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 rounded-xl p-3 text-xs flex justify-between items-center gap-3">
-              <span className="inline-flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <div className="bg-[#F3EBDA] dark:bg-[#BC984E]/20 border border-[#BC984E]/50 dark:border-[#BC984E]/40 rounded-xl p-3 text-xs flex justify-between items-center gap-3">
+              <span className="inline-flex items-center gap-2 text-[#33312E] dark:text-[#ECE6D9]">
+                <AlertTriangle className="w-4 h-4 text-[#BC984E] shrink-0" />
                 <span>Schedule Conflict Check: 1 Reschedule Request (Ustadha Maryam → Dec 3, 17:00 GMT)</span>
               </span>
               <Btn size="sm" variant="gold" onClick={() => addToast('Reschedule request approved')}>

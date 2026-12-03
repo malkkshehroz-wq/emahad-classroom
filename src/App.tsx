@@ -109,8 +109,11 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeMode>('light');
   const [colorTheme, setColorTheme] = useState<ColorThemeId>(() => {
     try {
-      const saved = localStorage.getItem('emahad_color_theme') as ColorThemeId | null;
-      return saved || 'camel';
+      const saved = localStorage.getItem('emahad_color_theme');
+      if (saved === 'camel' || saved === 'pewter-sand' || saved === 'mauve-pearl' || saved === 'oxford-brass') {
+        return saved;
+      }
+      return 'camel';
     } catch {
       return 'camel';
     }
@@ -1181,7 +1184,7 @@ export default function App() {
                         onClick={() => navigate(r)}
                         className={`px-3 py-2 rounded-xl transition whitespace-nowrap shrink-0 ${
                           route === r
-                            ? 'bg-[#ECE6D9] dark:bg-[#23645C]/30 text-brand-600 dark:text-[#DFC387] font-bold'
+                            ? 'bg-[#ECE6D9] dark:bg-[#BC984E]/20 text-brand-600 dark:text-[#DFC387] font-bold'
                             : 'text-[#5A5752] dark:text-[#ECE6D9]/80 hover:bg-[#ECE6D9]/60 dark:hover:bg-[#3D3A36]'
                         }`}
                       >
@@ -1248,7 +1251,7 @@ export default function App() {
                               <X className="w-3.5 h-3.5" />
                             </button>
                           </div>
-                          <div className="p-2.5 rounded-xl bg-[#ECE6D9]/70 dark:bg-[#23645C]/30 flex items-center gap-2">
+                          <div className="p-2.5 rounded-xl bg-[#ECE6D9]/70 dark:bg-[#BC984E]/20 flex items-center gap-2">
                             <UserCheck className="w-4 h-4 text-brand-600 dark:text-[#DFC387] shrink-0" />
                             <div>
                               <div className="font-bold text-[#33312E] dark:text-[#ECE6D9]">{currentUser.name}</div>
@@ -1387,12 +1390,12 @@ export default function App() {
           </div>
 
           {portal === 'public' && (
-            <footer className="bg-brand-shell text-stone-300 border-t border-stone-800">
+            <footer className="bg-brand-shell text-[#ECE6D9] border-t border-white/10">
               <div className="max-w-7xl mx-auto px-4 py-12 grid sm:grid-cols-2 lg:grid-cols-4 gap-8 text-xs">
                 <div className="space-y-3">
                   <Logo dark />
-                  <p className="text-stone-400 leading-relaxed">{siteConfig.footerTagline}</p>
-                  <div className="text-[11px] text-stone-400 space-y-1">
+                  <p className="text-[#ECE6D9]/80 leading-relaxed">{siteConfig.footerTagline}</p>
+                  <div className="text-[11px] text-[#ECE6D9]/75 space-y-1">
                     <div>{siteConfig.contactEmail}</div>
                     <div>{siteConfig.contactPhone}</div>
                   </div>
@@ -1442,7 +1445,7 @@ export default function App() {
                   </button>
                 </div>
               </div>
-              <div className="border-t border-stone-800 py-4 text-center text-[11px] text-stone-500">
+              <div className="border-t border-white/10 py-4 text-center text-[11px] text-[#ECE6D9]/70">
                 © 2026 eMahad
               </div>
             </footer>
@@ -1463,25 +1466,25 @@ export default function App() {
             >
               <div>
                 <label className="font-bold block mb-1">Student Full Name *</label>
-                <input required className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800" />
+                <input required className="w-full px-3 py-2.5 rounded-xl border border-[#C3C6BF] dark:border-[#524E49] bg-[#F5F2EB] dark:bg-[#3D3A36]" />
               </div>
               <div>
                 <label className="font-bold block mb-1">WhatsApp / Contact Phone *</label>
                 <input
                   required
-                  className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                  className="w-full px-3 py-2.5 rounded-xl border border-[#C3C6BF] dark:border-[#524E49] bg-[#F5F2EB] dark:bg-[#3D3A36]"
                 />
               </div>
               <div>
                 <label className="font-bold block mb-1">Personal Email (Optional)</label>
                 <input
                   type="email"
-                  className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                  className="w-full px-3 py-2.5 rounded-xl border border-[#C3C6BF] dark:border-[#524E49] bg-[#F5F2EB] dark:bg-[#3D3A36]"
                 />
               </div>
               <div>
                 <label className="font-bold block mb-1">Course</label>
-                <select className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800">
+                <select className="w-full px-3 py-2.5 rounded-xl border border-[#C3C6BF] dark:border-[#524E49] bg-[#F5F2EB] dark:bg-[#3D3A36]">
                   {courses.filter((c) => c.status === 'Published').map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.title}
@@ -1491,7 +1494,7 @@ export default function App() {
               </div>
               <div>
                 <label className="font-bold block mb-1">Scholar Preference</label>
-                <select className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800">
+                <select className="w-full px-3 py-2.5 rounded-xl border border-[#C3C6BF] dark:border-[#524E49] bg-[#F5F2EB] dark:bg-[#3D3A36]">
                   <option>Prefer Male Scholar</option>
                   <option>Prefer Female Aalima</option>
                   <option>Either Available Scholar</option>

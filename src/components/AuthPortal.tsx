@@ -105,8 +105,8 @@ export const CredentialSlipModal: React.FC = () => {
               key={row.key}
               className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
                 row.highlight
-                  ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800'
-                  : 'bg-stone-50 dark:bg-stone-800 border-stone-200 dark:border-stone-700'
+                  ? 'bg-[#F3EBDA] dark:bg-[#BC984E]/20 border-[#BC984E]/60 dark:border-[#BC984E]/50'
+                  : 'bg-[#F5F2EB] dark:bg-[#3D3A36] border-[#C3C6BF] dark:border-[#524E49]'
               }`}
             >
               <div className="min-w-0">
@@ -377,7 +377,7 @@ export const AuthPortal: React.FC = () => {
 
   const renderStrengthMeter = (pwd: string) => {
     const info = evaluatePasswordStrength(pwd, identityConfig.minPasswordLength);
-    const barColors = ['bg-[#ECE6D9]', 'bg-[#C3C6BF]', 'bg-[#BC984E]', 'bg-[#879681]', 'bg-brand-600'];
+    const barColors = ['bg-[#ECE6D9]', 'bg-[#C8C1B4]', 'bg-[#DFC387]', 'bg-[#BC984E]', 'bg-brand-600'];
     return (
       <div className="space-y-2 pt-1">
         <div className="flex items-center justify-between text-[11px]">
@@ -418,7 +418,7 @@ export const AuthPortal: React.FC = () => {
         <div className="bg-white dark:bg-[#33312E] rounded-3xl border border-[#C3C6BF] dark:border-[#4D4A45] shadow-xl p-6 sm:p-8 space-y-6">
           {/* Brand Security Header */}
           <div className="text-center space-y-2.5">
-            <div className="w-12 h-12 rounded-2xl bg-[#ECE6D9] dark:bg-[#23645C]/30 text-brand-600 dark:text-[#DFC387] flex items-center justify-center mx-auto border border-[#C3C6BF] dark:border-[#23645C]/50">
+            <div className="w-12 h-12 rounded-2xl bg-[#ECE6D9] dark:bg-[#BC984E]/20 text-brand-600 dark:text-[#DFC387] flex items-center justify-center mx-auto border border-[#C8C1B4] dark:border-[#BC984E]/40">
               {mode === 'force_change' ? (
                 <KeyRound className="w-6 h-6" />
               ) : mode === 'forgot_password' ? (
@@ -541,17 +541,17 @@ export const AuthPortal: React.FC = () => {
           {/* MODE 2: MANDATORY FIRST-LOGIN PASSWORD CHANGE */}
           {mode === 'force_change' && pendingAccount && (
             <form onSubmit={handleForcedPasswordSubmit} className="space-y-4 text-xs">
-              <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-1">
+              <div className="p-3.5 rounded-2xl bg-[#F3EBDA] dark:bg-[#BC984E]/20 border border-[#BC984E]/50 dark:border-[#BC984E]/40 space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-extrabold text-sm text-stone-900 dark:text-white">{pendingAccount.name}</span>
+                  <span className="font-extrabold text-sm text-[#33312E] dark:text-[#ECE6D9]">{pendingAccount.name}</span>
                   <Badge variant="camel">{pendingAccount.academyId}</Badge>
                 </div>
-                <div className="text-[11px] text-stone-600 dark:text-stone-300">
+                <div className="text-[11px] text-[#5A5752] dark:text-[#C3C6BF]">
                   Username: <span className="font-mono font-bold">{pendingAccount.username}</span> · Role:{' '}
                   {ROLE_LABELS[pendingAccount.role][lang]}
                 </div>
                 {pendingAccount.virtualEmail && (
-                  <div className="text-[11px] text-stone-500 flex items-center gap-1">
+                  <div className="text-[11px] text-[#66625C] dark:text-[#C3C6BF] flex items-center gap-1">
                     <Mail className="w-3 h-3" />
                     <span>{pendingAccount.virtualEmail}</span>
                   </div>
@@ -559,7 +559,7 @@ export const AuthPortal: React.FC = () => {
               </div>
 
               {forceError && (
-                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 font-semibold">
+                <div className="p-3 rounded-xl bg-[#FDECEC] dark:bg-[#4A2626] border border-[#F4C4C4] dark:border-[#6E3838] text-[#B83B3E] dark:text-[#F5B7B7] font-semibold">
                   {forceError}
                 </div>
               )}
@@ -626,7 +626,7 @@ export const AuthPortal: React.FC = () => {
           {mode === 'forgot_password' && (
             <div className="space-y-4 text-xs">
               {recoveryErr && (
-                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 font-semibold">
+                <div className="p-3 rounded-xl bg-[#FDECEC] dark:bg-[#4A2626] border border-[#F4C4C4] dark:border-[#6E3838] text-[#B83B3E] dark:text-[#F5B7B7] font-semibold">
                   {recoveryErr}
                 </div>
               )}

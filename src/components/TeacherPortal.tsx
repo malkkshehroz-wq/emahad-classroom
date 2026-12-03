@@ -76,7 +76,7 @@ export const TeacherPortal: React.FC = () => {
   const [showNewPw, setShowNewPw] = useState(false);
   const pwStrength = evaluatePasswordStrength(pwForm.newPw, identityConfig.minPasswordLength);
   const pwBarClass =
-    pwStrength.score <= 1 ? 'bg-[#C3C6BF]' : pwStrength.score === 2 ? 'bg-[#BC984E]' : pwStrength.score === 3 ? 'bg-[#879681]' : 'bg-brand-600';
+    pwStrength.score <= 1 ? 'bg-[#C8C1B4]' : pwStrength.score === 2 ? 'bg-[#DFC387]' : pwStrength.score === 3 ? 'bg-[#BC984E]' : 'bg-brand-600';
 
   const myCourses = courses.filter(
     (c) => c.teacherId === me.id || (c.books || []).some((b) => b.teacherId === me.id)
@@ -187,7 +187,7 @@ export const TeacherPortal: React.FC = () => {
             key={item.key}
             onClick={() => setTab(item.key)}
             className={`w-full flex items-center gap-2.5 text-start px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-              tab === item.key ? 'bg-[#BC984E] text-[#FAF8F4] shadow-xs' : 'hover:bg-white/10 text-[#ECE6D9]/90'
+              tab === item.key ? 'bg-brand-400 text-[#FAF8F4] shadow-xs' : 'hover:bg-white/10 text-[#ECE6D9]/90'
             }`}
           >
             {item.icon}
@@ -668,17 +668,17 @@ export const TeacherPortal: React.FC = () => {
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
-                        <div className="text-slate-500">Courses With You</div>
-                        <div className="font-bold text-sm mt-0.5">{sharedCourses.length} Active</div>
+                      <div className="p-3 rounded-xl bg-[#F5F2EB] dark:bg-[#3D3A36]">
+                        <div className="text-[#66625C] dark:text-[#C3C6BF]">Courses With You</div>
+                        <div className="font-bold text-sm mt-0.5 text-[#33312E] dark:text-[#ECE6D9]">{sharedCourses.length} Active</div>
                       </div>
-                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
-                        <div className="text-slate-500">Cohort / Guardian</div>
-                        <div className="font-bold mt-0.5">{selectedStudent.guardian}</div>
+                      <div className="p-3 rounded-xl bg-[#F5F2EB] dark:bg-[#3D3A36]">
+                        <div className="text-[#66625C] dark:text-[#C3C6BF]">Cohort / Guardian</div>
+                        <div className="font-bold mt-0.5 text-[#33312E] dark:text-[#ECE6D9]">{selectedStudent.guardian}</div>
                       </div>
-                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
-                        <div className="text-slate-500">Language & Joined</div>
-                        <div className="font-bold mt-0.5 uppercase">{selectedStudent.lang} · {selectedStudent.joined}</div>
+                      <div className="p-3 rounded-xl bg-[#F5F2EB] dark:bg-[#3D3A36]">
+                        <div className="text-[#66625C] dark:text-[#C3C6BF]">Language & Joined</div>
+                        <div className="font-bold mt-0.5 uppercase text-[#33312E] dark:text-[#ECE6D9]">{selectedStudent.lang} · {selectedStudent.joined}</div>
                       </div>
                     </div>
 

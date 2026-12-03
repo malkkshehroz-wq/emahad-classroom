@@ -227,7 +227,7 @@ export const VirtualClassroom: React.FC = () => {
   // HTML5 Whiteboard
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [wbTool, setWbTool] = useState('pen');
-  const [wbColor, setWbColor] = useState('#23645C');
+  const [wbColor, setWbColor] = useState('#85642B');
   const [wbSize, setWbSize] = useState(3);
   const [wbPage, setWbPage] = useState(0);
   const [wbPages, setWbPages] = useState<(string | null)[]>([null, null]);
@@ -480,8 +480,8 @@ export const VirtualClassroom: React.FC = () => {
           <div
             className={`${large ? 'w-14 h-14 text-base' : 'w-10 h-10 text-xs'} rounded-full flex items-center justify-center font-bold tracking-tight ${
               isTeacher
-                ? 'bg-[#23645C] text-[#ECE6D9] ring-2 ring-[#BC984E]/70'
-                : 'bg-[#879681]/30 text-[#ECE6D9] ring-1 ring-[#C3C6BF]/40'
+                ? 'bg-[#9C7835] text-[#FAF8F3] ring-2 ring-[#E3CA94]/80'
+                : 'bg-[#786C5F]/40 text-[#ECE6D9] ring-1 ring-[#C8C1B4]/40'
             }`}
           >
             {p.name
@@ -516,7 +516,7 @@ export const VirtualClassroom: React.FC = () => {
           <span className="text-[11px] font-medium text-[#ECE6D9] truncate">{p.name}</span>
           <span className="flex items-center gap-1 shrink-0">
             {p.mic ? (
-              <Mic className="w-3 h-3 text-[#C3DFD8]" strokeWidth={2} />
+              <Mic className="w-3 h-3 text-[#E3CA94]" strokeWidth={2} />
             ) : (
               <MicOff className="w-3 h-3 text-[#F5A8A8]" strokeWidth={2} />
             )}
@@ -637,7 +637,7 @@ export const VirtualClassroom: React.FC = () => {
             aria-label="Stage View"
             value={mode}
             onChange={(e) => setMode(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg bg-[#1A4E47] hover:bg-[#15413B] text-[#ECE6D9] text-xs font-medium border border-white/15 outline-none cursor-pointer"
+            className="px-2.5 py-1.5 rounded-lg bg-[#3D3832] hover:bg-[#4F4840] text-[#ECE6D9] text-xs font-medium border border-white/15 outline-none cursor-pointer"
           >
             {LAYOUT_MODES.map((m) => (
               <option key={m} value={m}>
@@ -892,7 +892,7 @@ export const VirtualClassroom: React.FC = () => {
                       type="checkbox"
                       checked={studentDrawAllowed}
                       onChange={() => setStudentDrawAllowed(!studentDrawAllowed)}
-                      className="accent-[#23645C]"
+                      className="accent-[#BC984E]"
                     />
                   </label>
                 )}
@@ -985,7 +985,7 @@ export const VirtualClassroom: React.FC = () => {
                         max="12"
                         value={wbSize}
                         onChange={(e) => setWbSize(Number(e.target.value))}
-                        className="w-16 accent-[#23645C]"
+                        className="w-16 accent-[#BC984E]"
                         title="Stroke Width"
                       />
                       <button
@@ -1053,7 +1053,7 @@ export const VirtualClassroom: React.FC = () => {
                       <button
                         onClick={() => addToast('Whiteboard exported as PDF')}
                         title="Export PDF"
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#879681] hover:bg-[#75856F] text-white font-medium"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#786C5F] hover:bg-[#63584D] text-white font-medium"
                       >
                         <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
                         <span className="hidden md:inline">Export</span>

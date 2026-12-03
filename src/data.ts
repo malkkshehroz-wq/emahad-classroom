@@ -32,34 +32,34 @@ export const HERO_BANNER_PRESETS = [
 ];
 
 export const COLOR_THEMES: {
-  id: 'camel' | 'teal-sand' | 'sand-sage' | 'graphite';
+  id: 'camel' | 'pewter-sand' | 'mauve-pearl' | 'oxford-brass';
   name: string;
   subtitle: string;
   swatches: [string, string, string];
 }[] = [
   {
     id: 'camel',
-    name: 'Pine Teal & Honey Gold (Default)',
-    subtitle: 'Deep teal accent · honey gold highlight · warm linen neutral',
-    swatches: ['#23645C', '#BC984E', '#ECE6D9'],
+    name: 'Honey Gold & Espresso (Default)',
+    subtitle: 'Honey gold accent · warm espresso shell · linen ivory neutral',
+    swatches: ['#BC984E', '#3D3832', '#ECE6D9'],
   },
   {
-    id: 'teal-sand',
-    name: 'Sage Olive & Linen',
-    subtitle: 'Muted sage primary · honey gold · soft stone grey',
-    swatches: ['#879681', '#BC984E', '#C3C6BF'],
+    id: 'pewter-sand',
+    name: 'Pewter Slate & Champagne',
+    subtitle: 'Pewter grey #707477 · champagne sand · crisp alabaster',
+    swatches: ['#707477', '#C8B69E', '#F2F3F4'],
   },
   {
-    id: 'sand-sage',
-    name: 'Honey Gold & Espresso',
-    subtitle: 'Warm honey gold · charcoal espresso · cream ivory',
-    swatches: ['#BC984E', '#33312E', '#ECE6D9'],
+    id: 'mauve-pearl',
+    name: 'Dusty Mauve & Pearl',
+    subtitle: 'Dusty mauve #90848E · warm rose-gold · soft pearl ivory',
+    swatches: ['#90848E', '#C7A98B', '#F5F1F4'],
   },
   {
-    id: 'graphite',
-    name: 'Warm Stone & Charcoal',
-    subtitle: 'Architectural stone grey · sage mist · warm charcoal',
-    swatches: ['#33312E', '#879681', '#C3C6BF'],
+    id: 'oxford-brass',
+    name: 'Oxford Steel & Brass',
+    subtitle: 'Deep steel #2D4F6A · burnished brass · clean ivory',
+    swatches: ['#2D4F6A', '#C9AA71', '#F2F4F6'],
   },
 ];
 
@@ -161,7 +161,7 @@ export const INITIAL_TEACHERS: Teacher[] = [
   { id: 't3', name: 'Dr. Tariq Al-Harbi', email: 'tariq@emahad.edu', phone: '+966 55 812 9044', country: 'Saudi Arabia', city: 'Madinah', initials: 'TH', color: 'bg-stone-800', photoUrl: '/src/assets/images/scholar_portrait_3_1796158989917.jpg', title: 'Classical Arabic, Nahw & Balagha Prof.', bio: 'Islamic University of Madinah alumnus helping Alimiyyah and short-course students master Fusha Arabic, I’rab, and classical texts.', academic: ['PhD Arabic Linguistics (Madinah)', 'MA Arabic Rhetoric'], islamic: ['Madinah Arabic & Balagha Ijazah'], exp: 14, specs: ['Nahw & Sarf', 'Balagha', 'Classical Prose'], langs: ['Arabic', 'English'], subjects: ['Arabic & Literature', 'Alimiyyah Track'], rating: 4.94, reviews: 198, rate: 30, students: 134, classes: 1710, status: 'Approved', verified: true, avail: ['Tue-Sat 13:00-21:00'], tz: 'GMT+3', earned: 3150, pending: 510 },
   { id: 't4', name: 'Mufti Bilal Qureshi', email: 'bilal@emahad.edu', phone: '+92 300 842 1190', country: 'Pakistan', city: 'Lahore', initials: 'BQ', color: 'bg-brand-800', title: 'Mufti & Lecturer in Fiqh, Usul & Hadith', bio: 'Specialist in Hanafi & comparative Fiqh, Usul al-Fiqh, Islamic finance, and Mishkat al-Masabih seminars.', academic: ['MPhil Islamic Jurisprudence', 'LLB Shariah'], islamic: ['Shahadat-ul-Alamiyyah', 'Takhassus fil Ifta'], exp: 12, specs: ['Usul al-Fiqh', 'Islamic Finance', 'Hadith Sciences'], langs: ['Urdu', 'English', 'Arabic'], subjects: ['Fiqh & Usul', 'Hadith Sciences'], rating: 4.92, reviews: 164, rate: 22, students: 175, classes: 1520, status: 'Approved', verified: true, avail: ['Mon-Sat 16:00-23:00'], tz: 'GMT+5', earned: 2640, pending: 380 },
   { id: 't5', name: 'Ustadha Fatima Al-Zahra', email: 'fatima@emahad.edu', phone: '+212 661 234 890', country: 'Morocco', city: 'Rabat', initials: 'FZ', color: 'bg-brand-500', photoUrl: '/src/assets/images/scholar_portrait_4_1796158991090.jpg', title: 'Seerah, Hadith & Short Courses Lead', bio: 'Trilingual scholar designing high-impact 4-to-8 week courses on Prophetic Seerah, Riyad as-Salihin, and contemporary Tazkiyah.', academic: ['MA Islamic Civilization (Al-Qarawiyyin)'], islamic: ['Ijazah in Arba’in & Shamail'], exp: 8, specs: ['Prophetic Seerah', 'Riyad as-Salihin', 'Short Intensives'], langs: ['Arabic', 'English', 'French'], subjects: ['Short Courses', 'Hadith Sciences'], rating: 4.89, reviews: 112, rate: 20, students: 89, classes: 940, status: 'Approved', verified: true, avail: ['Mon-Thu 14:00-20:00'], tz: 'GMT+1', earned: 1980, pending: 290 },
-  { id: 't6', name: 'Shaykh Hamza Al-Sindi', email: 'hamza@emahad.edu', phone: '+1 647 555 0198', country: 'Canada', city: 'Toronto', initials: 'HS', color: 'bg-[#879681]', title: 'Ulum al-Quran & Tafsir Jalalayn Instructor', bio: 'Guides working professionals through structured Tafsir seminars, Asbab al-Nuzul, and advanced Tajweed theory.', academic: ['MA Islamic Studies', 'BSc Engineering'], islamic: ['Ijazah in Tafsir Jalalayn', 'Sanad in Hafs'], exp: 9, specs: ['Tafsir Jalalayn', 'Ulum al-Quran', 'Evening Cohorts'], langs: ['English', 'Urdu', 'Arabic'], subjects: ['Tafsir & Quranic Sciences', 'Short Courses'], rating: 4.91, reviews: 138, rate: 25, students: 74, classes: 1180, status: 'Approved', verified: true, avail: ['Mon-Fri 06:00-11:00'], tz: 'GMT-5', earned: 2310, pending: 310 },
+  { id: 't6', name: 'Shaykh Hamza Al-Sindi', email: 'hamza@emahad.edu', phone: '+1 647 555 0198', country: 'Canada', city: 'Toronto', initials: 'HS', color: 'bg-[#786C5F]', title: 'Ulum al-Quran & Tafsir Jalalayn Instructor', bio: 'Guides working professionals through structured Tafsir seminars, Asbab al-Nuzul, and advanced Tajweed theory.', academic: ['MA Islamic Studies', 'BSc Engineering'], islamic: ['Ijazah in Tafsir Jalalayn', 'Sanad in Hafs'], exp: 9, specs: ['Tafsir Jalalayn', 'Ulum al-Quran', 'Evening Cohorts'], langs: ['English', 'Urdu', 'Arabic'], subjects: ['Tafsir & Quranic Sciences', 'Short Courses'], rating: 4.91, reviews: 138, rate: 25, students: 74, classes: 1180, status: 'Approved', verified: true, avail: ['Mon-Fri 06:00-11:00'], tz: 'GMT-5', earned: 2310, pending: 310 },
   { id: 't7', name: 'Ustadha Aisha Siddiqui', email: 'aisha@emahad.edu', phone: '+971 50 381 2241', country: 'UAE', city: 'Dubai', initials: 'AS', color: 'bg-brand-600', title: 'Sisters Aalima Track & Family Fiqh Lead', bio: 'Teaches foundational Alimiyyah texts, Fiqh of Marriage & Family (Nikah/Talaq), and Adab of the Seeker.', academic: ['MA Comparative Religion & Ethics'], islamic: ['Shahadat-ul-Alamiyyah'], exp: 7, specs: ['Family Fiqh', 'Sisters Aalima', 'Tazkiyah'], langs: ['English', 'Urdu'], subjects: ['Alimiyyah Track', 'Short Courses'], rating: 4.95, reviews: 176, rate: 19, students: 120, classes: 1310, status: 'Approved', verified: true, avail: ['Tue-Sun 13:00-19:00'], tz: 'GMT+4', earned: 2120, pending: 215 },
   { id: 't8', name: 'Shaykh Yusuf Al-Ghazali', email: 'yusuf@emahad.edu', phone: '+90 532 771 4402', country: 'Turkey', city: 'Istanbul', initials: 'YG', color: 'bg-stone-700', title: 'Aqeedah, Mantiq & Islamic History Scholar', bio: 'Guides advanced seminary students through Aqeedah al-Tahawiyyah, classical Islamic logic, and Usul al-Hadith.', academic: ['MA Islamic Thought & History'], islamic: ['Ijazah Aqeedah Tahawiyyah & Nukhbat al-Fikar'], exp: 10, specs: ['Aqeedah', 'Mustalah al-Hadith', 'Islamic History'], langs: ['Arabic', 'English', 'Turkish'], subjects: ['Fiqh & Usul', 'Alimiyyah Track'], rating: 4.87, reviews: 91, rate: 26, students: 68, classes: 840, status: 'Approved', verified: true, avail: ['Mon/Wed/Fri 17:00-22:00'], tz: 'GMT+3', earned: 1850, pending: 260 },
   { id: 't9', name: 'Maulana Usman Farooq', email: 'usman@emahad.edu', phone: '+92 321 904 3311', country: 'Pakistan', city: 'Islamabad', initials: 'UF', color: 'bg-brand-700', title: 'Dars-e-Nizami Sarf & Nahw Instructor', bio: 'Specializes in first-year Alimiyyah morphology (Mizan & Munsha’ib), Hidayatun Nahw, and guided Qasas al-Nabiyyin reading.', academic: ['BA Islamic Sciences (IIUI)'], islamic: ['Shahadat-ul-Alamiyyah (Wifaq)'], exp: 5, specs: ['Arabic Sarf', 'Hidayatun Nahw', 'Dars-e-Nizami Year 1'], langs: ['Urdu', 'English'], subjects: ['Arabic & Literature', 'Alimiyyah Track'], rating: 4.82, reviews: 44, rate: 16, students: 42, classes: 410, status: 'Approved', verified: true, avail: ['Mon-Sat 18:00-23:00'], tz: 'GMT+5', earned: 980, pending: 190 },
@@ -200,7 +200,7 @@ export const INITIAL_STUDENTS: Student[] = STUDENT_ROWS.map((s, i) => ({
   city: s[2],
   guardian: s[3],
   initials: s[0].split(' ').map((p) => p[0]).slice(0, 2).join(''),
-  color: ['bg-brand-600', 'bg-[#879681]', 'bg-[#BC984E]', 'bg-brand-700', 'bg-[#33312E]'][i % 5],
+  color: ['bg-brand-600', 'bg-[#786C5F]', 'bg-[#BC984E]', 'bg-brand-700', 'bg-[#3D3832]'][i % 5],
   lang: s[4],
   attendance: s[5],
   progress: s[6],
@@ -212,20 +212,20 @@ export const INITIAL_STUDENTS: Student[] = STUDENT_ROWS.map((s, i) => ({
 
 const COURSE_ROWS: [string, string, string, string, string, string, string, string, number, number, number, number, number, boolean, string, string][] = [
   ['c1', 'Alimiyyah Year 1: Classical Dars-e-Nizami Foundations', 'Alimiyyah Track', 't1', 'Shaykh Dr. Abdullah Al-Mansoor', 'Intermediate', 'Group', 'Arabic / English', 89, 24, 48, 4.98, 214, true, 'Published', 'from-brand-700 to-brand-500'],
-  ['c2', 'Tafsir al-Jalalayn: Analytical Quranic Exegesis', 'Tafsir & Quranic Sciences', 't6', 'Shaykh Hamza Al-Sindi', 'Intermediate', 'One-to-One', 'English / Urdu', 99, 24, 48, 4.94, 168, true, 'Published', 'from-[#33312E] to-brand-600'],
+  ['c2', 'Tafsir al-Jalalayn: Analytical Quranic Exegesis', 'Tafsir & Quranic Sciences', 't6', 'Shaykh Hamza Al-Sindi', 'Intermediate', 'One-to-One', 'English / Urdu', 99, 24, 48, 4.94, 168, true, 'Published', 'from-[#3D3832] to-brand-600'],
   ['c3', '6-Week Short Course: Essential Fiqh of Worship & Salah', 'Short Courses', 't2', 'Ustadha Maryam Bint Yusuf', 'Beginner', 'Group', 'English / Urdu', 59, 6, 12, 4.97, 305, true, 'Published', 'from-brand-600 to-brand-400'],
-  ['c4', 'Nahw & Sarf Mastery: Hidayatun Nahw & Al-Ajurrumiyyah', 'Arabic & Literature', 't3', 'Dr. Tariq Al-Harbi', 'Beginner', 'Group', 'Arabic / English', 79, 12, 24, 4.93, 256, true, 'Published', 'from-[#33312E] to-brand-600'],
-  ['c5', 'Usul al-Fiqh: Principles of Islamic Jurisprudence', 'Fiqh & Usul', 't4', 'Mufti Bilal Qureshi', 'Intermediate', 'Group', 'English / Urdu', 75, 10, 20, 4.91, 189, false, 'Published', 'from-brand-700 to-[#33312E]'],
+  ['c4', 'Nahw & Sarf Mastery: Hidayatun Nahw & Al-Ajurrumiyyah', 'Arabic & Literature', 't3', 'Dr. Tariq Al-Harbi', 'Beginner', 'Group', 'Arabic / English', 79, 12, 24, 4.93, 256, true, 'Published', 'from-[#3D3832] to-brand-600'],
+  ['c5', 'Usul al-Fiqh: Principles of Islamic Jurisprudence', 'Fiqh & Usul', 't4', 'Mufti Bilal Qureshi', 'Intermediate', 'Group', 'English / Urdu', 75, 10, 20, 4.91, 189, false, 'Published', 'from-brand-700 to-[#3D3832]'],
   ['c6', 'Mishkat al-Masabih & Sahih al-Bukhari Seminar', 'Hadith Sciences', 't4', 'Mufti Bilal Qureshi', 'Advanced', 'One-to-One', 'Arabic / English', 129, 20, 40, 4.99, 78, true, 'Published', 'from-brand-700 to-brand-500'],
-  ['c7', '4-Week Short Course: Quranic Vocabulary & Root Analysis', 'Short Courses', 't10', 'Ustadha Khadijah Al-Noor', 'Beginner', 'Group', 'English', 49, 4, 8, 4.88, 142, false, 'Published', 'from-brand-600 to-[#879681]'],
+  ['c7', '4-Week Short Course: Quranic Vocabulary & Root Analysis', 'Short Courses', 't10', 'Ustadha Khadijah Al-Noor', 'Beginner', 'Group', 'English', 49, 4, 8, 4.88, 142, false, 'Published', 'from-brand-600 to-[#786C5F]'],
   ['c8', 'Seerah of the Noble Prophet ﷺ: Makkan & Madinan Epochs', 'Short Courses', 't5', 'Ustadha Fatima Al-Zahra', 'Beginner', 'Group', 'English / Arabic', 55, 8, 16, 4.90, 224, true, 'Published', 'from-brand-600 to-brand-400'],
   ['c9', 'Sisters Aalima Intensive: Year 1 & 2 Combined Track', 'Alimiyyah Track', 't2', 'Ustadha Maryam Bint Yusuf', 'Intermediate', 'Group', 'English / Urdu', 89, 24, 48, 4.96, 195, false, 'Published', 'from-brand-700 to-brand-500'],
-  ['c10', '40 Hadith Al-Nawawi & Mustalah al-Hadith', 'Hadith Sciences', 't5', 'Ustadha Fatima Al-Zahra', 'Intermediate', 'Group', 'English / Arabic', 65, 10, 20, 4.92, 134, false, 'Published', 'from-[#879681] to-[#33312E]'],
+  ['c10', '40 Hadith Al-Nawawi & Mustalah al-Hadith', 'Hadith Sciences', 't5', 'Ustadha Fatima Al-Zahra', 'Intermediate', 'Group', 'English / Arabic', 65, 10, 20, 4.92, 134, false, 'Published', 'from-[#786C5F] to-[#3D3832]'],
   ['c11', '8-Week Short Course: Islamic Finance, Zakat & Mirath', 'Short Courses', 't4', 'Mufti Bilal Qureshi', 'Beginner', 'Group', 'English / Urdu', 69, 8, 16, 4.95, 276, true, 'Published', 'from-brand-600 to-brand-400'],
-  ['c12', 'Arabic Balagha & Classical Literature (Durus al-Balagha)', 'Arabic & Literature', 't3', 'Dr. Tariq Al-Harbi', 'Advanced', 'One-to-One', 'Arabic / English', 105, 16, 32, 4.94, 88, false, 'Published', 'from-[#33312E] to-[#879681]'],
-  ['c13', 'Aqeedah Al-Tahawiyyah & Contemporary Theology', 'Fiqh & Usul', 't8', 'Shaykh Yusuf Al-Ghazali', 'Advanced', 'Group', 'English / Arabic', 85, 12, 24, 4.89, 102, false, 'Published', 'from-[#33312E] to-brand-600'],
-  ['c14', 'Ulum al-Quran & Advanced Tajweed Theory', 'Tafsir & Quranic Sciences', 't1', 'Shaykh Dr. Abdullah Al-Mansoor', 'Intermediate', 'One-to-One', 'Arabic / English', 92, 16, 32, 4.93, 118, false, 'Published', 'from-[#879681] to-brand-600'],
-  ['c15', 'Alimiyyah Year 3: Mukhtasar al-Quduri & Tafsir Ibn Kathir', 'Alimiyyah Track', 't9', 'Maulana Usman Farooq', 'Advanced', 'Group', 'Urdu / English', 95, 24, 48, 4.84, 64, false, 'Pending Approval', 'from-brand-700 to-[#33312E]'],
+  ['c12', 'Arabic Balagha & Classical Literature (Durus al-Balagha)', 'Arabic & Literature', 't3', 'Dr. Tariq Al-Harbi', 'Advanced', 'One-to-One', 'Arabic / English', 105, 16, 32, 4.94, 88, false, 'Published', 'from-[#3D3832] to-[#786C5F]'],
+  ['c13', 'Aqeedah Al-Tahawiyyah & Contemporary Theology', 'Fiqh & Usul', 't8', 'Shaykh Yusuf Al-Ghazali', 'Advanced', 'Group', 'English / Arabic', 85, 12, 24, 4.89, 102, false, 'Published', 'from-[#3D3832] to-brand-600'],
+  ['c14', 'Ulum al-Quran & Advanced Tajweed Theory', 'Tafsir & Quranic Sciences', 't1', 'Shaykh Dr. Abdullah Al-Mansoor', 'Intermediate', 'One-to-One', 'Arabic / English', 92, 16, 32, 4.93, 118, false, 'Published', 'from-[#786C5F] to-brand-600'],
+  ['c15', 'Alimiyyah Year 3: Mukhtasar al-Quduri & Tafsir Ibn Kathir', 'Alimiyyah Track', 't9', 'Maulana Usman Farooq', 'Advanced', 'Group', 'Urdu / English', 95, 24, 48, 4.84, 64, false, 'Pending Approval', 'from-brand-700 to-[#3D3832]'],
 ];
 
 const COURSE_BOOKS_MAP: Record<string, CourseBook[]> = {
