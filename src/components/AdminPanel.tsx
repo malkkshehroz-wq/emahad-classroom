@@ -93,6 +93,12 @@ export const AdminPanel: React.FC = () => {
     userAccessOverrides,
     setUserAccessOverrides,
     getEffectiveAccess,
+    firebaseUserEmail,
+    connectGoogleCloudSync,
+    disconnectGoogleCloudSync,
+    saveCloudAcademyConfig,
+    loadCloudAcademyConfig,
+    syncAccountToCloud,
     heroBanner,
     setHeroBanner,
     siteConfig,
@@ -1157,22 +1163,21 @@ export const AdminPanel: React.FC = () => {
               ? buildVirtualAcademyEmail(uniqueUsername, identityConfig.academyDomain)
               : undefined;
 
+            const updatedEdited: AcademyAccount = {
+              ...editingAccount,
+              name: cleanName,
+              username: uniqueUsername,
+              role: isSuperAdmin ? editAccForm.role : editingAccount.role,
+              phone: editAccForm.phone.trim() || undefined,
+              personalEmail: editAccForm.personalEmail.trim() || undefined,
+              virtualEmail: nextVirtualEmail,
+              mustChangePassword: editAccForm.mustChangePassword,
+            };
+
             setAccounts((prev) =>
-              prev.map((a) =>
-                a.id === editingAccount.id
-                  ? {
-                      ...a,
-                      name: cleanName,
-                      username: uniqueUsername,
-                      role: isSuperAdmin ? editAccForm.role : a.role,
-                      phone: editAccForm.phone.trim() || undefined,
-                      personalEmail: editAccForm.personalEmail.trim() || undefined,
-                      virtualEmail: nextVirtualEmail,
-                      mustChangePassword: editAccForm.mustChangePassword,
-                    }
-                  : a
-              )
+              prev.map((a) => (a.id === editingAccount.id ? updatedEdited : a))
             );
+            syncAccountToCloud(updatedEdited, false);
             recordSecurityLog({
               academyId: editingAccount.academyId,
               username: uniqueUsername,
@@ -3985,8 +3990,41 @@ export const AdminPanel: React.FC = () => {
               </div>
             </div>
 
-            <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-4">
+            <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-4 space-y-4">
               <ThemeColorPicker />
+            </div>
+
+            <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="space-y-1">
+                <h3 className="font-extrabold text-sm text-stone-900 dark:text-white flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-brand-700 dark:text-brand-300" />
+                  Firebase Cloud Sync (Step 1)
+                </h3>
+                <p className="text-stone-500">
+                  {firebaseUserEmail
+                    ? `Signed in with Google: ${firebaseUserEmail}`
+                    : 'Connect your Google account to save and load Academy settings directly in Firestore.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {!firebaseUserEmail ? (
+                  <Btn size="sm" onClick={() => void connectGoogleCloudSync(false)}>
+                    Connect Google Account
+                  </Btn>
+                ) : (
+                  <>
+                    <Btn size="sm" onClick={() => void saveCloudAcademyConfig()}>
+                      Save to Cloud
+                    </Btn>
+                    <Btn size="sm" variant="outline" onClick={() => void loadCloudAcademyConfig()}>
+                      Load from Cloud
+                    </Btn>
+                    <Btn size="sm" variant="ghost" onClick={() => void disconnectGoogleCloudSync()}>
+                      Disconnect
+                    </Btn>
+                  </>
+                )}
+              </div>
             </div>
 
             <div className="grid lg:grid-cols-12 gap-5">

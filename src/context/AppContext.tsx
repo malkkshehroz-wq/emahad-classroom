@@ -9,6 +9,7 @@ import {
   AttendanceRecord,
   AuthUser,
   BlogPost,
+  Certificate,
   ChatThread,
   ClassroomNotification,
   ColorThemeId,
@@ -134,6 +135,8 @@ export interface AppContextValue {
   ) => void;
   assignments: Assignment[];
   setAssignments: React.Dispatch<React.SetStateAction<Assignment[]>>;
+  certificates: Certificate[];
+  setCertificates: React.Dispatch<React.SetStateAction<Certificate[]>>;
   payments: Payment[];
   chats: ChatThread[];
   setChats: React.Dispatch<React.SetStateAction<ChatThread[]>>;
@@ -150,6 +153,14 @@ export interface AppContextValue {
   enrolledIds: string[];
   toggleEnroll: (cid: string) => void;
   openTrialModal: (title: string) => void;
+  firebaseUserEmail: string | null;
+  firebaseAuthReady: boolean;
+  connectGoogleCloudSync: (signIntoAdminOnMatch?: boolean) => Promise<void>;
+  disconnectGoogleCloudSync: () => Promise<void>;
+  saveCloudAcademyConfig: () => Promise<void>;
+  loadCloudAcademyConfig: () => Promise<void>;
+  syncAccountToCloud: (acc: AcademyAccount, isNew?: boolean) => void;
+  syncStep2FromCloud: () => Promise<void>;
 }
 
 export type SecurityLogEvent = SecurityEventType;

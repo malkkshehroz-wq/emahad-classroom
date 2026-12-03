@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Bell, CheckCircle2, Clock, LogIn, LogOut, Menu, Moon, Sparkles, Sun, UserCheck, Video, X } from 'lucide-react';
 import {
   buildInitialAccounts,
@@ -14,6 +14,48 @@ import {
   suggestUniqueUsername,
   verifyPasswordDemo,
 } from './authData';
+import {
+  auth,
+  fetchAcademyConfigFromFirestore,
+  saveAcademyConfigToFirestore,
+  signInWithGooglePopup,
+  signOutFirebase,
+  subscribeFirebaseAuth,
+} from './lib/firebase';
+import {
+  loadStep2AuthStateFromFirestore,
+  saveAccountToFirestore,
+  saveSecurityLogToFirestore,
+  seedInitialStep2ToFirestore,
+} from './lib/firebaseAuthSync';
+import {
+  loadStep3ProfilesFromFirestore,
+  saveAccessControlToFirestore,
+  saveStudentToFirestore,
+  saveTeacherToFirestore,
+  seedInitialStep3ToFirestore,
+} from './lib/firebaseProfilesSync';
+import {
+  loadStep4CatalogFromFirestore,
+  saveCourseToFirestore,
+  saveInquiryToFirestore,
+  saveProgramToFirestore,
+  seedInitialStep4ToFirestore,
+} from './lib/firebaseCatalogSync';
+import {
+  deleteLiveNotificationFromFirestore,
+  loadStep5ClassroomFromFirestore,
+  saveAttendanceRecordToFirestore,
+  saveLiveClassToFirestore,
+  saveLiveNotificationToFirestore,
+  seedInitialStep5ToFirestore,
+} from './lib/firebaseClassroomSync';
+import {
+  loadStep6AcademicsFromFirestore,
+  saveAssignmentToFirestore,
+  saveCertificateToFirestore,
+  seedInitialStep6ToFirestore,
+} from './lib/firebaseAcademicsSync';
 import { AdminPanel } from './components/AdminPanel';
 import { CredentialSlipModal, REMEMBERED_ID_KEY } from './components/AuthPortal';
 import { PublicSite } from './components/PublicSite';
@@ -27,6 +69,7 @@ import {
   INITIAL_ASSIGNMENTS,
   INITIAL_ATTENDANCE_RECORDS,
   INITIAL_BLOGS,
+  INITIAL_CERTIFICATES,
   INITIAL_CHATS,
   INITIAL_CLASSES,
   INITIAL_COURSES,
@@ -39,12 +82,16 @@ import {
   INITIAL_TEACHERS,
 } from './data';
 import {
+  AcademicProgram,
   AcademyAccount,
   AccountStatus,
+  Assignment,
   AttendanceRecord,
   AuthUser,
+  Certificate,
   ClassroomNotification,
   ColorThemeId,
+  Course,
   HeroBannerConfig,
   IdentityGovernanceConfig,
   IssuedCredentialSlip,
@@ -52,7 +99,10 @@ import {
   LiveClass,
   LoginSecurityLog,
   PortalMode,
+  PublicInquiry,
   RoleModuleAccess,
+  Student,
+  Teacher,
   ThemeMode,
   ToastItem,
   UserRole,
@@ -131,6 +181,7 @@ export default function App() {
   const [enrollProgramId, setEnrollProgramId] = useState(INITIAL_PROGRAMS[0]?.id || 'prog-alim');
   const [askMeOpen, setAskMeOpen] = useState(false);
   const [assignments, setAssignments] = useState(INITIAL_ASSIGNMENTS);
+  const [certificates, setCertificates] = useState<Certificate[]>(INITIAL_CERTIFICATES);
   const [payments] = useState(INITIAL_PAYMENTS);
   const [chats, setChats] = useState(INITIAL_CHATS);
   const [selectedCourseId, setSelectedCourseId] = useState('c1');
@@ -150,8 +201,411 @@ export default function App() {
   const [pendingPasswordAccountId, setPendingPasswordAccountId] = useState<string | null>(null);
   const [issuedCredentialSlip, setIssuedCredentialSlip] = useState<IssuedCredentialSlip | null>(null);
   const [sessionExpiresAt, setSessionExpiresAt] = useState<number | null>(null);
+  const [firebaseUserEmail, setFirebaseUserEmail] = useState<string | null>(null);
+  const [firebaseAuthReady, setFirebaseAuthReady] = useState(false);
 
   const t = I18N[lang];
+
+  const teachersRef = useRef<Teacher[]>(teachers);
+  const studentsRef = useRef<Student[]>(students);
+  const programsRef = useRef<AcademicProgram[]>(programs);
+  const coursesRef = useRef<Course[]>(courses);
+  const inquiriesRef = useRef<PublicInquiry[]>(inquiries);
+  const classesRef = useRef<LiveClass[]>(classes);
+  const attendanceRecordsRef = useRef<AttendanceRecord[]>(attendanceRecords);
+  const liveNotificationsRef = useRef<ClassroomNotification[]>(liveNotifications);
+  const assignmentsRef = useRef<Assignment[]>(assignments);
+  const certificatesRef = useRef<Certificate[]>(certificates);
+  const roleAccessRef = useRef<Record<'manager' | 'teacher' | 'student', RoleModuleAccess>>(roleAccess);
+  const userAccessOverridesRef = useRef<Record<string, Partial<RoleModuleAccess>>>(userAccessOverrides);
+
+  teachersRef.current = teachers;
+  studentsRef.current = students;
+  programsRef.current = programs;
+  coursesRef.current = courses;
+  inquiriesRef.current = inquiries;
+  classesRef.current = classes;
+  attendanceRecordsRef.current = attendanceRecords;
+  liveNotificationsRef.current = liveNotifications;
+  assignmentsRef.current = assignments;
+  certificatesRef.current = certificates;
+  roleAccessRef.current = roleAccess;
+  userAccessOverridesRef.current = userAccessOverrides;
+
+  const isCloudAdminActive = (): boolean =>
+    Boolean(
+      auth.currentUser &&
+        auth.currentUser.emailVerified &&
+        (auth.currentUser.email || '').toLowerCase() === 'malkkshehroz@gmail.com'
+    );
+
+  const setTeachersSynced: React.Dispatch<React.SetStateAction<Teacher[]>> = (action) => {
+    const prev = teachersRef.current;
+    const next = typeof action === 'function' ? action(prev) : action;
+    teachersRef.current = next;
+    setTeachers(next);
+    if (isCloudAdminActive()) {
+      const prevMap = new Map(prev.map((x) => [x.id, x]));
+      next.forEach((item) => {
+        if (prevMap.get(item.id) !== item) {
+          void saveTeacherToFirestore(item);
+        }
+      });
+    }
+  };
+
+  const setStudentsSynced: React.Dispatch<React.SetStateAction<Student[]>> = (action) => {
+    const prev = studentsRef.current;
+    const next = typeof action === 'function' ? action(prev) : action;
+    studentsRef.current = next;
+    setStudents(next);
+    if (isCloudAdminActive()) {
+      const prevMap = new Map(prev.map((x) => [x.id, x]));
+      next.forEach((item) => {
+        if (prevMap.get(item.id) !== item) {
+          void saveStudentToFirestore(item);
+        }
+      });
+    }
+  };
+
+  const setRoleAccessSynced: React.Dispatch<
+    React.SetStateAction<Record<'manager' | 'teacher' | 'student', RoleModuleAccess>>
+  > = (action) => {
+    const prev = roleAccessRef.current;
+    const next = typeof action === 'function' ? action(prev) : action;
+    roleAccessRef.current = next;
+    setRoleAccess(next);
+    if (isCloudAdminActive()) {
+      void saveAccessControlToFirestore(next, userAccessOverridesRef.current);
+    }
+  };
+
+  const setUserAccessOverridesSynced: React.Dispatch<
+    React.SetStateAction<Record<string, Partial<RoleModuleAccess>>>
+  > = (action) => {
+    const prev = userAccessOverridesRef.current;
+    const next = typeof action === 'function' ? action(prev) : action;
+    userAccessOverridesRef.current = next;
+    setUserAccessOverrides(next);
+    if (isCloudAdminActive()) {
+      void saveAccessControlToFirestore(roleAccessRef.current, next);
+    }
+  };
+
+  const setProgramsSynced: React.Dispatch<React.SetStateAction<AcademicProgram[]>> = (action) => {
+    const prev = programsRef.current;
+    const next = typeof action === 'function' ? action(prev) : action;
+    programsRef.current = next;
+    setPrograms(next);
+    if (isCloudAdminActive()) {
+      const prevMap = new Map(prev.map((x) => [x.id, x]));
+      next.forEach((item) => {
+        if (prevMap.get(item.id) !== item) {
+          void saveProgramToFirestore(item);
+        }
+      });
+    }
+  };
+
+  const setCoursesSynced: React.Dispatch<React.SetStateAction<Course[]>> = (action) => {
+    const prev = coursesRef.current;
+    const next = typeof action === 'function' ? action(prev) : action;
+    coursesRef.current = next;
+    setCourses(next);
+    if (isCloudAdminActive()) {
+      const prevMap = new Map(prev.map((x) => [x.id, x]));
+      next.forEach((item) => {
+        if (prevMap.get(item.id) !== item) {
+          void saveCourseToFirestore(item);
+        }
+      });
+    }
+  };
+
+  const setInquiriesSynced: React.Dispatch<React.SetStateAction<PublicInquiry[]>> = (action) => {
+    const prev = inquiriesRef.current;
+    const next = typeof action === 'function' ? action(prev) : action;
+    inquiriesRef.current = next;
+    setInquiries(next);
+    const prevMap = new Map(prev.map((x) => [x.id, x]));
+    if (isCloudAdminActive()) {
+      next.forEach((item) => {
+        if (prevMap.get(item.id) !== item) {
+          void saveInquiryToFirestore(item);
+        }
+      });
+    } else if (auth.currentUser?.emailVerified) {
+      next.forEach((item) => {
+        if (!prevMap.has(item.id)) {
+          void saveInquiryToFirestore(item);
+        }
+      });
+    }
+  };
+
+  const setClassesSynced: React.Dispatch<React.SetStateAction<LiveClass[]>> = (action) => {
+    const prev = classesRef.current;
+    const next = typeof action === 'function' ? action(prev) : action;
+    classesRef.current = next;
+    setClasses(next);
+    if (isCloudAdminActive()) {
+      const prevMap = new Map(prev.map((x) => [x.id, x]));
+      next.forEach((item) => {
+        if (prevMap.get(item.id) !== item) {
+          void saveLiveClassToFirestore(item);
+        }
+      });
+    }
+  };
+
+  const setAttendanceRecordsSynced: React.Dispatch<React.SetStateAction<AttendanceRecord[]>> = (action) => {
+    const prev = attendanceRecordsRef.current;
+    const next = typeof action === 'function' ? action(prev) : action;
+    attendanceRecordsRef.current = next;
+    setAttendanceRecords(next);
+    if (isCloudAdminActive() || auth.currentUser?.emailVerified) {
+      const prevMap = new Map(prev.map((x) => [x.id, x]));
+      next.forEach((item) => {
+        if (prevMap.get(item.id) !== item) {
+          void saveAttendanceRecordToFirestore(item);
+        }
+      });
+    }
+  };
+
+  const setLiveNotificationsSynced: React.Dispatch<React.SetStateAction<ClassroomNotification[]>> = (action) => {
+    const prev = liveNotificationsRef.current;
+    const next = typeof action === 'function' ? action(prev) : action;
+    liveNotificationsRef.current = next;
+    setLiveNotifications(next);
+    if (isCloudAdminActive()) {
+      const prevMap = new Map(prev.map((x) => [x.id, x]));
+      const nextIds = new Set(next.map((x) => x.id));
+      next.forEach((item) => {
+        if (prevMap.get(item.id) !== item) {
+          void saveLiveNotificationToFirestore(item);
+        }
+      });
+      prev.forEach((oldItem) => {
+        if (!nextIds.has(oldItem.id)) {
+          void deleteLiveNotificationFromFirestore(oldItem.id);
+        }
+      });
+    }
+  };
+
+  const setAssignmentsSynced: React.Dispatch<React.SetStateAction<Assignment[]>> = (action) => {
+    const prev = assignmentsRef.current;
+    const next = typeof action === 'function' ? action(prev) : action;
+    assignmentsRef.current = next;
+    setAssignments(next);
+    if (isCloudAdminActive() || auth.currentUser?.emailVerified) {
+      const prevMap = new Map(prev.map((x) => [x.id, x]));
+      next.forEach((item) => {
+        if (prevMap.get(item.id) !== item) {
+          void saveAssignmentToFirestore(item);
+        }
+      });
+    }
+  };
+
+  const setCertificatesSynced: React.Dispatch<React.SetStateAction<Certificate[]>> = (action) => {
+    const prev = certificatesRef.current;
+    const next = typeof action === 'function' ? action(prev) : action;
+    certificatesRef.current = next;
+    setCertificates(next);
+    if (isCloudAdminActive()) {
+      const prevMap = new Map(prev.map((x) => [x.id, x]));
+      next.forEach((item) => {
+        if (prevMap.get(item.id) !== item) {
+          void saveCertificateToFirestore(item);
+        }
+      });
+    }
+  };
+
+  const syncAccountToCloud = (acc: AcademyAccount, isNew = false) => {
+    if (!isCloudAdminActive()) return;
+    void saveAccountToFirestore(acc, isNew);
+  };
+
+  const syncStep2FromCloud = async () => {
+    if (!isCloudAdminActive()) return;
+    const cloud = await loadStep2AuthStateFromFirestore();
+    if (cloud.empty) {
+      await seedInitialStep2ToFirestore(accounts, securityLogs);
+      await saveAcademyConfigToFirestore({
+        academyName: siteConfig.academyName,
+        academyDomain: identityConfig.academyDomain,
+        activeColorTheme: colorTheme,
+        allowStudentSelfEnrollment: identityConfig.allowStudentSelfEnrollment,
+        nextTeacherSeq: identityConfig.nextSequenceByPrefix.TCH || 11,
+        nextStudentSeq: identityConfig.nextSequenceByPrefix.STU || 21,
+      });
+    } else {
+      if (cloud.accounts.length > 0) {
+        setAccounts(cloud.accounts);
+      }
+      if (cloud.securityLogs.length > 0) {
+        setSecurityLogs(cloud.securityLogs);
+      }
+      const cfg = await fetchAcademyConfigFromFirestore();
+      if (cfg) {
+        if (cfg.academyName) {
+          setSiteConfig((prev) => ({ ...prev, academyName: cfg.academyName! }));
+        }
+        if (cfg.activeColorTheme) {
+          setColorTheme(cfg.activeColorTheme);
+        }
+        setIdentityConfig((prev) => ({
+          ...prev,
+          academyDomain: cfg.academyDomain || prev.academyDomain,
+          allowStudentSelfEnrollment:
+            typeof cfg.allowStudentSelfEnrollment === 'boolean'
+              ? cfg.allowStudentSelfEnrollment
+              : prev.allowStudentSelfEnrollment,
+          nextSequenceByPrefix: {
+            ...prev.nextSequenceByPrefix,
+            ...(typeof cfg.nextTeacherSeq === 'number' ? { TCH: cfg.nextTeacherSeq } : {}),
+            ...(typeof cfg.nextStudentSeq === 'number' ? { STU: cfg.nextStudentSeq } : {}),
+          },
+        }));
+      }
+    }
+
+    const profilesCloud = await loadStep3ProfilesFromFirestore();
+    if (profilesCloud.empty) {
+      await seedInitialStep3ToFirestore(
+        teachersRef.current,
+        studentsRef.current,
+        roleAccessRef.current,
+        userAccessOverridesRef.current
+      );
+    } else {
+      if (profilesCloud.teachers.length > 0) {
+        teachersRef.current = profilesCloud.teachers;
+        setTeachers(profilesCloud.teachers);
+      }
+      if (profilesCloud.students.length > 0) {
+        studentsRef.current = profilesCloud.students;
+        setStudents(profilesCloud.students);
+      }
+      if (profilesCloud.roleAccess) {
+        roleAccessRef.current = profilesCloud.roleAccess;
+        setRoleAccess(profilesCloud.roleAccess);
+      }
+      if (profilesCloud.userAccessOverrides) {
+        userAccessOverridesRef.current = profilesCloud.userAccessOverrides;
+        setUserAccessOverrides(profilesCloud.userAccessOverrides);
+      }
+    }
+
+    const catalogCloud = await loadStep4CatalogFromFirestore(true);
+    if (catalogCloud.programsEmpty || catalogCloud.coursesEmpty || catalogCloud.inquiriesEmpty) {
+      await seedInitialStep4ToFirestore(
+        programsRef.current,
+        coursesRef.current,
+        inquiriesRef.current,
+        {
+          seedPrograms: catalogCloud.programsEmpty,
+          seedCourses: catalogCloud.coursesEmpty,
+          seedInquiries: catalogCloud.inquiriesEmpty,
+        }
+      );
+    }
+    if (!catalogCloud.programsEmpty) {
+      programsRef.current = catalogCloud.programs;
+      setPrograms(catalogCloud.programs);
+    }
+    if (!catalogCloud.coursesEmpty) {
+      coursesRef.current = catalogCloud.courses;
+      setCourses(catalogCloud.courses);
+    }
+    if (!catalogCloud.inquiriesEmpty) {
+      inquiriesRef.current = catalogCloud.inquiries;
+      setInquiries(catalogCloud.inquiries);
+    }
+
+    const classroomCloud = await loadStep5ClassroomFromFirestore(true);
+    if (classroomCloud.classesEmpty) {
+      await seedInitialStep5ToFirestore(
+        classesRef.current,
+        attendanceRecordsRef.current,
+        liveNotificationsRef.current,
+        {
+          seedClasses: classroomCloud.classesEmpty,
+          seedAttendance: classroomCloud.attendanceEmpty,
+          seedNotifications: classroomCloud.notificationsEmpty,
+        }
+      );
+    } else {
+      classesRef.current = classroomCloud.classes;
+      setClasses(classroomCloud.classes);
+      if (!classroomCloud.attendanceEmpty) {
+        attendanceRecordsRef.current = classroomCloud.attendanceRecords;
+        setAttendanceRecords(classroomCloud.attendanceRecords);
+      } else if (attendanceRecordsRef.current.length > 0) {
+        await seedInitialStep5ToFirestore(
+          classroomCloud.classes,
+          attendanceRecordsRef.current,
+          [],
+          { seedClasses: false, seedAttendance: true, seedNotifications: false }
+        );
+      }
+      liveNotificationsRef.current = classroomCloud.liveNotifications;
+      setLiveNotifications(classroomCloud.liveNotifications);
+    }
+
+    const academicsCloud = await loadStep6AcademicsFromFirestore(true);
+    if (academicsCloud.assignmentsEmpty || academicsCloud.certificatesEmpty) {
+      await seedInitialStep6ToFirestore(
+        assignmentsRef.current,
+        certificatesRef.current,
+        {
+          seedAssignments: academicsCloud.assignmentsEmpty,
+          seedCertificates: academicsCloud.certificatesEmpty,
+        }
+      );
+    }
+    if (!academicsCloud.assignmentsEmpty) {
+      assignmentsRef.current = academicsCloud.assignments;
+      setAssignments(academicsCloud.assignments);
+    }
+    if (!academicsCloud.certificatesEmpty) {
+      certificatesRef.current = academicsCloud.certificates;
+      setCertificates(academicsCloud.certificates);
+    }
+  };
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const pubCatalog = await loadStep4CatalogFromFirestore(false);
+        if (!isCloudAdminActive()) {
+          if (!pubCatalog.programsEmpty) {
+            programsRef.current = pubCatalog.programs;
+            setPrograms(pubCatalog.programs);
+          }
+          if (!pubCatalog.coursesEmpty) {
+            coursesRef.current = pubCatalog.courses;
+            setCourses(pubCatalog.courses);
+          }
+        }
+      } catch {
+        // Keep initial local catalog when unseeded or offline
+      }
+    })();
+
+    const unsub = subscribeFirebaseAuth((fbUser) => {
+      setFirebaseUserEmail(fbUser?.email || null);
+      setFirebaseAuthReady(true);
+      if (fbUser && fbUser.emailVerified && (fbUser.email || '').toLowerCase() === 'malkkshehroz@gmail.com') {
+        void syncStep2FromCloud();
+      }
+    });
+    return () => unsub();
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -199,6 +653,9 @@ export default function App() {
       device: typeof navigator !== 'undefined' && /Mobile|Android|iPhone/i.test(navigator.userAgent) ? 'Mobile Browser' : 'Desktop Web Session',
     };
     setSecurityLogs((prev) => [logItem, ...prev]);
+    if (isCloudAdminActive()) {
+      void saveSecurityLogToFirestore(logItem);
+    }
   };
 
   const getEffectiveAccess = (role: UserRole, profileId?: string): RoleModuleAccess => {
@@ -307,19 +764,24 @@ export default function App() {
       }
     }
 
-    const valid = verifyPasswordDemo(matched.passwordSalt, matched.passwordHash, password);
+    const trimmedPassword = password.trim();
+    const valid =
+      verifyPasswordDemo(matched.passwordSalt, matched.passwordHash, password) ||
+      (trimmedPassword !== password &&
+        verifyPasswordDemo(matched.passwordSalt, matched.passwordHash, trimmedPassword));
     if (!valid) {
       const nextAttempts = matched.failedAttempts + 1;
       const maxAtt = Math.max(2, identityConfig.maxLoginAttempts);
       if (nextAttempts >= maxAtt) {
         const lockedUntilIso = new Date(Date.now() + identityConfig.lockoutMinutes * 60 * 1000).toISOString();
-        setAccounts((prev) =>
-          prev.map((a) =>
-            a.id === matched.id
-              ? { ...a, failedAttempts: nextAttempts, status: 'Locked', lockedUntil: lockedUntilIso }
-              : a
-          )
-        );
+        const lockedAcc: AcademyAccount = {
+          ...matched,
+          failedAttempts: nextAttempts,
+          status: 'Locked',
+          lockedUntil: lockedUntilIso,
+        };
+        setAccounts((prev) => prev.map((a) => (a.id === matched.id ? lockedAcc : a)));
+        syncAccountToCloud(lockedAcc, false);
         recordSecurityLog({
           academyId: matched.academyId,
           username: matched.username,
@@ -336,9 +798,9 @@ export default function App() {
         };
       }
 
-      setAccounts((prev) =>
-        prev.map((a) => (a.id === matched.id ? { ...a, failedAttempts: nextAttempts } : a))
-      );
+      const attemptedAcc: AcademyAccount = { ...matched, failedAttempts: nextAttempts };
+      setAccounts((prev) => prev.map((a) => (a.id === matched.id ? attemptedAcc : a)));
+      syncAccountToCloud(attemptedAcc, false);
       const remaining = maxAtt - nextAttempts;
       recordSecurityLog({
         academyId: matched.academyId,
@@ -368,20 +830,16 @@ export default function App() {
     }
 
     const stamp = formatUtcTimestamp();
-    setAccounts((prev) =>
-      prev.map((a) =>
-        a.id === matched.id
-          ? {
-              ...a,
-              failedAttempts: 0,
-              lockedUntil: undefined,
-              status: a.status === 'Locked' ? 'Active' : a.status,
-              lastLoginAt: stamp,
-              lastLoginIp: '192.168.10.24',
-            }
-          : a
-      )
-    );
+    const loggedAcc: AcademyAccount = {
+      ...matched,
+      failedAttempts: 0,
+      lockedUntil: undefined,
+      status: matched.status === 'Locked' ? 'Active' : matched.status,
+      lastLoginAt: stamp,
+      lastLoginIp: '192.168.10.24',
+    };
+    setAccounts((prev) => prev.map((a) => (a.id === matched.id ? loggedAcc : a)));
+    syncAccountToCloud(loggedAcc, false);
 
     if (matched.mustChangePassword) {
       setPendingPasswordAccountId(matched.id);
@@ -436,22 +894,19 @@ export default function App() {
     const newHash = hashPasswordDemo(newSalt, newPassword);
     const stamp = formatUtcTimestamp();
 
-    setAccounts((prev) =>
-      prev.map((a) =>
-        a.id === acc.id
-          ? {
-              ...a,
-              passwordSalt: newSalt,
-              passwordHash: newHash,
-              mustChangePassword: false,
-              status: a.status === 'Pending Activation' || a.status === 'Locked' ? 'Active' : a.status,
-              failedAttempts: 0,
-              lockedUntil: undefined,
-              lastLoginAt: stamp,
-            }
-          : a
-      )
-    );
+    const updatedAcc: AcademyAccount = {
+      ...acc,
+      passwordSalt: newSalt,
+      passwordHash: newHash,
+      mustChangePassword: false,
+      status: acc.status === 'Pending Activation' || acc.status === 'Locked' ? 'Active' : acc.status,
+      failedAttempts: 0,
+      lockedUntil: undefined,
+      lastLoginAt: stamp,
+    };
+
+    setAccounts((prev) => prev.map((a) => (a.id === acc.id ? updatedAcc : a)));
+    syncAccountToCloud(updatedAcc, false);
     setPendingPasswordAccountId(null);
 
     recordSecurityLog({
@@ -496,9 +951,14 @@ export default function App() {
     }
     const newSalt = generateSaltDemo(acc.academyId);
     const newHash = hashPasswordDemo(newSalt, newPassword);
-    setAccounts((prev) =>
-      prev.map((a) => (a.id === acc.id ? { ...a, passwordSalt: newSalt, passwordHash: newHash, mustChangePassword: false } : a))
-    );
+    const updatedAcc: AcademyAccount = {
+      ...acc,
+      passwordSalt: newSalt,
+      passwordHash: newHash,
+      mustChangePassword: false,
+    };
+    setAccounts((prev) => prev.map((a) => (a.id === acc.id ? updatedAcc : a)));
+    syncAccountToCloud(updatedAcc, false);
     recordSecurityLog({
       academyId: acc.academyId,
       username: acc.username,
@@ -560,6 +1020,10 @@ export default function App() {
     };
 
     if (usesSequentialId) {
+      const nextTeacherSeq =
+        prefix === 'TCH' ? seq + 1 : identityConfig.nextSequenceByPrefix.TCH || 11;
+      const nextStudentSeq =
+        prefix === 'STU' ? seq + 1 : identityConfig.nextSequenceByPrefix.STU || 21;
       setIdentityConfig((prev) => ({
         ...prev,
         nextSequenceByPrefix: {
@@ -567,8 +1031,19 @@ export default function App() {
           [prefix]: seq + 1,
         },
       }));
+      if (isCloudAdminActive()) {
+        void saveAcademyConfigToFirestore({
+          academyName: siteConfig.academyName,
+          academyDomain: identityConfig.academyDomain,
+          activeColorTheme: colorTheme,
+          allowStudentSelfEnrollment: identityConfig.allowStudentSelfEnrollment,
+          nextTeacherSeq,
+          nextStudentSeq,
+        });
+      }
     }
     setAccounts((prev) => [newAccount, ...prev]);
+    syncAccountToCloud(newAccount, true);
 
     recordSecurityLog({
       academyId: newAccount.academyId,
@@ -612,21 +1087,18 @@ export default function App() {
     const salt = generateSaltDemo(target.academyId);
     const hash = hashPasswordDemo(salt, tempPassword);
 
-    setAccounts((prev) =>
-      prev.map((a) =>
-        a.id === accountId
-          ? {
-              ...a,
-              passwordSalt: salt,
-              passwordHash: hash,
-              mustChangePassword: true,
-              failedAttempts: 0,
-              lockedUntil: undefined,
-              status: a.status === 'Locked' ? 'Pending Activation' : a.status,
-            }
-          : a
-      )
-    );
+    const resetUpdated: AcademyAccount = {
+      ...target,
+      passwordSalt: salt,
+      passwordHash: hash,
+      mustChangePassword: true,
+      failedAttempts: 0,
+      lockedUntil: undefined,
+      status: target.status === 'Locked' ? 'Pending Activation' : target.status,
+    };
+
+    setAccounts((prev) => prev.map((a) => (a.id === accountId ? resetUpdated : a)));
+    syncAccountToCloud(resetUpdated, false);
 
     recordSecurityLog({
       academyId: target.academyId,
@@ -654,27 +1126,23 @@ export default function App() {
   const updateAccountStatus = (accountId: string, status: AccountStatus, detail?: string) => {
     const target = accounts.find((a) => a.id === accountId);
     if (!target) return;
-    setAccounts((prev) =>
-      prev.map((a) =>
-        a.id === accountId
-          ? {
-              ...a,
-              status,
-              failedAttempts: status === 'Active' ? 0 : a.failedAttempts,
-              lockedUntil: status === 'Active' ? undefined : a.lockedUntil,
-            }
-          : a
-      )
-    );
+    const statusUpdated: AcademyAccount = {
+      ...target,
+      status,
+      failedAttempts: status === 'Active' ? 0 : target.failedAttempts,
+      lockedUntil: status === 'Active' ? undefined : target.lockedUntil,
+    };
+    setAccounts((prev) => prev.map((a) => (a.id === accountId ? statusUpdated : a)));
+    syncAccountToCloud(statusUpdated, false);
     if (target.profileId && target.role === 'teacher') {
       const mappedTeacherStatus = status === 'Active' || status === 'Pending Activation' ? 'Approved' : 'Suspended';
-      setTeachers((prev) =>
+      setTeachersSynced((prev) =>
         prev.map((tr) => (tr.id === target.profileId ? { ...tr, status: mappedTeacherStatus, verified: mappedTeacherStatus === 'Approved' } : tr))
       );
     }
     if (target.profileId && target.role === 'student') {
       const mappedStudentStatus = status === 'Active' || status === 'Pending Activation' ? 'Active' : status;
-      setStudents((prev) =>
+      setStudentsSynced((prev) =>
         prev.map((st) => (st.id === target.profileId ? { ...st, status: mappedStudentStatus } : st))
       );
     }
@@ -757,10 +1225,10 @@ export default function App() {
     if (activeStudent) {
       const already = activeStudent.courses.includes(cid);
       const nextCourses = already ? activeStudent.courses.filter((x) => x !== cid) : [...activeStudent.courses, cid];
-      setStudents((prev) => prev.map((s) => (s.id === activeStudent.id ? { ...s, courses: nextCourses } : s)));
+      setStudentsSynced((prev) => prev.map((s) => (s.id === activeStudent.id ? { ...s, courses: nextCourses } : s)));
       setEnrolledIds(nextCourses);
       if (!already) {
-        setClasses((prev) =>
+        setClassesSynced((prev) =>
           prev.map((cl) =>
             cl.courseId === cid && !cl.students.includes(activeStudent.name)
               ? { ...cl, students: [...cl.students, activeStudent.name] }
@@ -787,7 +1255,7 @@ export default function App() {
   };
 
   const dismissLiveNotification = (notifId: string) => {
-    setLiveNotifications((prev) => prev.filter((n) => n.id !== notifId));
+    setLiveNotificationsSynced((prev) => prev.filter((n) => n.id !== notifId));
   };
 
   const startLiveClassSession = (
@@ -843,7 +1311,7 @@ export default function App() {
         students: Array.from(new Set([...upcomingSlot.students, ...enrolledStudentNames])),
         liveActivity: matchedBook ? `Live Lecture · ${matchedBook}` : 'Internal Live Classroom',
       };
-      setClasses((prev) => prev.map((cl) => (cl.id === upcomingSlot.id ? createdOrActivated : cl)));
+      setClassesSynced((prev) => prev.map((cl) => (cl.id === upcomingSlot.id ? createdOrActivated : cl)));
     } else {
       const seqNum = 120 + classes.length + Math.floor(Math.random() * 50);
       createdOrActivated = {
@@ -868,7 +1336,7 @@ export default function App() {
         roomLocked: false,
         allowStudentMics: true,
       };
-      setClasses((prev) => [createdOrActivated, ...prev]);
+      setClassesSynced((prev) => [createdOrActivated, ...prev]);
     }
 
     const notif: ClassroomNotification = {
@@ -881,7 +1349,7 @@ export default function App() {
       startedAt: nowTime,
       message: `${teacher.name} started a live class for ${course.title}.`,
     };
-    setLiveNotifications((prev) => [notif, ...prev.filter((n) => n.sessionId !== createdOrActivated.id)]);
+    setLiveNotificationsSynced((prev) => [notif, ...prev.filter((n) => n.sessionId !== createdOrActivated.id)]);
     setActiveClassId(createdOrActivated.id);
     setClassroomReturnPortal('teacher');
     setPortal('classroom');
@@ -940,7 +1408,7 @@ export default function App() {
     const now = new Date();
     const joinStamp = formatLocalTimestamp(now);
 
-    setAttendanceRecords((prev) => {
+    setAttendanceRecordsSynced((prev) => {
       const alreadyOpen = prev.some((r) => r.sessionId === target.id && r.studentId === stu.id && r.status === 'In Class');
       if (alreadyOpen) return prev;
       const entry: AttendanceRecord = {
@@ -962,14 +1430,14 @@ export default function App() {
       return [entry, ...prev];
     });
 
-    setClasses((prev) =>
+    setClassesSynced((prev) =>
       prev.map((cl) =>
         cl.id === target.id && !cl.students.includes(stu.name)
           ? { ...cl, students: [...cl.students, stu.name], att: cl.att + 1 }
           : cl
       )
     );
-    setLiveNotifications((prev) => prev.filter((n) => n.sessionId !== target.id));
+    setLiveNotificationsSynced((prev) => prev.filter((n) => n.sessionId !== target.id));
     setActiveClassId(target.id);
     setClassroomReturnPortal('student');
     setPortal('classroom');
@@ -982,7 +1450,7 @@ export default function App() {
     if (dest === 'student' || currentUser?.role === 'student') {
       const stu = students.find((s) => s.id === currentUser?.profileId) || students[0];
       const leaveStamp = formatLocalTimestamp(new Date());
-      setAttendanceRecords((prev) =>
+      setAttendanceRecordsSynced((prev) =>
         prev.map((rec) => {
           if (rec.sessionId === sessionId && rec.studentId === stu.id && rec.status === 'In Class') {
             const joinMs = new Date(rec.joinTime.replace(' ', 'T')).getTime();
@@ -1007,14 +1475,14 @@ export default function App() {
   const endLiveClassSession = (sessionId: string) => {
     const now = new Date();
     const leaveStamp = formatLocalTimestamp(now);
-    setClasses((prev) =>
+    setClassesSynced((prev) =>
       prev.map((cl) =>
         cl.id === sessionId
           ? { ...cl, status: 'Completed', endedAtIso: now.toISOString(), roomLocked: false }
           : cl
       )
     );
-    setAttendanceRecords((prev) =>
+    setAttendanceRecordsSynced((prev) =>
       prev.map((rec) => {
         if (rec.sessionId === sessionId && rec.status === 'In Class') {
           const joinMs = new Date(rec.joinTime.replace(' ', 'T')).getTime();
@@ -1030,7 +1498,7 @@ export default function App() {
         return rec;
       })
     );
-    setLiveNotifications((prev) => prev.filter((n) => n.sessionId !== sessionId));
+    setLiveNotificationsSynced((prev) => prev.filter((n) => n.sessionId !== sessionId));
     const dest = classroomReturnPortal === 'admin' ? 'admin' : 'teacher';
     setClassroomReturnPortal('student');
     setPortal(dest);
@@ -1041,7 +1509,7 @@ export default function App() {
     sessionId: string,
     patch: Partial<Pick<LiveClass, 'allowStudentMics' | 'roomLocked' | 'liveActivity'>>
   ) => {
-    setClasses((prev) => prev.map((cl) => (cl.id === sessionId ? { ...cl, ...patch } : cl)));
+    setClassesSynced((prev) => prev.map((cl) => (cl.id === sessionId ? { ...cl, ...patch } : cl)));
   };
 
   const ctxVal = {
@@ -1079,9 +1547,9 @@ export default function App() {
     siteConfig,
     setSiteConfig,
     programs,
-    setPrograms,
+    setPrograms: setProgramsSynced,
     inquiries,
-    setInquiries,
+    setInquiries: setInquiriesSynced,
     enrollDrawerOpen,
     setEnrollDrawerOpen,
     enrollProgramId,
@@ -1089,9 +1557,9 @@ export default function App() {
     askMeOpen,
     setAskMeOpen,
     roleAccess,
-    setRoleAccess,
+    setRoleAccess: setRoleAccessSynced,
     userAccessOverrides,
-    setUserAccessOverrides,
+    setUserAccessOverrides: setUserAccessOverridesSynced,
     getEffectiveAccess,
     route,
     navigate,
@@ -1103,15 +1571,15 @@ export default function App() {
     colorTheme,
     setColorTheme,
     teachers,
-    setTeachers,
+    setTeachers: setTeachersSynced,
     students,
-    setStudents,
+    setStudents: setStudentsSynced,
     courses,
-    setCourses,
+    setCourses: setCoursesSynced,
     classes,
-    setClasses,
+    setClasses: setClassesSynced,
     attendanceRecords,
-    setAttendanceRecords,
+    setAttendanceRecords: setAttendanceRecordsSynced,
     liveNotifications,
     dismissLiveNotification,
     startLiveClassSession,
@@ -1120,7 +1588,9 @@ export default function App() {
     endLiveClassSession,
     updateClassroomControls,
     assignments,
-    setAssignments,
+    setAssignments: setAssignmentsSynced,
+    certificates,
+    setCertificates: setCertificatesSynced,
     payments,
     chats,
     setChats,
@@ -1137,6 +1607,91 @@ export default function App() {
     enrolledIds: effectiveEnrolledIds,
     toggleEnroll,
     openTrialModal,
+    firebaseUserEmail,
+    firebaseAuthReady,
+    connectGoogleCloudSync: async (signIntoAdminOnMatch = false) => {
+      try {
+        const fbUser = await signInWithGooglePopup();
+        setFirebaseUserEmail(fbUser.email || null);
+        if (signIntoAdminOnMatch) {
+          const isAuthorizedAdmin =
+            fbUser.emailVerified &&
+            (fbUser.email || '').toLowerCase() === 'malkkshehroz@gmail.com';
+          const adminMatch =
+            accounts.find((a) => a.role === 'super_admin' || a.role === 'admin') || accounts[0];
+          if (isAuthorizedAdmin && adminMatch) {
+            loginUser(
+              {
+                id: adminMatch.id,
+                academyId: adminMatch.academyId,
+                username: adminMatch.username,
+                role: adminMatch.role,
+                name: fbUser.displayName || adminMatch.name,
+                email: fbUser.email || adminMatch.virtualEmail || 'admin@emahad.edu',
+                virtualEmail: adminMatch.virtualEmail,
+                mustChangePassword: false,
+                profileId: adminMatch.profileId,
+              },
+              'admin'
+            );
+          } else {
+            await signOutFirebase();
+            setFirebaseUserEmail(null);
+            addToast('Only the authorized Admin Google account can access Admin Portal.');
+          }
+        } else {
+          addToast(`Connected Firebase Cloud (${fbUser.email || 'Google Account'})`);
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Google sign-in failed.';
+        addToast(msg);
+      }
+    },
+    disconnectGoogleCloudSync: async () => {
+      await signOutFirebase();
+      setFirebaseUserEmail(null);
+      addToast('Disconnected Google Cloud Sync');
+    },
+    saveCloudAcademyConfig: async () => {
+      await saveAcademyConfigToFirestore({
+        academyName: siteConfig.academyName,
+        academyDomain: identityConfig.academyDomain,
+        activeColorTheme: colorTheme,
+        allowStudentSelfEnrollment: identityConfig.allowStudentSelfEnrollment,
+        nextTeacherSeq: identityConfig.nextSequenceByPrefix.TCH || 11,
+        nextStudentSeq: identityConfig.nextSequenceByPrefix.STU || 21,
+      });
+      addToast('Academy settings saved to Firestore');
+    },
+    loadCloudAcademyConfig: async () => {
+      const cloud = await fetchAcademyConfigFromFirestore();
+      if (!cloud) {
+        addToast('No saved cloud settings found yet. Click Save to Cloud first.');
+        return;
+      }
+      if (cloud.academyName) {
+        setSiteConfig((prev) => ({ ...prev, academyName: cloud.academyName! }));
+      }
+      if (cloud.activeColorTheme) {
+        setColorTheme(cloud.activeColorTheme);
+      }
+      setIdentityConfig((prev) => ({
+        ...prev,
+        academyDomain: cloud.academyDomain || prev.academyDomain,
+        allowStudentSelfEnrollment:
+          typeof cloud.allowStudentSelfEnrollment === 'boolean'
+            ? cloud.allowStudentSelfEnrollment
+            : prev.allowStudentSelfEnrollment,
+        nextSequenceByPrefix: {
+          ...prev.nextSequenceByPrefix,
+          ...(typeof cloud.nextTeacherSeq === 'number' ? { TCH: cloud.nextTeacherSeq } : {}),
+          ...(typeof cloud.nextStudentSeq === 'number' ? { STU: cloud.nextStudentSeq } : {}),
+        },
+      }));
+      addToast('Academy settings loaded from Firestore');
+    },
+    syncAccountToCloud,
+    syncStep2FromCloud,
   };
 
   return (

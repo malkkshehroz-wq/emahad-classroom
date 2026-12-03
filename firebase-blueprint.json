@@ -1,0 +1,453 @@
+{
+  "entities": {
+    "AdminRoleDoc": {
+      "title": "AdminRoleDoc",
+      "description": "Authoritative admin role mapping keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "createdAt"]
+    },
+    "AcademyConfig": {
+      "title": "AcademyConfig",
+      "description": "Public academy branding, hero banner, theme, and governance configuration.",
+      "type": "object",
+      "properties": {
+        "academyName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "academyDomain": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "activeColorTheme": { "type": "string", "enum": ["camel", "pewter-sand", "mauve-pearl", "oxford-brass"] },
+        "allowStudentSelfEnrollment": { "type": "boolean" },
+        "nextTeacherSeq": { "type": "integer" },
+        "nextStudentSeq": { "type": "integer" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["academyName", "academyDomain", "activeColorTheme", "allowStudentSelfEnrollment", "nextTeacherSeq", "nextStudentSeq", "updatedAt"]
+    },
+    "AcademyAccountPublic": {
+      "title": "AcademyAccountPublic",
+      "description": "Non-PII directory record for academy members, roles, IDs, and account status.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academyId": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "virtualEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "manager", "teacher", "student"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Active", "Pending Activation", "Suspended", "Deactivated", "Locked"] },
+        "mustChangePassword": { "type": "boolean" },
+        "profileId": { "type": "string", "maxLength": 128 },
+        "lastLoginAt": { "type": "string", "maxLength": 64 },
+        "lastLoginIp": { "type": "string", "maxLength": 64 },
+        "createdAtLabel": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "academyId", "username", "role", "name", "status", "mustChangePassword", "createdAt", "updatedAt"]
+    },
+    "AcademyAccountPrivate": {
+      "title": "AcademyAccountPrivate",
+      "description": "Strictly isolated PII and credential metadata for an academy account.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "phone": { "type": "string", "maxLength": 40 },
+        "personalEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "passwordSalt": { "type": "string", "maxLength": 128 },
+        "passwordHash": { "type": "string", "maxLength": 256 },
+        "failedAttempts": { "type": "integer" },
+        "lockedUntil": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "failedAttempts", "updatedAt"]
+    },
+    "TeacherProfile": {
+      "title": "TeacherProfile",
+      "description": "Faculty profile for public catalog and portal dashboards (non-PII).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "country": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "initials": { "type": "string", "maxLength": 8 },
+        "color": { "type": "string", "maxLength": 40 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "bio": { "type": "string", "maxLength": 1500 },
+        "academic": { "type": "array" },
+        "islamic": { "type": "array" },
+        "exp": { "type": "number" },
+        "specs": { "type": "array" },
+        "langs": { "type": "array" },
+        "subjects": { "type": "array" },
+        "rate": { "type": "number" },
+        "status": { "type": "string", "enum": ["Approved", "Pending", "Suspended"] },
+        "verified": { "type": "boolean" },
+        "avail": { "type": "array" },
+        "tz": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "name", "title", "status", "verified", "createdAt", "updatedAt"]
+    },
+    "TeacherPrivate": {
+      "title": "TeacherPrivate",
+      "description": "Private contact details for a teacher.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "updatedAt"]
+    },
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Enrolled student academic profile (non-PII).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academyId": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "country": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "initials": { "type": "string", "maxLength": 8 },
+        "color": { "type": "string", "maxLength": 40 },
+        "lang": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["Active", "Pending", "Suspended", "Deactivated"] },
+        "courses": { "type": "array" },
+        "assignedTeacherIds": { "type": "array" },
+        "joined": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "name", "status", "courses", "createdAt", "updatedAt"]
+    },
+    "StudentPrivate": {
+      "title": "StudentPrivate",
+      "description": "Private student and guardian contact details.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "guardian": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "updatedAt"]
+    },
+    "AccessControlDoc": {
+      "title": "AccessControlDoc",
+      "description": "Role-based module permissions and per-user overrides.",
+      "type": "object",
+      "properties": {
+        "roleAccess": { "type": "object" },
+        "userAccessOverrides": { "type": "object" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roleAccess", "userAccessOverrides", "updatedAt"]
+    },
+    "AcademicProgram": {
+      "title": "AcademicProgram",
+      "description": "Published seminary academic program tracks.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "subtitle": { "type": "string", "maxLength": 250 },
+        "duration": { "type": "string", "maxLength": 80 },
+        "level": { "type": "string", "maxLength": 80 },
+        "format": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "highlights": { "type": "array" },
+        "courseIds": { "type": "array" },
+        "featured": { "type": "boolean" },
+        "visible": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "featured", "visible", "updatedAt"]
+    },
+    "CourseItem": {
+      "title": "CourseItem",
+      "description": "Published course syllabus, books, curriculum modules, and enrollment metadata.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "teacherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "level": { "type": "string", "maxLength": 60 },
+        "classType": { "type": "string", "maxLength": 60 },
+        "language": { "type": "string", "maxLength": 80 },
+        "price": { "type": "number" },
+        "weeks": { "type": "number" },
+        "sessions": { "type": "number" },
+        "students": { "type": "number" },
+        "status": { "type": "string", "enum": ["Published", "Pending Approval", "Draft", "Archived"] },
+        "featured": { "type": "boolean" },
+        "gradient": { "type": "string", "maxLength": 80 },
+        "schedule": { "type": "string", "maxLength": 200 },
+        "desc": { "type": "string", "maxLength": 2000 },
+        "objectives": { "type": "array" },
+        "outcomes": { "type": "array" },
+        "curriculum": { "type": "array" },
+        "books": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "teacherId", "teacherName", "price", "status", "featured", "updatedAt"]
+    },
+    "LiveClassItem": {
+      "title": "LiveClassItem",
+      "description": "Scheduled or active live classroom session.",
+      "type": "object",
+      "properties": {
+        "sessionCode": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "course": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "bookTitle": { "type": "string", "maxLength": 200 },
+        "teacherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacher": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "students": { "type": "array" },
+        "type": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "status": { "type": "string", "enum": ["Live", "Upcoming", "Completed", "Cancelled"] },
+        "date": { "type": "string", "maxLength": 40 },
+        "time": { "type": "string", "maxLength": 40 },
+        "mins": { "type": "number" },
+        "att": { "type": "number" },
+        "liveActivity": { "type": "string", "maxLength": 200 },
+        "startedMinsAgo": { "type": "number" },
+        "startedAtIso": { "type": "string", "maxLength": 64 },
+        "endedAtIso": { "type": "string", "maxLength": 64 },
+        "roomLocked": { "type": "boolean" },
+        "allowStudentMics": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "courseId", "course", "teacherId", "teacherUid", "teacher", "students", "type", "status", "date", "time", "mins", "att", "updatedAt"]
+    },
+    "ClassroomMessage": {
+      "title": "ClassroomMessage",
+      "description": "Real-time chat message inside a live class session.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "senderRole": { "type": "string", "enum": ["super_admin", "admin", "manager", "teacher", "student"] },
+        "scope": { "type": "string", "enum": ["Group", "Private (Teacher)"] },
+        "timeLabel": { "type": "string", "maxLength": 32 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "senderRole", "scope", "text", "createdAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Live classroom join/leave attendance session log.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "teacherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherAcademyId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "teacherName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentAcademyId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "joinTime": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "leaveTime": { "type": "string", "maxLength": 40 },
+        "durationSeconds": { "type": "number" },
+        "durationLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "status": { "type": "string", "enum": ["In Class", "Completed"] },
+        "mode": { "type": "string", "enum": ["Video", "Audio-Only"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "sessionId", "courseId", "courseTitle", "teacherId", "teacherAcademyId", "teacherName", "studentId", "studentAcademyId", "studentName", "joinTime", "durationLabel", "status", "createdAt", "updatedAt"]
+    },
+    "LiveNotification": {
+      "title": "LiveNotification",
+      "description": "Active live classroom start banner notification.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "teacherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "startedAt": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "courseId", "courseTitle", "teacherId", "teacherName", "startedAt", "message", "updatedAt"]
+    },
+    "AssignmentItem": {
+      "title": "AssignmentItem",
+      "description": "Course homework assignment, student file submission, and grading state.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "course": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "teacher": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "teacherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "due": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["Pending", "Submitted", "Graded"] },
+        "score": { "type": "string", "maxLength": 40 },
+        "feedback": { "type": "string", "maxLength": 1500 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "fileUrl": { "type": "string", "maxLength": 500000 },
+        "fileType": { "type": "string", "maxLength": 100 },
+        "studentNote": { "type": "string", "maxLength": 1500 },
+        "submittedAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "course", "teacher", "teacherUid", "studentUid", "due", "status", "score", "feedback", "updatedAt"]
+    },
+    "CertificateItem": {
+      "title": "CertificateItem",
+      "description": "Official issued seminary completion certificate and transcript seal.",
+      "type": "object",
+      "properties": {
+        "serial": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "student": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "course": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "teacher": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 40 },
+        "grade": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ijazah": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["serial", "studentUid", "student", "course", "teacher", "date", "grade", "ijazah", "updatedAt"]
+    },
+    "PublicInquiry": {
+      "title": "PublicInquiry",
+      "description": "Admissions and contact inquiry submitted from the public portal.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "programInterest": { "type": "string", "maxLength": 150 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "date": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["New", "Replied"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "name", "email", "message", "status", "createdAt"]
+    },
+    "SecurityLogEntry": {
+      "title": "SecurityLogEntry",
+      "description": "Immutable authentication and governance audit log entry.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academyId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "username": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "manager", "teacher", "student"] },
+        "eventType": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "status": { "type": "string", "enum": ["Success", "Warning", "Blocked"] },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "ipAddress": { "type": "string", "maxLength": 64 },
+        "device": { "type": "string", "maxLength": 120 },
+        "timestampLabel": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "academyId", "username", "actorName", "role", "eventType", "status", "detail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRoleDoc" },
+      "description": "Authoritative admin allowlist keyed by Firebase Auth UID."
+    },
+    "/academy_config/{configId}": {
+      "schema": { "$ref": "#/entities/AcademyConfig" },
+      "description": "Global academy branding, theme palette, and sequence governance."
+    },
+    "/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/AcademyAccountPublic" },
+      "description": "Non-PII account metadata and role assignments."
+    },
+    "/accounts/{accountId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/AcademyAccountPrivate" },
+      "description": "Owner/Admin-restricted PII (phone, personalEmail) for recovery."
+    },
+    "/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/TeacherProfile" },
+      "description": "Faculty profile directory."
+    },
+    "/teachers/{teacherId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/TeacherPrivate" },
+      "description": "Owner/Admin-restricted teacher contact details."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentProfile" },
+      "description": "Enrolled student academic records."
+    },
+    "/students/{studentId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/StudentPrivate" },
+      "description": "Owner/Admin-restricted student contact and guardian info."
+    },
+    "/access_control/{docId}": {
+      "schema": { "$ref": "#/entities/AccessControlDoc" },
+      "description": "Role-based module permissions and per-user overrides."
+    },
+    "/programs/{programId}": {
+      "schema": { "$ref": "#/entities/AcademicProgram" },
+      "description": "Academic tracks displayed on the public site."
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/CourseItem" },
+      "description": "Courses offered by the academy."
+    },
+    "/classes/{classId}": {
+      "schema": { "$ref": "#/entities/LiveClassItem" },
+      "description": "Scheduled and live virtual classroom sessions."
+    },
+    "/classes/{classId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ClassroomMessage" },
+      "description": "Chat messages scoped to a specific class session."
+    },
+    "/attendance_records/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Live classroom join/leave attendance logs."
+    },
+    "/live_notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/LiveNotification" },
+      "description": "Live classroom start alert banners."
+    },
+    "/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/AssignmentItem" },
+      "description": "Homework assignments, submissions, and grading state."
+    },
+    "/certificates/{certificateId}": {
+      "schema": { "$ref": "#/entities/CertificateItem" },
+      "description": "Verified seminary completion certificates."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/PublicInquiry" },
+      "description": "Admissions and general inquiries."
+    },
+    "/security_logs/{logId}": {
+      "schema": { "$ref": "#/entities/SecurityLogEntry" },
+      "description": "Immutable audit log of account and auth events."
+    }
+  }
+}

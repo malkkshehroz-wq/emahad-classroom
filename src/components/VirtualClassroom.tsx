@@ -50,6 +50,11 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { auth } from '../lib/firebase';
+import {
+  sendClassMessageToFirestore,
+  subscribeClassMessages,
+} from '../lib/firebaseClassroomSync';
 import { Btn, Logo, Modal } from './UI';
 
 const KITAB_TEXTS = [
@@ -183,9 +188,11 @@ export const VirtualClassroom: React.FC = () => {
     { name: 'Hidayatun_Nahw_Lecture_4.pptx', size: '3.2 MB', type: 'PPT' },
   ]);
 
-  const [chatScope, setChatScope] = useState('Group');
+  const [chatScope, setChatScope] = useState<'Group' | 'Private (Teacher)'>('Group');
   const [chatInput, setChatInput] = useState('');
-  const [chatMsgs, setChatMsgs] = useState([
+  const [chatMsgs, setChatMsgs] = useState<
+    { id: string | number; sender: string; role: string; text: string; time: string }[]
+  >([
     { id: 1, sender: cls.teacher, role: 'Teacher', text: 'As-salamu alaykum everyone. Please follow along on the board or Kitab Reader.', time: '22:45' },
     { id: 2, sender: cls.students[0] || 'Student', role: 'Student', text: 'Wa alaykum as-salam Shaykh. Ready to begin.', time: '22:46' },
   ]);
@@ -218,10 +225,32 @@ export const VirtualClassroom: React.FC = () => {
       })),
       ...(isAdminObserver ? [{ id: 'padm', name: 'Super Admin (Monitor)', role: 'Admin Observer', mic: false, cam: false, hand: false, speaking: false }] : []),
     ]);
-    setChatMsgs([
+
+    const starterMsgs = [
       { id: 1, sender: cls.teacher, role: 'Teacher', text: `Welcome to ${cls.title}. Let's begin today's lecture.`, time: cls.time },
       { id: 2, sender: cls.students[0] || 'Student', role: 'Student', text: 'As-salamu alaykum. Ready to begin.', time: cls.time },
-    ]);
+    ];
+    setChatMsgs(starterMsgs);
+
+    const fbUser = auth.currentUser;
+    if (!fbUser?.emailVerified) {
+      return;
+    }
+    const isAdminCloud = (fbUser.email || '').toLowerCase() === 'malkkshehroz@gmail.com';
+    const unsub = subscribeClassMessages(cls.id, isAdminCloud, (cloudMsgs) => {
+      if (cloudMsgs.length > 0) {
+        setChatMsgs(
+          cloudMsgs.map((m) => ({
+            id: m.id,
+            sender: m.sender,
+            role: m.role,
+            text: m.scope === 'Private (Teacher)' ? `[Private] ${m.text}` : m.text,
+            time: m.time,
+          }))
+        );
+      }
+    });
+    return () => unsub();
   }, [cls.id, isAdminObserver]);
 
   // HTML5 Whiteboard
@@ -715,7 +744,7 @@ export const VirtualClassroom: React.FC = () => {
             {leftTab === 'chat' && (
               <div className="flex-1 flex flex-col p-3 overflow-hidden">
                 <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#ECE6D9] mb-3 text-[11px]">
-                  {['Group', 'Private (Teacher)'].map((sc) => (
+                  {(['Group', 'Private (Teacher)'] as const).map((sc) => (
                     <button
                       key={sc}
                       onClick={() => setChatScope(sc)}
@@ -741,17 +770,32 @@ export const VirtualClassroom: React.FC = () => {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    if (!chatInput.trim()) return;
-                    setChatMsgs((p) => [
-                      ...p,
-                      {
-                        id: Date.now(),
-                        sender: isAdminObserver ? 'Super Admin' : 'You',
-                        role: 'Participant',
-                        text: chatScope === 'Group' ? chatInput : `[Private] ${chatInput}`,
-                        time: 'Now',
-                      },
-                    ]);
+                    const trimmed = chatInput.trim();
+                    if (!trimmed) return;
+                    const now = new Date();
+                    const nowLabel = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+                    const senderName = currentUser?.name || (isAdminObserver ? 'Super Admin' : 'You');
+                    const senderRole = currentUser?.role || (isAdminObserver ? 'super_admin' : isStudentUser ? 'student' : 'teacher');
+                    if (auth.currentUser?.emailVerified) {
+                      void sendClassMessageToFirestore(cls.id, {
+                        senderName,
+                        senderRole,
+                        scope: chatScope,
+                        text: trimmed,
+                        timeLabel: nowLabel,
+                      });
+                    } else {
+                      setChatMsgs((p) => [
+                        ...p,
+                        {
+                          id: Date.now(),
+                          sender: senderName,
+                          role: senderRole,
+                          text: chatScope === 'Group' ? trimmed : `[Private] ${trimmed}`,
+                          time: nowLabel,
+                        },
+                      ]);
+                    }
                     setChatInput('');
                   }}
                   className="pt-3 mt-2 border-t border-[#C3C6BF]/70 flex items-center gap-1.5"

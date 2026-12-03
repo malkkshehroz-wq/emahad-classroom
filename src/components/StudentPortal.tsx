@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { evaluatePasswordStrength, isAdminTierRole } from '../authData';
 import { useApp } from '../context/AppContext';
-import { ACCESS_MODULE_LABELS, INITIAL_CERTIFICATES } from '../data';
+import { ACCESS_MODULE_LABELS } from '../data';
 import { Assignment, Certificate, RoleModuleAccess } from '../types';
 import { Badge, Btn, Modal, StatCard, ThemeColorPicker } from './UI';
 
@@ -45,6 +45,7 @@ export const StudentPortal: React.FC = () => {
     joinLiveClassSession,
     assignments,
     setAssignments,
+    certificates,
     chats,
     addToast,
     toggleEnroll,
@@ -1097,18 +1098,32 @@ export const StudentPortal: React.FC = () => {
 
         {tab === 'certificates' && (
           <div className="grid md:grid-cols-2 gap-4">
-            {INITIAL_CERTIFICATES.map((crt) => (
-              <div key={crt.id} className="bg-white dark:bg-stone-900 p-6 rounded-2xl border-2 border-brand-400/60 space-y-2">
-                <Badge variant="gold">{crt.ijazah}</Badge>
-                <h3 className="font-extrabold text-lg">{crt.course}</h3>
-                <div className="text-xs text-stone-500">
-                  Serial: <span className="font-mono">{crt.serial}</span> · {crt.grade}
+            {(() => {
+              const myCerts = certificates.filter(
+                (crt) =>
+                  (crt.studentId ? crt.studentId === me.id : crt.student === me.name) ||
+                  isAdminViewer
+              );
+              if (myCerts.length === 0) {
+                return (
+                  <div className="md:col-span-2 bg-white dark:bg-stone-900 p-6 rounded-2xl border border-stone-200 dark:border-stone-800 text-xs text-stone-500">
+                    No academy certificates issued for {me.name} yet.
+                  </div>
+                );
+              }
+              return myCerts.map((crt) => (
+                <div key={crt.id} className="bg-white dark:bg-stone-900 p-6 rounded-2xl border-2 border-brand-400/60 space-y-2">
+                  <Badge variant="gold">{crt.ijazah}</Badge>
+                  <h3 className="font-extrabold text-lg">{crt.course}</h3>
+                  <div className="text-xs text-stone-500">
+                    Serial: <span className="font-mono">{crt.serial}</span> · {crt.grade}
+                  </div>
+                  <Btn size="sm" onClick={() => setCertModal(crt)}>
+                    Preview & Print Certificate
+                  </Btn>
                 </div>
-                <Btn size="sm" onClick={() => setCertModal(crt)}>
-                  Preview & Print Certificate
-                </Btn>
-              </div>
-            ))}
+              ));
+            })()}
             <Modal open={!!certModal} onClose={() => setCertModal(null)} title="Official Academy Certificate">
               {certModal && (
                 <div className="border-4 border-double border-brand-500 p-6 rounded-2xl text-center space-y-3 bg-[#FAF9F6] text-stone-900">

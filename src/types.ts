@@ -332,6 +332,7 @@ export interface Payment {
 export interface Certificate {
   id: string;
   serial: string;
+  studentId?: string;
   student: string;
   course: string;
   teacher: string;

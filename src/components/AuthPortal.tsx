@@ -37,13 +37,41 @@ export const CredentialSlipModal: React.FC = () => {
   if (!issuedCredentialSlip) return null;
 
   const copyValue = async (key: string, value: string) => {
+    let copied = false;
     try {
-      await navigator.clipboard.writeText(value);
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(value);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+
+    if (!copied && typeof document !== 'undefined') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = value;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, value.length);
+        copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        copied = false;
+      }
+    }
+
+    if (copied) {
       setCopiedKey(key);
       addToast(`Copied ${key}`);
       setTimeout(() => setCopiedKey(null), 1800);
-    } catch {
-      addToast(`${key}: ${value}`);
+    } else {
+      addToast(`Copy manually — ${key}: ${value}`);
     }
   };
 
@@ -111,7 +139,7 @@ export const CredentialSlipModal: React.FC = () => {
             >
               <div className="min-w-0">
                 <div className="text-[11px] font-semibold text-stone-500 dark:text-stone-400">{row.key}</div>
-                <div className={`font-bold text-sm truncate text-stone-900 dark:text-white ${row.mono ? 'font-mono' : ''}`}>
+                <div className={`font-bold text-sm break-all select-all text-stone-900 dark:text-white ${row.mono ? 'font-mono' : ''}`}>
                   {row.val}
                 </div>
               </div>
@@ -159,6 +187,8 @@ export const AuthPortal: React.FC = () => {
     recordSecurityLog,
     setEnrollDrawerOpen,
     addToast,
+    connectGoogleCloudSync,
+    syncAccountToCloud,
   } = useApp();
 
   const authT = AUTH_I18N[lang];
@@ -344,21 +374,22 @@ export const AuthPortal: React.FC = () => {
     }
     const newSalt = generateSaltDemo(recoveryAccount.academyId);
     const newHash = hashPasswordDemo(newSalt, recoveryNewPass);
+    const recoveredAcc = {
+      ...recoveryAccount,
+      passwordSalt: newSalt,
+      passwordHash: newHash,
+      mustChangePassword: false,
+      failedAttempts: 0,
+      lockedUntil: undefined,
+      status:
+        recoveryAccount.status === 'Locked' || recoveryAccount.status === 'Pending Activation'
+          ? ('Active' as const)
+          : recoveryAccount.status,
+    };
     setAccounts((prev) =>
-      prev.map((a) =>
-        a.id === recoveryAccount.id
-          ? {
-              ...a,
-              passwordSalt: newSalt,
-              passwordHash: newHash,
-              mustChangePassword: false,
-              failedAttempts: 0,
-              lockedUntil: undefined,
-              status: a.status === 'Locked' || a.status === 'Pending Activation' ? 'Active' : a.status,
-            }
-          : a
-      )
+      prev.map((a) => (a.id === recoveryAccount.id ? recoveredAcc : a))
     );
+    syncAccountToCloud(recoveredAcc, false);
     recordSecurityLog({
       academyId: recoveryAccount.academyId,
       username: recoveryAccount.username,
@@ -524,6 +555,17 @@ export const AuthPortal: React.FC = () => {
               <Btn type="submit" size="lg" className="w-full">
                 <LogIn className="w-4 h-4" />
                 <span>{authT.signInBtn}</span>
+              </Btn>
+
+              <Btn
+                type="button"
+                variant="outline"
+                size="md"
+                className="w-full"
+                onClick={() => void connectGoogleCloudSync(true)}
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span>Admin Google Sign-In (Firebase Cloud)</span>
               </Btn>
 
               {identityConfig.allowStudentSelfEnrollment && (
