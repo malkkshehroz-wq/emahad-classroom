@@ -3,6 +3,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
@@ -10,7 +11,13 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { Assignment, Certificate } from '../types';
-import { OperationType, auth, db, handleFirestoreError } from './firebase';
+import {
+  OperationType,
+  auth,
+  db,
+  handleFirestoreError,
+  isFirebaseMemberAuthenticated,
+} from './firebase';
 
 function sanitizeId(raw: string, fallbackPrefix: string): string {
   const cleaned = String(raw || '')
@@ -120,7 +127,7 @@ export async function loadStep6AcademicsFromFirestore(isAdminUser: boolean): Pro
   let assignments: Assignment[] = [];
   let certificates: Certificate[] = [];
 
-  if (!isAdminUser && !auth.currentUser?.emailVerified) {
+  if (!isAdminUser && !isFirebaseMemberAuthenticated()) {
     return {
       assignmentsEmpty: true,
       certificatesEmpty: true,
@@ -214,7 +221,10 @@ export async function seedInitialStep6ToFirestore(
   }
 }
 
-export async function saveAssignmentToFirestore(a: Assignment): Promise<void> {
+export async function saveAssignmentToFirestore(
+  a: Assignment,
+  uidOverrides?: { teacherUid?: string; studentUid?: string }
+): Promise<void> {
   const aId = sanitizeId(a.id, 'a');
   const path = `assignments/${aId}`;
   const actorUid = auth.currentUser?.uid;
@@ -224,7 +234,14 @@ export async function saveAssignmentToFirestore(a: Assignment): Promise<void> {
     const ref = doc(db, 'assignments', aId);
     const existing = await getDoc(ref);
     if (!existing.exists()) {
-      await setDoc(ref, buildAssignmentDoc(a, actorUid, actorUid));
+      await setDoc(
+        ref,
+        buildAssignmentDoc(
+          a,
+          uidOverrides?.teacherUid || actorUid,
+          uidOverrides?.studentUid || actorUid
+        )
+      );
       return;
     }
     const existingData = existing.data();
@@ -232,8 +249,8 @@ export async function saveAssignmentToFirestore(a: Assignment): Promise<void> {
       ref,
       buildAssignmentDoc(
         a,
-        String(existingData.teacherUid || actorUid),
-        String(existingData.studentUid || actorUid)
+        String(existingData.teacherUid || uidOverrides?.teacherUid || actorUid),
+        String(existingData.studentUid || uidOverrides?.studentUid || actorUid)
       )
     );
   } catch (err) {
@@ -241,7 +258,10 @@ export async function saveAssignmentToFirestore(a: Assignment): Promise<void> {
   }
 }
 
-export async function saveCertificateToFirestore(cert: Certificate): Promise<void> {
+export async function saveCertificateToFirestore(
+  cert: Certificate,
+  studentUidOverride?: string
+): Promise<void> {
   const certId = sanitizeId(cert.id, 'crt');
   const path = `certificates/${certId}`;
   const actorUid = auth.currentUser?.uid;
@@ -251,10 +271,75 @@ export async function saveCertificateToFirestore(cert: Certificate): Promise<voi
     const ref = doc(db, 'certificates', certId);
     const existing = await getDoc(ref);
     const studentUid = existing.exists()
-      ? String(existing.data().studentUid || actorUid)
-      : actorUid;
+      ? String(existing.data().studentUid || studentUidOverride || actorUid)
+      : studentUidOverride || actorUid;
     await setDoc(ref, buildCertificateDoc(cert, studentUid));
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
+
+export function subscribeAssignmentsRealtime(
+  isAdminUser: boolean,
+  onAssignments: (items: Assignment[]) => void
+): () => void {
+  const uid = auth.currentUser?.uid;
+  if (!uid || (!isAdminUser && !isFirebaseMemberAuthenticated())) {
+    return () => {};
+  }
+  const colRef = collection(db, 'assignments');
+  if (isAdminUser) {
+    return onSnapshot(
+      colRef,
+      (snap) => {
+        const list = snap.docs.map((d) =>
+          parseAssignment(d.id, d.data() as Record<string, unknown>)
+        );
+        list.sort((a, b) => a.id.localeCompare(b.id));
+        onAssignments(list);
+      },
+      (err) => {
+        handleFirestoreError(err, OperationType.LIST, 'assignments');
+      }
+    );
+  }
+
+  const byStudent = new Map<string, Assignment>();
+  const byTeacher = new Map<string, Assignment>();
+  const emitMerged = () => {
+    const merged = new Map<string, Assignment>([...byStudent, ...byTeacher]);
+    const list = Array.from(merged.values());
+    list.sort((a, b) => a.id.localeCompare(b.id));
+    onAssignments(list);
+  };
+
+  const unsubStu = onSnapshot(
+    query(colRef, where('studentUid', '==', uid)),
+    (snap) => {
+      byStudent.clear();
+      snap.docs.forEach((d) =>
+        byStudent.set(d.id, parseAssignment(d.id, d.data() as Record<string, unknown>))
+      );
+      emitMerged();
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, 'assignments')
+  );
+
+  const unsubTch = onSnapshot(
+    query(colRef, where('teacherUid', '==', uid)),
+    (snap) => {
+      byTeacher.clear();
+      snap.docs.forEach((d) =>
+        byTeacher.set(d.id, parseAssignment(d.id, d.data() as Record<string, unknown>))
+      );
+      emitMerged();
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, 'assignments')
+  );
+
+  return () => {
+    unsubStu();
+    unsubTch();
+  };
+}
+

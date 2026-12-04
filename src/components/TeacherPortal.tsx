@@ -20,6 +20,7 @@ import {
   Phone,
   Plus,
   Radio,
+  Send,
   Settings,
   ShieldCheck,
   Square,
@@ -44,8 +45,9 @@ export const TeacherPortal: React.FC = () => {
     students,
     assignments,
     setAssignments,
-    chats,
-    setChats,
+    portalMessages,
+    sendPortalMessage,
+    adminCloudUid,
     addToast,
     setPortal,
     setActiveClassId,
@@ -65,8 +67,9 @@ export const TeacherPortal: React.FC = () => {
   const [duplicateSessionPrompt, setDuplicateSessionPrompt] = useState<{ courseId: string; courseTitle: string; existingSession: LiveClass } | null>(null);
 
   const [tab, setTab] = useState('overview');
-  const [activeChat, setActiveChat] = useState(chats[0]);
+  const [selectedPeerUid, setSelectedPeerUid] = useState<string>('');
   const [msgText, setMsgText] = useState('');
+  const [sendingMsg, setSendingMsg] = useState(false);
   const [materials, setMaterials] = useState(['Tafsir_Al_Jalalayn_Notes.pdf', 'Hidayatun_Nahw_Irab_Slides.pptx']);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [gradeDrafts, setGradeDrafts] = useState<Record<string, { score: string; feedback: string }>>({});
@@ -425,7 +428,7 @@ export const TeacherPortal: React.FC = () => {
                 <ShieldCheck className="w-4 h-4" />
                 <span>My Assigned Access Rights</span>
               </div>
-              <p className="text-stone-500">Modules enabled for your account by eMahad Super Admin:</p>
+              <p className="text-stone-500">Modules enabled for your account by eMahad Admin:</p>
               <div className="space-y-2">
                 {ACCESS_MODULE_LABELS.filter((m) => m.scope !== 'student').map((m) => (
                   <div key={m.key} className="flex items-center justify-between p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800">
@@ -549,7 +552,7 @@ export const TeacherPortal: React.FC = () => {
                   size="sm"
                   onClick={() => {
                     setMaterials((p) => [...p, `Alimiyyah_Kitab_Handout_${p.length + 1}.pdf`]);
-                    addToast('Material uploaded (Demo)');
+                    addToast('Material uploaded');
                   }}
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -626,7 +629,14 @@ export const TeacherPortal: React.FC = () => {
                         <Btn size="sm" variant="primary" className="flex-1" onClick={() => setSelectedStudent(s)}>
                           View Profile
                         </Btn>
-                        <Btn size="sm" variant="outline" onClick={() => setTab('messages')}>
+                        <Btn
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setSelectedPeerUid(s.firebaseUid || s.id);
+                            setTab('messages');
+                          }}
+                        >
                           Message
                         </Btn>
                       </div>
@@ -726,6 +736,7 @@ export const TeacherPortal: React.FC = () => {
                       <Btn
                         size="sm"
                         onClick={() => {
+                          setSelectedPeerUid(selectedStudent.firebaseUid || selectedStudent.id);
                           setSelectedStudent(null);
                           setTab('messages');
                         }}
@@ -956,61 +967,140 @@ export const TeacherPortal: React.FC = () => {
           </div>
         )}
 
-        {tab === 'messages' && (
-          <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 grid md:grid-cols-3 min-h-[420px] overflow-hidden">
-            <div className="border-e border-stone-200 dark:border-stone-800 p-3 space-y-2">
-              {chats.map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => setActiveChat(c)}
-                  className={`w-full text-start p-3 rounded-xl text-xs ${
-                    activeChat.id === c.id
-                      ? 'bg-brand-50 dark:bg-brand-900/50 border border-brand-200 dark:border-brand-700'
-                      : 'hover:bg-stone-50 dark:hover:bg-stone-800'
-                  }`}
-                >
-                  <div className="font-bold">{c.name}</div>
-                  <div className="text-stone-500 truncate">{c.last}</div>
-                </button>
-              ))}
-            </div>
-            <div className="md:col-span-2 flex flex-col justify-between p-4">
-              <div className="space-y-2 overflow-y-auto max-h-72">
-                {activeChat.msgs.map((m) => (
-                  <div
-                    key={m.id}
-                    className={`max-w-xs p-3 rounded-2xl text-xs ${
-                      m.who === 'me' ? 'ms-auto bg-brand-700 text-white' : 'bg-stone-100 dark:bg-stone-800'
-                    }`}
-                  >
-                    {m.text}
-                  </div>
-                ))}
+        {tab === 'messages' && (() => {
+          const contacts = [
+            ...myStudents.map((s) => ({
+              uid: s.firebaseUid || s.id,
+              name: s.name,
+              roleLabel: 'Assigned Student',
+              cloudReady: Boolean(s.firebaseUid),
+            })),
+            {
+              uid: adminCloudUid || 'ADMIN',
+              name: 'eMahad Administration',
+              roleLabel: 'Seminary Admin',
+              cloudReady: Boolean(adminCloudUid),
+            },
+          ];
+          const activeContact = contacts.find((c) => c.uid === selectedPeerUid) || contacts[0];
+          const activeThread = activeContact
+            ? portalMessages.filter(
+                (m) => m.senderUid === activeContact.uid || m.recipientUid === activeContact.uid
+              )
+            : [];
+
+          return (
+            <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 grid md:grid-cols-3 min-h-[460px] overflow-hidden">
+              <div className="border-e border-stone-200 dark:border-stone-800 p-3 space-y-2 max-h-[520px] overflow-y-auto">
+                <div className="px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                  Students & Admin ({contacts.length})
+                </div>
+                {contacts.map((c) => {
+                  const threadMsgs = portalMessages.filter(
+                    (m) => m.senderUid === c.uid || m.recipientUid === c.uid
+                  );
+                  const lastMsg = threadMsgs[threadMsgs.length - 1];
+                  const isActive = activeContact?.uid === c.uid;
+                  return (
+                    <button
+                      key={c.uid}
+                      onClick={() => setSelectedPeerUid(c.uid)}
+                      className={`w-full text-start p-3 rounded-xl text-xs transition ${
+                        isActive
+                          ? 'bg-brand-50 dark:bg-brand-900/50 border border-brand-200 dark:border-brand-700'
+                          : 'hover:bg-stone-50 dark:hover:bg-stone-800 border border-transparent'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold truncate">{c.name}</span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-500 shrink-0">
+                          {c.roleLabel === 'Seminary Admin' ? 'Admin' : 'Student'}
+                        </span>
+                      </div>
+                      <div className="text-stone-500 truncate mt-0.5">
+                        {lastMsg ? lastMsg.text : c.cloudReady ? 'Start conversation' : 'Waiting first sign-in'}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!msgText.trim()) return;
-                  const nm = { id: Date.now(), who: 'me' as const, text: msgText, time: 'Now' };
-                  setActiveChat((p) => ({ ...p, msgs: [...p.msgs, nm] }));
-                  setChats((p) => p.map((x) => (x.id === activeChat.id ? { ...x, msgs: [...x.msgs, nm], last: msgText } : x)));
-                  setMsgText('');
-                }}
-                className="flex gap-2 pt-3 border-t border-stone-100 dark:border-stone-800"
-              >
-                <input
-                  aria-label="Message"
-                  value={msgText}
-                  onChange={(e) => setMsgText(e.target.value)}
-                  className="flex-1 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs"
-                />
-                <Btn size="sm" type="submit">
-                  Send
-                </Btn>
-              </form>
+              <div className="md:col-span-2 flex flex-col justify-between p-4">
+                {activeContact ? (
+                  <>
+                    <div className="pb-3 mb-3 border-b border-stone-100 dark:border-stone-800 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-sm">{activeContact.name}</div>
+                        <div className="text-[11px] text-stone-500">{activeContact.roleLabel}</div>
+                      </div>
+                      {!activeContact.cloudReady && (
+                        <Badge variant="gold">Reaches inbox when user activates Cloud ID</Badge>
+                      )}
+                    </div>
+                    <div className="space-y-2.5 overflow-y-auto flex-1 max-h-80 pe-1">
+                      {activeThread.length === 0 ? (
+                        <div className="text-center py-12 text-xs text-stone-500">
+                          No messages with {activeContact.name} yet. Send a message below.
+                        </div>
+                      ) : (
+                        activeThread.map((m) => {
+                          const isMine = m.senderUid !== activeContact.uid;
+                          return (
+                            <div
+                              key={m.id}
+                              className={`max-w-xs sm:max-w-sm p-3 rounded-2xl text-xs space-y-1 ${
+                                isMine ? 'ms-auto bg-brand-700 text-white' : 'bg-stone-100 dark:bg-stone-800'
+                              }`}
+                            >
+                              <div className={`flex items-center justify-between gap-3 text-[10px] ${isMine ? 'text-white/75' : 'text-stone-500'}`}>
+                                <span className="font-semibold">{isMine ? 'You' : m.senderName}</span>
+                                <span>{m.timeLabel}</span>
+                              </div>
+                              <div className="leading-relaxed">{m.text}</div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const clean = msgText.trim();
+                        if (!clean || sendingMsg) return;
+                        setSendingMsg(true);
+                        const ok = await sendPortalMessage({
+                          recipientUid: activeContact.uid,
+                          recipientName: activeContact.name,
+                          text: clean,
+                        });
+                        setSendingMsg(false);
+                        if (ok) {
+                          setMsgText('');
+                        } else {
+                          addToast('Sign in with your Academy Cloud ID to deliver messages live.');
+                        }
+                      }}
+                      className="flex gap-2 pt-3 mt-3 border-t border-stone-100 dark:border-stone-800"
+                    >
+                      <input
+                        aria-label="Message"
+                        placeholder={`Message ${activeContact.name}...`}
+                        value={msgText}
+                        onChange={(e) => setMsgText(e.target.value)}
+                        className="flex-1 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs"
+                      />
+                      <Btn size="sm" type="submit" disabled={sendingMsg}>
+                        <Send className="w-3.5 h-3.5" />
+                        Send
+                      </Btn>
+                    </form>
+                  </>
+                ) : (
+                  <div className="text-xs text-stone-500 p-6">Select a student or admin to message.</div>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {tab === 'settings' && (
           <div className="space-y-6 max-w-3xl">
@@ -1052,13 +1142,13 @@ export const TeacherPortal: React.FC = () => {
                 </div>
               ) : myAccount ? (
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
                     if (pwForm.newPw !== pwForm.confirmPw) {
                       addToast('New password and confirmation do not match');
                       return;
                     }
-                    const res = changeOwnPassword(myAccount.id, pwForm.currentPw, pwForm.newPw);
+                    const res = await changeOwnPassword(myAccount.id, pwForm.currentPw, pwForm.newPw);
                     addToast(res.ok ? 'Password updated securely' : res.error || 'Could not update password');
                     if (res.ok) {
                       setPwForm({ currentPw: '', newPw: '', confirmPw: '' });

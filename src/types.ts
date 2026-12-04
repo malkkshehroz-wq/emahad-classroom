@@ -33,6 +33,7 @@ export interface AuthUser {
 
 export interface AcademyAccount {
   id: string;
+  firebaseUid?: string;
   academyId: string;
   username: string;
   virtualEmail?: string;
@@ -155,6 +156,7 @@ export interface PublicInquiry {
 
 export interface Teacher {
   id: string;
+  firebaseUid?: string;
   name: string;
   email: string;
   phone: string;
@@ -187,6 +189,7 @@ export interface Teacher {
 
 export interface Student {
   id: string;
+  firebaseUid?: string;
   name: string;
   email: string;
   phone: string;
@@ -202,6 +205,7 @@ export interface Student {
   payStatus: string;
   courses: string[];
   assignedTeacherIds?: string[];
+  assignedTeacherUids?: string[];
   joined: string;
 }
 
@@ -266,6 +270,11 @@ export interface LiveClass {
   endedAtIso?: string;
   roomLocked?: boolean;
   allowStudentMics?: boolean;
+  stageMode?: string;
+  kitabIdx?: number;
+  activePassage?: number;
+  slideIdx?: number;
+  studentDrawAllowed?: boolean;
 }
 
 export interface AttendanceRecord {
@@ -372,3 +381,43 @@ export interface ToastItem {
   id: number;
   msg: string;
 }
+
+export interface PortalMessage {
+  id: string;
+  participants: [string, string];
+  senderUid: string;
+  senderName: string;
+  senderRole: UserRole;
+  recipientUid: string;
+  recipientName: string;
+  text: string;
+  timeLabel?: string;
+  createdAtMs: number;
+}
+
+export interface RoomParticipant {
+  uid: string;
+  name: string;
+  role: UserRole;
+  mic: boolean;
+  cam: boolean;
+  audioOnly: boolean;
+  hand: boolean;
+}
+
+export interface RoomSignal {
+  id: string;
+  fromUid: string;
+  toUid: string;
+  type: 'offer' | 'answer' | 'ice';
+  payload: string;
+}
+
+export interface WhiteboardPageDoc {
+  id: string;
+  authorUid: string;
+  pageIndex: number;
+  dataUrl: string;
+  bg: 'blank' | 'dots' | 'lined';
+}
+

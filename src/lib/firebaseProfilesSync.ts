@@ -3,16 +3,26 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import { RoleModuleAccess, Student, Teacher } from '../types';
-import { OperationType, auth, db, handleFirestoreError } from './firebase';
+import {
+  OperationType,
+  auth,
+  db,
+  handleFirestoreError,
+  isFirebaseMemberAuthenticated,
+} from './firebase';
 
 function buildTeacherPublic(t: Teacher, includeCreatedAt: boolean) {
+  const ownerUid = (t.firebaseUid || t.id).slice(0, 128);
   const payload: Record<string, unknown> = {
-    ownerUid: t.id,
+    ownerUid,
     name: t.name.slice(0, 120),
     country: (t.country || 'Online').slice(0, 80),
     city: (t.city || 'Global').slice(0, 80),
@@ -40,7 +50,7 @@ function buildTeacherPublic(t: Teacher, includeCreatedAt: boolean) {
 
 function buildTeacherPrivate(t: Teacher) {
   return {
-    ownerUid: t.id,
+    ownerUid: (t.firebaseUid || t.id).slice(0, 128),
     email: (t.email || '').slice(0, 200),
     phone: (t.phone || '').slice(0, 40),
     updatedAt: serverTimestamp(),
@@ -48,8 +58,9 @@ function buildTeacherPrivate(t: Teacher) {
 }
 
 function buildStudentPublic(s: Student, includeCreatedAt: boolean) {
+  const ownerUid = (s.firebaseUid || s.id).slice(0, 128);
   const payload: Record<string, unknown> = {
-    ownerUid: s.id,
+    ownerUid,
     name: s.name.slice(0, 120),
     country: (s.country || 'International').slice(0, 80),
     city: (s.city || 'Online').slice(0, 80),
@@ -62,6 +73,7 @@ function buildStudentPublic(s: Student, includeCreatedAt: boolean) {
         : 'Active',
     courses: (s.courses || []).slice(0, 50),
     assignedTeacherIds: (s.assignedTeacherIds || []).slice(0, 30),
+    assignedTeacherUids: (s.assignedTeacherUids || []).filter(Boolean).slice(0, 30),
     joined: (s.joined || '2026-01-01').slice(0, 40),
     updatedAt: serverTimestamp(),
   };
@@ -71,7 +83,7 @@ function buildStudentPublic(s: Student, includeCreatedAt: boolean) {
 
 function buildStudentPrivate(s: Student) {
   return {
-    ownerUid: s.id,
+    ownerUid: (s.firebaseUid || s.id).slice(0, 128),
     email: (s.email || '').slice(0, 200),
     phone: (s.phone || '').slice(0, 40),
     guardian: (s.guardian || '').slice(0, 120),
@@ -111,7 +123,8 @@ function hydrateRoleAccessEntry(raw: Partial<RoleModuleAccess> | undefined): Rol
 
 function buildAccessControlPayload(
   roleAccess: Record<'manager' | 'teacher' | 'student', RoleModuleAccess>,
-  userAccessOverrides: Record<string, Partial<RoleModuleAccess>>
+  userAccessOverrides: Record<string, Partial<RoleModuleAccess>>,
+  managerPortalEnabled = true
 ) {
   const cleanRoleAccess = {
     manager: stripRemovedAccessFields(roleAccess.manager),
@@ -125,38 +138,87 @@ function buildAccessControlPayload(
   return {
     roleAccess: cleanRoleAccess,
     userAccessOverrides: cleanOverrides,
+    managerPortalEnabled: Boolean(managerPortalEnabled),
     updatedBy: auth.currentUser?.uid || 'admin',
     updatedAt: serverTimestamp(),
   };
 }
 
-export async function loadStep3ProfilesFromFirestore(): Promise<{
+export async function loadStep3ProfilesFromFirestore(isAdminUser = true): Promise<{
   empty: boolean;
   teachers: Teacher[];
   students: Student[];
   roleAccess?: Record<'manager' | 'teacher' | 'student', RoleModuleAccess>;
   userAccessOverrides?: Record<string, Partial<RoleModuleAccess>>;
+  managerPortalEnabled?: boolean;
 }> {
   const teachersPath = 'teachers';
+  const currentUid = auth.currentUser?.uid || '';
+  const memberAuthed = isFirebaseMemberAuthenticated();
+
   try {
-    const tSnap = await getDocs(collection(db, teachersPath));
-    const sSnap = await getDocs(collection(db, 'students'));
-    if (tSnap.empty && sSnap.empty) {
+    let tDocs = [] as Awaited<ReturnType<typeof getDocs>>['docs'];
+    if (isAdminUser) {
+      const tSnap = await getDocs(collection(db, teachersPath));
+      tDocs = tSnap.docs;
+    } else if (auth.currentUser) {
+      const approvedSnap = await getDocs(
+        query(collection(db, teachersPath), where('status', '==', 'Approved'))
+      );
+      const merged = new Map<string, (typeof approvedSnap.docs)[number]>();
+      approvedSnap.docs.forEach((d) => merged.set(d.id, d));
+      if (memberAuthed && currentUid) {
+        const ownSnap = await getDocs(
+          query(collection(db, teachersPath), where('ownerUid', '==', currentUid))
+        );
+        ownSnap.docs.forEach((d) => merged.set(d.id, d));
+      }
+      tDocs = Array.from(merged.values());
+    }
+
+    let sDocs = [] as Awaited<ReturnType<typeof getDocs>>['docs'];
+    if (isAdminUser) {
+      const sSnap = await getDocs(collection(db, 'students'));
+      sDocs = sSnap.docs;
+    } else if (memberAuthed && currentUid) {
+      const [ownStuSnap, assignedStuSnap] = await Promise.all([
+        getDocs(query(collection(db, 'students'), where('ownerUid', '==', currentUid))),
+        getDocs(
+          query(
+            collection(db, 'students'),
+            where('assignedTeacherUids', 'array-contains', currentUid)
+          )
+        ),
+      ]);
+      const mergedStu = new Map<string, (typeof ownStuSnap.docs)[number]>();
+      ownStuSnap.docs.forEach((d) => mergedStu.set(d.id, d));
+      assignedStuSnap.docs.forEach((d) => mergedStu.set(d.id, d));
+      sDocs = Array.from(mergedStu.values());
+    }
+
+    if (tDocs.length === 0 && sDocs.length === 0) {
       return { empty: true, teachers: [], students: [] };
     }
 
     const teachers: Teacher[] = await Promise.all(
-      tSnap.docs.map(async (d) => {
-        const pub = d.data();
+      tDocs.map(async (d) => {
+        const pub = d.data() as Record<string, unknown>;
+        const rawOwner = typeof pub.ownerUid === 'string' ? pub.ownerUid : undefined;
         let priv: Record<string, unknown> = {};
-        try {
-          const privSnap = await getDoc(doc(db, 'teachers', d.id, 'private', 'contact'));
-          if (privSnap.exists()) priv = privSnap.data();
-        } catch (err) {
-          handleFirestoreError(err, OperationType.GET, `teachers/${d.id}/private/contact`);
+        if (isAdminUser || (memberAuthed && currentUid && rawOwner === currentUid)) {
+          try {
+            const privSnap = await getDoc(doc(db, 'teachers', d.id, 'private', 'contact'));
+            if (privSnap.exists()) priv = privSnap.data() as Record<string, unknown>;
+          } catch (err) {
+            handleFirestoreError(err, OperationType.GET, `teachers/${d.id}/private/contact`);
+          }
         }
         const teacherObj: Teacher = {
           id: d.id,
+          firebaseUid:
+            rawOwner && rawOwner !== d.id && !rawOwner.startsWith('t')
+              ? rawOwner
+              : undefined,
           name: String(pub.name || ''),
           email: String(priv.email || ''),
           phone: String(priv.phone || ''),
@@ -193,7 +255,7 @@ export async function loadStep3ProfilesFromFirestore(): Promise<{
           'earned' in priv ||
           'pending' in priv ||
           'monthlyEarnings' in priv;
-        if (hasRemovedTeacherFields && auth.currentUser?.emailVerified) {
+        if (hasRemovedTeacherFields && isAdminUser && auth.currentUser?.emailVerified) {
           void saveTeacherToFirestore(teacherObj);
         }
         return teacherObj;
@@ -201,17 +263,24 @@ export async function loadStep3ProfilesFromFirestore(): Promise<{
     );
 
     const students: Student[] = await Promise.all(
-      sSnap.docs.map(async (d) => {
-        const pub = d.data();
+      sDocs.map(async (d) => {
+        const pub = d.data() as Record<string, unknown>;
+        const rawOwner = typeof pub.ownerUid === 'string' ? pub.ownerUid : undefined;
         let priv: Record<string, unknown> = {};
-        try {
-          const privSnap = await getDoc(doc(db, 'students', d.id, 'private', 'contact'));
-          if (privSnap.exists()) priv = privSnap.data();
-        } catch (err) {
-          handleFirestoreError(err, OperationType.GET, `students/${d.id}/private/contact`);
+        if (isAdminUser || (memberAuthed && currentUid && rawOwner === currentUid)) {
+          try {
+            const privSnap = await getDoc(doc(db, 'students', d.id, 'private', 'contact'));
+            if (privSnap.exists()) priv = privSnap.data() as Record<string, unknown>;
+          } catch (err) {
+            handleFirestoreError(err, OperationType.GET, `students/${d.id}/private/contact`);
+          }
         }
         const studentObj: Student = {
           id: d.id,
+          firebaseUid:
+            rawOwner && rawOwner !== d.id && !rawOwner.startsWith('s')
+              ? rawOwner
+              : undefined,
           name: String(pub.name || ''),
           email: String(priv.email || ''),
           phone: String(priv.phone || ''),
@@ -229,11 +298,14 @@ export async function loadStep3ProfilesFromFirestore(): Promise<{
           assignedTeacherIds: Array.isArray(pub.assignedTeacherIds)
             ? pub.assignedTeacherIds
             : undefined,
+          assignedTeacherUids: Array.isArray(pub.assignedTeacherUids)
+            ? pub.assignedTeacherUids
+            : undefined,
           joined: String(pub.joined || '2026-01-01'),
         };
         const hasRemovedStudentFields =
           'attendance' in pub || 'progress' in pub || 'payStatus' in pub;
-        if (hasRemovedStudentFields && auth.currentUser?.emailVerified) {
+        if (hasRemovedStudentFields && isAdminUser && auth.currentUser?.emailVerified) {
           void saveStudentToFirestore(studentObj);
         }
         return studentObj;
@@ -242,38 +314,61 @@ export async function loadStep3ProfilesFromFirestore(): Promise<{
 
     let roleAccess: Record<'manager' | 'teacher' | 'student', RoleModuleAccess> | undefined;
     let userAccessOverrides: Record<string, Partial<RoleModuleAccess>> | undefined;
-    try {
-      const acSnap = await getDoc(doc(db, 'access_control', 'rules'));
-      if (acSnap.exists()) {
-        const acData = acSnap.data();
-        if (acData.roleAccess) {
-          roleAccess = {
-            manager: hydrateRoleAccessEntry(acData.roleAccess.manager),
-            teacher: hydrateRoleAccessEntry(acData.roleAccess.teacher),
-            student: hydrateRoleAccessEntry(acData.roleAccess.student),
-          };
-        }
-        if (acData.userAccessOverrides) {
-          const cleanedOv: Record<string, Partial<RoleModuleAccess>> = {};
-          Object.entries(acData.userAccessOverrides as Record<string, Partial<RoleModuleAccess>>).forEach(
-            ([uid, ov]) => {
+    let managerPortalEnabled: boolean | undefined;
+    if (auth.currentUser) {
+      try {
+        const acSnap = await getDoc(doc(db, 'access_control', 'rules'));
+        if (acSnap.exists()) {
+          const acData = acSnap.data();
+          if (typeof acData.managerPortalEnabled === 'boolean') {
+            managerPortalEnabled = acData.managerPortalEnabled;
+          }
+          if (acData.roleAccess) {
+            roleAccess = {
+              manager: hydrateRoleAccessEntry(acData.roleAccess.manager),
+              teacher: hydrateRoleAccessEntry(acData.roleAccess.teacher),
+              student: hydrateRoleAccessEntry(acData.roleAccess.student),
+            };
+          }
+          if (acData.userAccessOverrides) {
+            const cleanedOv: Record<string, Partial<RoleModuleAccess>> = {};
+            Object.entries(
+              acData.userAccessOverrides as Record<string, Partial<RoleModuleAccess>>
+            ).forEach(([uid, ov]) => {
               cleanedOv[uid] = stripRemovedAccessFields(ov);
-            }
-          );
-          userAccessOverrides = cleanedOv;
+            });
+            userAccessOverrides = cleanedOv;
+          }
+          const rawMgr = acData.roleAccess?.manager || {};
+          const hasRemovedAccessFields =
+            'earnings' in rawMgr || 'payments' in rawMgr;
+          if (
+            hasRemovedAccessFields &&
+            roleAccess &&
+            userAccessOverrides &&
+            isAdminUser &&
+            auth.currentUser?.emailVerified
+          ) {
+            void saveAccessControlToFirestore(
+              roleAccess,
+              userAccessOverrides,
+              managerPortalEnabled ?? true
+            );
+          }
         }
-        const rawMgr = acData.roleAccess?.manager || {};
-        const hasRemovedAccessFields =
-          'earnings' in rawMgr || 'payments' in rawMgr;
-        if (hasRemovedAccessFields && roleAccess && userAccessOverrides && auth.currentUser?.emailVerified) {
-          void saveAccessControlToFirestore(roleAccess, userAccessOverrides);
-        }
+      } catch (err) {
+        handleFirestoreError(err, OperationType.GET, 'access_control/rules');
       }
-    } catch (err) {
-      handleFirestoreError(err, OperationType.GET, 'access_control/rules');
     }
 
-    return { empty: false, teachers, students, roleAccess, userAccessOverrides };
+    return {
+      empty: false,
+      teachers,
+      students,
+      roleAccess,
+      userAccessOverrides,
+      managerPortalEnabled,
+    };
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, teachersPath);
   }
@@ -283,7 +378,8 @@ export async function seedInitialStep3ToFirestore(
   teachers: Teacher[],
   students: Student[],
   roleAccess: Record<'manager' | 'teacher' | 'student', RoleModuleAccess>,
-  userAccessOverrides: Record<string, Partial<RoleModuleAccess>>
+  userAccessOverrides: Record<string, Partial<RoleModuleAccess>>,
+  managerPortalEnabled = true
 ): Promise<void> {
   const path = 'teachers';
   try {
@@ -298,7 +394,7 @@ export async function seedInitialStep3ToFirestore(
     }
     batch.set(
       doc(db, 'access_control', 'rules'),
-      buildAccessControlPayload(roleAccess, userAccessOverrides)
+      buildAccessControlPayload(roleAccess, userAccessOverrides, managerPortalEnabled)
     );
     await batch.commit();
   } catch (err) {
@@ -306,7 +402,10 @@ export async function seedInitialStep3ToFirestore(
   }
 }
 
-export async function saveTeacherToFirestore(teacher: Teacher): Promise<void> {
+export async function saveTeacherToFirestore(
+  teacher: Teacher,
+  writePrivate = true
+): Promise<void> {
   const path = `teachers/${teacher.id}`;
   try {
     const ref = doc(db, 'teachers', teacher.id);
@@ -315,7 +414,9 @@ export async function saveTeacherToFirestore(teacher: Teacher): Promise<void> {
     if (!existing.exists()) {
       const batch = writeBatch(db);
       batch.set(ref, buildTeacherPublic(teacher, true));
-      batch.set(privRef, buildTeacherPrivate(teacher));
+      if (writePrivate) {
+        batch.set(privRef, buildTeacherPrivate(teacher));
+      }
       await batch.commit();
       return;
     }
@@ -323,7 +424,9 @@ export async function saveTeacherToFirestore(teacher: Teacher): Promise<void> {
       ...buildTeacherPublic(teacher, false),
       createdAt: existing.data().createdAt,
     });
-    await setDoc(privRef, buildTeacherPrivate(teacher));
+    if (writePrivate) {
+      await setDoc(privRef, buildTeacherPrivate(teacher));
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
@@ -354,15 +457,63 @@ export async function saveStudentToFirestore(student: Student): Promise<void> {
 
 export async function saveAccessControlToFirestore(
   roleAccess: Record<'manager' | 'teacher' | 'student', RoleModuleAccess>,
-  userAccessOverrides: Record<string, Partial<RoleModuleAccess>>
+  userAccessOverrides: Record<string, Partial<RoleModuleAccess>>,
+  managerPortalEnabled = true
 ): Promise<void> {
   const path = 'access_control/rules';
   try {
     await setDoc(
       doc(db, 'access_control', 'rules'),
-      buildAccessControlPayload(roleAccess, userAccessOverrides)
+      buildAccessControlPayload(roleAccess, userAccessOverrides, managerPortalEnabled)
     );
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
+
+export function subscribeAccessControlRealtime(
+  onUpdate: (data: {
+    roleAccess?: Record<'manager' | 'teacher' | 'student', RoleModuleAccess>;
+    userAccessOverrides?: Record<string, Partial<RoleModuleAccess>>;
+    managerPortalEnabled?: boolean;
+  }) => void
+): () => void {
+  if (!auth.currentUser) return () => {};
+  return onSnapshot(
+    doc(db, 'access_control', 'rules'),
+    (snap) => {
+      if (!snap.exists()) return;
+      const acData = snap.data();
+      let roleAccess: Record<'manager' | 'teacher' | 'student', RoleModuleAccess> | undefined;
+      let userAccessOverrides: Record<string, Partial<RoleModuleAccess>> | undefined;
+      if (acData.roleAccess) {
+        roleAccess = {
+          manager: hydrateRoleAccessEntry(acData.roleAccess.manager),
+          teacher: hydrateRoleAccessEntry(acData.roleAccess.teacher),
+          student: hydrateRoleAccessEntry(acData.roleAccess.student),
+        };
+      }
+      if (acData.userAccessOverrides) {
+        const cleanedOv: Record<string, Partial<RoleModuleAccess>> = {};
+        Object.entries(
+          acData.userAccessOverrides as Record<string, Partial<RoleModuleAccess>>
+        ).forEach(([uid, ov]) => {
+          cleanedOv[uid] = stripRemovedAccessFields(ov);
+        });
+        userAccessOverrides = cleanedOv;
+      }
+      onUpdate({
+        roleAccess,
+        userAccessOverrides,
+        managerPortalEnabled:
+          typeof acData.managerPortalEnabled === 'boolean'
+            ? acData.managerPortalEnabled
+            : undefined,
+      });
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.GET, 'access_control/rules');
+    }
+  );
+}
+

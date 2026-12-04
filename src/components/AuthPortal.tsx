@@ -4,8 +4,6 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Copy,
   Eye,
   EyeOff,
@@ -15,11 +13,9 @@ import {
   Mail,
   ShieldAlert,
   ShieldCheck,
-  UserCheck,
 } from 'lucide-react';
 import {
   AUTH_I18N,
-  DEMO_LOGIN_PRESETS,
   ROLE_LABELS,
   evaluatePasswordStrength,
   generateSaltDemo,
@@ -80,7 +76,9 @@ export const CredentialSlipModal: React.FC = () => {
       `eMahad Account Credentials`,
       `Name: ${issuedCredentialSlip.name}`,
       `Role: ${ROLE_LABELS[issuedCredentialSlip.role][lang]}`,
-      ...(issuedCredentialSlip.role === 'teacher' || issuedCredentialSlip.role === 'student'
+      ...(issuedCredentialSlip.role === 'teacher' ||
+      issuedCredentialSlip.role === 'student' ||
+      issuedCredentialSlip.role === 'manager'
         ? [`ID: ${issuedCredentialSlip.academyId}`]
         : []),
       `Username: ${issuedCredentialSlip.username}`,
@@ -120,7 +118,9 @@ export const CredentialSlipModal: React.FC = () => {
 
         <div className="space-y-2.5">
           {[
-            ...(issuedCredentialSlip.role === 'teacher' || issuedCredentialSlip.role === 'student'
+            ...(issuedCredentialSlip.role === 'teacher' ||
+            issuedCredentialSlip.role === 'student' ||
+            issuedCredentialSlip.role === 'manager'
               ? [{ key: 'ID', val: issuedCredentialSlip.academyId, mono: true }]
               : []),
             { key: 'Username', val: issuedCredentialSlip.username, mono: true },
@@ -180,7 +180,7 @@ export const AuthPortal: React.FC = () => {
     accounts,
     setAccounts,
     identityConfig,
-    authenticateWithAcademyId,
+    signInWithAcademyIdCloud,
     pendingPasswordAccountId,
     setPendingPasswordAccountId,
     completeForcedPasswordChange,
@@ -215,13 +215,14 @@ export const AuthPortal: React.FC = () => {
     message: string;
     tone: 'warning' | 'danger';
   } | null>(null);
-  const [demoExpanded, setDemoExpanded] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
 
   // Forced First-Login Password Change state
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNewPass, setShowNewPass] = useState(false);
   const [forceError, setForceError] = useState<string | null>(null);
+  const [savingForcedPw, setSavingForcedPw] = useState(false);
 
   // Forgot Password Recovery state
   const [recoveryIdentifier, setRecoveryIdentifier] = useState('');
@@ -255,7 +256,7 @@ export const AuthPortal: React.FC = () => {
     identityConfig.minPasswordLength
   );
 
-  const handleSignInSubmit = (e: React.FormEvent) => {
+  const handleSignInSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorBanner(null);
 
@@ -267,21 +268,26 @@ export const AuthPortal: React.FC = () => {
       return;
     }
 
-    const res = authenticateWithAcademyId(identifier.trim(), password, rememberMe);
-    if (!res.ok) {
-      setErrorBanner({
-        message: res.reason || 'Authentication failed. Check your ID and password.',
-        tone: res.lockedMinutes ? 'danger' : 'warning',
-      });
-      return;
-    }
+    setSigningIn(true);
+    try {
+      const res = await signInWithAcademyIdCloud(identifier.trim(), password, rememberMe);
+      if (!res.ok) {
+        setErrorBanner({
+          message: res.reason || 'Authentication failed. Check your ID and password.',
+          tone: res.lockedMinutes ? 'danger' : 'warning',
+        });
+        return;
+      }
 
-    if (res.requiresPasswordChange) {
-      setMode('force_change');
+      if (res.requiresPasswordChange) {
+        setMode('force_change');
+      }
+    } finally {
+      setSigningIn(false);
     }
   };
 
-  const handleForcedPasswordSubmit = (e: React.FormEvent) => {
+  const handleForcedPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setForceError(null);
     if (!pendingAccount) return;
@@ -299,9 +305,14 @@ export const AuthPortal: React.FC = () => {
       return;
     }
 
-    const out = completeForcedPasswordChange(pendingAccount.id, newPassword);
-    if (!out.ok) {
-      setForceError(out.error || 'Could not update password.');
+    setSavingForcedPw(true);
+    try {
+      const out = await completeForcedPasswordChange(pendingAccount.id, newPassword);
+      if (!out.ok) {
+        setForceError(out.error || 'Could not update password.');
+      }
+    } finally {
+      setSavingForcedPw(false);
     }
   };
 
@@ -501,6 +512,7 @@ export const AuthPortal: React.FC = () => {
                     autoComplete="username"
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
+                    placeholder="ID or Username (e.g. TCH-0001, STU-0001, mgr.hassan)"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm outline-none focus:border-brand-600 font-medium"
                   />
                 </div>
@@ -552,9 +564,9 @@ export const AuthPortal: React.FC = () => {
                 <span>{authT.rememberMe}</span>
               </label>
 
-              <Btn type="submit" size="lg" className="w-full">
+              <Btn type="submit" size="lg" className="w-full" disabled={signingIn}>
                 <LogIn className="w-4 h-4" />
-                <span>{authT.signInBtn}</span>
+                <span>{signingIn ? 'Signing in...' : authT.signInBtn}</span>
               </Btn>
 
               <Btn
@@ -565,7 +577,7 @@ export const AuthPortal: React.FC = () => {
                 onClick={() => void connectGoogleCloudSync(true)}
               >
                 <ShieldCheck className="w-4 h-4" />
-                <span>Admin Google Sign-In (Firebase Cloud)</span>
+                <span>Sign in with Admin Gmail (Google)</span>
               </Btn>
 
               {identityConfig.allowStudentSelfEnrollment && (
@@ -644,9 +656,9 @@ export const AuthPortal: React.FC = () => {
               </div>
 
               <div className="flex flex-col gap-2">
-                <Btn type="submit" size="lg" variant="gold" className="w-full">
+                <Btn type="submit" size="lg" variant="gold" className="w-full" disabled={savingForcedPw}>
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>{authT.saveNewPasswordBtn}</span>
+                  <span>{savingForcedPw ? 'Updating Password...' : authT.saveNewPasswordBtn}</span>
                 </Btn>
                 <Btn
                   type="button"
@@ -784,52 +796,6 @@ export const AuthPortal: React.FC = () => {
             </div>
           )}
         </div>
-
-        {/* Collapsible Demo Accounts Card for Quick Interactive Evaluation */}
-        {mode === 'sign_in' && (
-          <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 shadow-sm overflow-hidden text-xs">
-            <button
-              type="button"
-              onClick={() => setDemoExpanded((d) => !d)}
-              className="w-full px-4 py-3 flex items-center justify-between gap-2 font-bold text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800/60 transition"
-            >
-              <span className="inline-flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-brand-700 dark:text-brand-300" />
-                <span>{authT.demoQuickTitle}</span>
-              </span>
-              {demoExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-            </button>
-            {demoExpanded && (
-              <div className="p-3 pt-0 space-y-2 border-t border-stone-100 dark:border-stone-800">
-                <div className="grid sm:grid-cols-2 gap-2 pt-2">
-                  {DEMO_LOGIN_PRESETS.map((preset) => (
-                    <button
-                      key={preset.academyId}
-                      type="button"
-                      onClick={() => {
-                        setIdentifier(preset.academyId);
-                        setPassword(preset.demoPass);
-                        setErrorBanner(null);
-                      }}
-                      className="p-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50/70 dark:bg-stone-800/60 hover:border-brand-600 text-start transition space-y-1"
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-mono font-bold text-brand-700 dark:text-brand-300 tabular-nums">
-                          {preset.academyId}
-                        </span>
-                        <Badge variant="neutral">{ROLE_LABELS[preset.role][lang]}</Badge>
-                      </div>
-                      <div className="text-[11px] font-semibold text-stone-800 dark:text-stone-200 truncate">
-                        User: {preset.username}
-                      </div>
-                      <div className="text-[10px] text-stone-500 line-clamp-1">{preset.note}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
       </div>
     </div>
   );

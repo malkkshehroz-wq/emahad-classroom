@@ -9,6 +9,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
@@ -16,9 +17,18 @@ import {
   AttendanceRecord,
   ClassroomNotification,
   LiveClass,
+  RoomParticipant,
+  RoomSignal,
   UserRole,
+  WhiteboardPageDoc,
 } from '../types';
-import { OperationType, auth, db, handleFirestoreError } from './firebase';
+import {
+  OperationType,
+  auth,
+  db,
+  handleFirestoreError,
+  isFirebaseMemberAuthenticated,
+} from './firebase';
 
 export interface CloudClassroomMessage {
   id: string;
@@ -84,6 +94,21 @@ function buildLiveClassDoc(cls: LiveClass, teacherUid: string) {
   if (typeof cls.roomLocked === 'boolean') payload.roomLocked = cls.roomLocked;
   if (typeof cls.allowStudentMics === 'boolean') {
     payload.allowStudentMics = cls.allowStudentMics;
+  }
+  if (typeof cls.stageMode === 'string' && cls.stageMode.trim()) {
+    payload.stageMode = cls.stageMode.trim().slice(0, 40);
+  }
+  if (typeof cls.kitabIdx === 'number' && Number.isFinite(cls.kitabIdx)) {
+    payload.kitabIdx = Math.max(0, Math.min(50, Math.floor(cls.kitabIdx)));
+  }
+  if (typeof cls.activePassage === 'number' && Number.isFinite(cls.activePassage)) {
+    payload.activePassage = Math.max(0, Math.min(100, Math.floor(cls.activePassage)));
+  }
+  if (typeof cls.slideIdx === 'number' && Number.isFinite(cls.slideIdx)) {
+    payload.slideIdx = Math.max(0, Math.min(100, Math.floor(cls.slideIdx)));
+  }
+  if (typeof cls.studentDrawAllowed === 'boolean') {
+    payload.studentDrawAllowed = cls.studentDrawAllowed;
   }
 
   return payload;
@@ -161,6 +186,12 @@ function parseLiveClass(id: string, data: Record<string, unknown>): LiveClass {
     endedAtIso: typeof data.endedAtIso === 'string' ? data.endedAtIso : undefined,
     roomLocked: typeof data.roomLocked === 'boolean' ? data.roomLocked : false,
     allowStudentMics: typeof data.allowStudentMics === 'boolean' ? data.allowStudentMics : true,
+    stageMode: typeof data.stageMode === 'string' ? data.stageMode : undefined,
+    kitabIdx: typeof data.kitabIdx === 'number' ? data.kitabIdx : undefined,
+    activePassage: typeof data.activePassage === 'number' ? data.activePassage : undefined,
+    slideIdx: typeof data.slideIdx === 'number' ? data.slideIdx : undefined,
+    studentDrawAllowed:
+      typeof data.studentDrawAllowed === 'boolean' ? data.studentDrawAllowed : undefined,
   };
 }
 
@@ -181,11 +212,29 @@ export async function loadStep5ClassroomFromFirestore(isAdminUser: boolean): Pro
   let liveNotifications: ClassroomNotification[] = [];
 
   try {
-    const clsQuery = isAdminUser
-      ? collection(db, classesPath)
-      : query(collection(db, classesPath), where('status', 'in', ['Live', 'Upcoming']));
-    const clsSnap = await getDocs(clsQuery);
-    classes = clsSnap.docs.map((d) => parseLiveClass(d.id, d.data() as Record<string, unknown>));
+    if (isAdminUser) {
+      const clsSnap = await getDocs(collection(db, classesPath));
+      classes = clsSnap.docs.map((d) =>
+        parseLiveClass(d.id, d.data() as Record<string, unknown>)
+      );
+    } else {
+      const liveUpcomingSnap = await getDocs(
+        query(collection(db, classesPath), where('status', 'in', ['Live', 'Upcoming']))
+      );
+      const merged = new Map<string, LiveClass>();
+      liveUpcomingSnap.docs.forEach((d) => {
+        merged.set(d.id, parseLiveClass(d.id, d.data() as Record<string, unknown>));
+      });
+      if (isFirebaseMemberAuthenticated() && auth.currentUser?.uid) {
+        const ownSnap = await getDocs(
+          query(collection(db, classesPath), where('teacherUid', '==', auth.currentUser.uid))
+        );
+        ownSnap.docs.forEach((d) => {
+          merged.set(d.id, parseLiveClass(d.id, d.data() as Record<string, unknown>));
+        });
+      }
+      classes = Array.from(merged.values());
+    }
     classes.sort((a, b) => {
       if (a.status === 'Live' && b.status !== 'Live') return -1;
       if (b.status === 'Live' && a.status !== 'Live') return 1;
@@ -195,7 +244,7 @@ export async function loadStep5ClassroomFromFirestore(isAdminUser: boolean): Pro
     handleFirestoreError(err, OperationType.LIST, classesPath);
   }
 
-  if (isAdminUser || auth.currentUser?.emailVerified) {
+  if (isAdminUser || isFirebaseMemberAuthenticated()) {
     try {
       const attQuery = isAdminUser
         ? collection(db, attendancePath)
@@ -321,7 +370,10 @@ export async function seedInitialStep5ToFirestore(
   }
 }
 
-export async function saveLiveClassToFirestore(cls: LiveClass): Promise<void> {
+export async function saveLiveClassToFirestore(
+  cls: LiveClass,
+  preferredTeacherUid?: string
+): Promise<void> {
   const clsId = sanitizeId(cls.id, 'cl');
   const path = `classes/${clsId}`;
   const actorUid = auth.currentUser?.uid;
@@ -332,9 +384,13 @@ export async function saveLiveClassToFirestore(cls: LiveClass): Promise<void> {
       const ref = doc(db, 'classes', clsId);
       const existing = await getDoc(ref);
       const existingTeacherUid = existing.exists()
-        ? String(existing.data().teacherUid || actorUid)
-        : actorUid;
-      await setDoc(ref, buildLiveClassDoc(cls, existingTeacherUid));
+        ? String(existing.data().teacherUid || preferredTeacherUid || actorUid)
+        : preferredTeacherUid || actorUid;
+      const finalTeacherUid =
+        preferredTeacherUid && existingTeacherUid !== preferredTeacherUid
+          ? preferredTeacherUid
+          : existingTeacherUid;
+      await setDoc(ref, buildLiveClassDoc(cls, finalTeacherUid));
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
     } finally {
@@ -344,6 +400,71 @@ export async function saveLiveClassToFirestore(cls: LiveClass): Promise<void> {
 
   inFlightClassWrites.set(clsId, writePromise);
   await writePromise;
+}
+
+export async function joinClassRosterInFirestore(
+  classId: string,
+  studentName: string
+): Promise<void> {
+  const clsId = sanitizeId(classId, 'cl');
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid || !studentName.trim()) return;
+  const ref = doc(db, 'classes', clsId);
+  try {
+    const existing = await getDoc(ref);
+    if (!existing.exists()) return;
+    const data = existing.data();
+    const curStudents = Array.isArray(data.students) ? data.students.map(String) : [];
+    if (curStudents.includes(studentName)) return;
+    const curAtt = typeof data.att === 'number' ? data.att : curStudents.length;
+    await updateDoc(ref, {
+      students: [...curStudents.slice(0, 99), studentName.slice(0, 120)],
+      att: Math.min(1000, curAtt + 1),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `classes/${clsId}`);
+  }
+}
+
+export async function updateLiveClassFieldsInFirestore(
+  classId: string,
+  patch: Partial<
+    Pick<
+      LiveClass,
+      | 'allowStudentMics'
+      | 'roomLocked'
+      | 'liveActivity'
+      | 'stageMode'
+      | 'kitabIdx'
+      | 'activePassage'
+      | 'slideIdx'
+      | 'studentDrawAllowed'
+    >
+  >
+): Promise<void> {
+  const clsId = sanitizeId(classId, 'cl');
+  if (!auth.currentUser) return;
+  const cleanPatch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+  if (typeof patch.allowStudentMics === 'boolean') cleanPatch.allowStudentMics = patch.allowStudentMics;
+  if (typeof patch.roomLocked === 'boolean') cleanPatch.roomLocked = patch.roomLocked;
+  if (typeof patch.liveActivity === 'string') cleanPatch.liveActivity = patch.liveActivity.slice(0, 200);
+  if (typeof patch.stageMode === 'string') cleanPatch.stageMode = patch.stageMode.slice(0, 40);
+  if (typeof patch.kitabIdx === 'number' && Number.isFinite(patch.kitabIdx)) {
+    cleanPatch.kitabIdx = Math.max(0, Math.min(50, Math.floor(patch.kitabIdx)));
+  }
+  if (typeof patch.activePassage === 'number' && Number.isFinite(patch.activePassage)) {
+    cleanPatch.activePassage = Math.max(0, Math.min(100, Math.floor(patch.activePassage)));
+  }
+  if (typeof patch.slideIdx === 'number' && Number.isFinite(patch.slideIdx)) {
+    cleanPatch.slideIdx = Math.max(0, Math.min(100, Math.floor(patch.slideIdx)));
+  }
+  if (typeof patch.studentDrawAllowed === 'boolean') cleanPatch.studentDrawAllowed = patch.studentDrawAllowed;
+  try {
+    await updateDoc(doc(db, 'classes', clsId), cleanPatch);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `classes/${clsId}`);
+  }
 }
 
 export async function saveAttendanceRecordToFirestore(
@@ -417,6 +538,101 @@ function formatMessageTime(ts: unknown, fallbackLabel?: string): string {
   return 'Now';
 }
 
+export function subscribeClassesRealtime(
+  isAdminUser: boolean,
+  onClasses: (items: LiveClass[]) => void
+): () => void {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return () => {};
+  const colRef = collection(db, 'classes');
+
+  if (isAdminUser) {
+    return onSnapshot(
+      colRef,
+      (snap) => {
+        const list = snap.docs.map((d) =>
+          parseLiveClass(d.id, d.data() as Record<string, unknown>)
+        );
+        list.sort((a, b) => {
+          if (a.status === 'Live' && b.status !== 'Live') return -1;
+          if (b.status === 'Live' && a.status !== 'Live') return 1;
+          return a.id.localeCompare(b.id);
+        });
+        onClasses(list);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'classes')
+    );
+  }
+
+  const activeMap = new Map<string, LiveClass>();
+  const ownMap = new Map<string, LiveClass>();
+  const emitMerged = () => {
+    const merged = new Map<string, LiveClass>([...activeMap, ...ownMap]);
+    const list = Array.from(merged.values());
+    list.sort((a, b) => {
+      if (a.status === 'Live' && b.status !== 'Live') return -1;
+      if (b.status === 'Live' && a.status !== 'Live') return 1;
+      return a.id.localeCompare(b.id);
+    });
+    onClasses(list);
+  };
+
+  const unsubActive = onSnapshot(
+    query(colRef, where('status', 'in', ['Live', 'Upcoming'])),
+    (snap) => {
+      activeMap.clear();
+      snap.docs.forEach((d) =>
+        activeMap.set(d.id, parseLiveClass(d.id, d.data() as Record<string, unknown>))
+      );
+      emitMerged();
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, 'classes')
+  );
+
+  const unsubOwn = onSnapshot(
+    query(colRef, where('teacherUid', '==', uid)),
+    (snap) => {
+      ownMap.clear();
+      snap.docs.forEach((d) =>
+        ownMap.set(d.id, parseLiveClass(d.id, d.data() as Record<string, unknown>))
+      );
+      emitMerged();
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, 'classes')
+  );
+
+  return () => {
+    unsubActive();
+    unsubOwn();
+  };
+}
+
+export function subscribeLiveNotificationsRealtime(
+  onNotifications: (items: ClassroomNotification[]) => void
+): () => void {
+  if (!auth.currentUser) return () => {};
+  return onSnapshot(
+    collection(db, 'live_notifications'),
+    (snap) => {
+      const list = snap.docs.map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          sessionId: String(data.sessionId || ''),
+          courseId: String(data.courseId || ''),
+          courseTitle: String(data.courseTitle || ''),
+          teacherId: String(data.teacherId || ''),
+          teacherName: String(data.teacherName || ''),
+          startedAt: String(data.startedAt || ''),
+          message: String(data.message || ''),
+        };
+      });
+      onNotifications(list);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, 'live_notifications')
+  );
+}
+
 export function subscribeClassMessages(
   classId: string,
   isAdminUser: boolean,
@@ -424,45 +640,96 @@ export function subscribeClassMessages(
 ): () => void {
   const safeClassId = sanitizeId(classId, 'cl');
   const path = `classes/${safeClassId}/messages`;
-  if (!auth.currentUser?.emailVerified) {
+  const currentUid = auth.currentUser?.uid;
+  if (!currentUid || !isFirebaseMemberAuthenticated()) {
     return () => {};
   }
 
   const msgsRef = collection(db, 'classes', safeClassId, 'messages');
-  const msgsQuery = isAdminUser
-    ? query(msgsRef)
-    : query(msgsRef, where('scope', '==', 'Group'));
 
-  return onSnapshot(
-    msgsQuery,
-    (snapshot) => {
-      const withSort = snapshot.docs.map((d) => {
-        const data = d.data();
-        const tsMs =
-          data.createdAt instanceof Timestamp
-            ? data.createdAt.toMillis()
-            : Date.now();
-        const msg: CloudClassroomMessage = {
-          id: d.id,
-          senderUid: String(data.senderUid || ''),
-          sender: String(data.senderName || 'Participant'),
-          role: (data.senderRole || 'student') as UserRole,
-          scope: data.scope === 'Private (Teacher)' ? 'Private (Teacher)' : 'Group',
-          text: String(data.text || ''),
-          time: formatMessageTime(
-            data.createdAt,
-            typeof data.timeLabel === 'string' ? data.timeLabel : undefined
-          ),
-        };
-        return { msg, tsMs };
-      });
-      withSort.sort((a, b) => a.tsMs - b.tsMs);
-      onMessages(withSort.map((x) => x.msg));
+  const toMessageWithSort = (d: { id: string; data: () => Record<string, unknown> }) => {
+    const data = d.data();
+    const tsMs =
+      data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : Date.now();
+    const msg: CloudClassroomMessage = {
+      id: d.id,
+      senderUid: String(data.senderUid || ''),
+      sender: String(data.senderName || 'Participant'),
+      role: (data.senderRole || 'student') as UserRole,
+      scope: data.scope === 'Private (Teacher)' ? 'Private (Teacher)' : 'Group',
+      text: String(data.text || ''),
+      time: formatMessageTime(
+        data.createdAt,
+        typeof data.timeLabel === 'string' ? data.timeLabel : undefined
+      ),
+    };
+    return { msg, tsMs };
+  };
+
+  if (isAdminUser) {
+    return onSnapshot(
+      query(msgsRef),
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => toMessageWithSort(d));
+        list.sort((a, b) => a.tsMs - b.tsMs);
+        onMessages(list.map((x) => x.msg));
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+  }
+
+  const groupMap = new Map<string, { msg: CloudClassroomMessage; tsMs: number }>();
+  const ownMap = new Map<string, { msg: CloudClassroomMessage; tsMs: number }>();
+  const teacherMap = new Map<string, { msg: CloudClassroomMessage; tsMs: number }>();
+
+  const emitMerged = () => {
+    const merged = new Map<string, { msg: CloudClassroomMessage; tsMs: number }>([
+      ...groupMap,
+      ...ownMap,
+      ...teacherMap,
+    ]);
+    const list = Array.from(merged.values());
+    list.sort((a, b) => a.tsMs - b.tsMs);
+    onMessages(list.map((x) => x.msg));
+  };
+
+  const unsubGroup = onSnapshot(
+    query(msgsRef, where('scope', '==', 'Group')),
+    (snap) => {
+      groupMap.clear();
+      snap.docs.forEach((d) => groupMap.set(d.id, toMessageWithSort(d)));
+      emitMerged();
     },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
   );
+
+  const unsubOwn = onSnapshot(
+    query(msgsRef, where('senderUid', '==', currentUid)),
+    (snap) => {
+      ownMap.clear();
+      snap.docs.forEach((d) => ownMap.set(d.id, toMessageWithSort(d)));
+      emitMerged();
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+
+  const unsubTeacher = onSnapshot(
+    query(msgsRef, where('teacherUid', '==', currentUid)),
+    (snap) => {
+      teacherMap.clear();
+      snap.docs.forEach((d) => teacherMap.set(d.id, toMessageWithSort(d)));
+      emitMerged();
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+
+  return () => {
+    unsubGroup();
+    unsubOwn();
+    unsubTeacher();
+  };
 }
 
 export async function sendClassMessageToFirestore(
@@ -473,11 +740,12 @@ export async function sendClassMessageToFirestore(
     scope: 'Group' | 'Private (Teacher)';
     text: string;
     timeLabel: string;
+    teacherUid?: string;
   }
 ): Promise<void> {
   const safeClassId = sanitizeId(classId, 'cl');
   const actorUid = auth.currentUser?.uid;
-  if (!actorUid || !auth.currentUser?.emailVerified) return;
+  if (!actorUid || !isFirebaseMemberAuthenticated()) return;
 
   const msgId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const path = `classes/${safeClassId}/messages/${msgId}`;
@@ -490,6 +758,7 @@ export async function sendClassMessageToFirestore(
   try {
     await setDoc(doc(db, 'classes', safeClassId, 'messages', msgId), {
       senderUid: sanitizeId(actorUid, 'usr'),
+      ...(input.teacherUid ? { teacherUid: sanitizeId(input.teacherUid, 'usr') } : {}),
       senderName: (input.senderName || 'Participant').slice(0, 120),
       senderRole: input.senderRole,
       scope: input.scope === 'Private (Teacher)' ? 'Private (Teacher)' : 'Group',
@@ -501,3 +770,272 @@ export async function sendClassMessageToFirestore(
     handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
+
+export async function joinRoomPresence(
+  classId: string,
+  data: {
+    name: string;
+    role: UserRole;
+    mic: boolean;
+    cam: boolean;
+    audioOnly: boolean;
+    hand: boolean;
+  }
+): Promise<void> {
+  const safeClassId = sanitizeId(classId, 'cl');
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid || !isFirebaseMemberAuthenticated()) return;
+  const participantUid = sanitizeId(actorUid, 'usr');
+  const ref = doc(db, 'classes', safeClassId, 'participants', participantUid);
+  const path = `classes/${safeClassId}/participants/${participantUid}`;
+  try {
+    const existing = await getDoc(ref);
+    if (!existing.exists()) {
+      await setDoc(ref, {
+        uid: participantUid,
+        name: (data.name || 'Participant').slice(0, 120),
+        role: data.role,
+        mic: Boolean(data.mic),
+        cam: Boolean(data.cam),
+        audioOnly: Boolean(data.audioOnly),
+        hand: Boolean(data.hand),
+        joinedAt: serverTimestamp(),
+        lastSeen: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        uid: existing.data().uid || participantUid,
+        name: (data.name || 'Participant').slice(0, 120),
+        role: data.role,
+        mic: Boolean(data.mic),
+        cam: Boolean(data.cam),
+        audioOnly: Boolean(data.audioOnly),
+        hand: Boolean(data.hand),
+        joinedAt: existing.data().joinedAt || serverTimestamp(),
+        lastSeen: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function updateRoomParticipantSelf(
+  classId: string,
+  patch: Partial<Pick<RoomParticipant, 'mic' | 'cam' | 'audioOnly' | 'hand'>>
+): Promise<void> {
+  const safeClassId = sanitizeId(classId, 'cl');
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid || !isFirebaseMemberAuthenticated()) return;
+  const participantUid = sanitizeId(actorUid, 'usr');
+  try {
+    await updateDoc(doc(db, 'classes', safeClassId, 'participants', participantUid), {
+      ...patch,
+      lastSeen: serverTimestamp(),
+    });
+  } catch {
+    // Ignore if presence doc already removed on leave
+  }
+}
+
+export async function updateRoomParticipantModeration(
+  classId: string,
+  targetUid: string,
+  patch: Partial<Pick<RoomParticipant, 'mic' | 'hand'>>
+): Promise<void> {
+  const safeClassId = sanitizeId(classId, 'cl');
+  const safeTarget = sanitizeId(targetUid, 'usr');
+  if (!auth.currentUser || !isFirebaseMemberAuthenticated()) return;
+  const clean: Record<string, unknown> = { lastSeen: serverTimestamp() };
+  if (typeof patch.mic === 'boolean') clean.mic = patch.mic;
+  if (typeof patch.hand === 'boolean') clean.hand = patch.hand;
+  try {
+    await updateDoc(
+      doc(db, 'classes', safeClassId, 'participants', safeTarget),
+      clean
+    );
+  } catch (err) {
+    handleFirestoreError(
+      err,
+      OperationType.UPDATE,
+      `classes/${safeClassId}/participants/${safeTarget}`
+    );
+  }
+}
+
+export async function leaveRoomPresence(classId: string): Promise<void> {
+  const safeClassId = sanitizeId(classId, 'cl');
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid) return;
+  const participantUid = sanitizeId(actorUid, 'usr');
+  try {
+    await deleteDoc(doc(db, 'classes', safeClassId, 'participants', participantUid));
+  } catch {
+    // Ignore already deleted or signed out
+  }
+}
+
+export function subscribeRoomParticipants(
+  classId: string,
+  onParticipants: (list: RoomParticipant[]) => void
+): () => void {
+  const safeClassId = sanitizeId(classId, 'cl');
+  if (!isFirebaseMemberAuthenticated()) return () => {};
+  const colRef = collection(db, 'classes', safeClassId, 'participants');
+  return onSnapshot(
+    colRef,
+    (snap) => {
+      const list: RoomParticipant[] = snap.docs.map((d) => {
+        const data = d.data();
+        return {
+          uid: String(data.uid || d.id),
+          name: String(data.name || 'Participant'),
+          role: (data.role || 'student') as UserRole,
+          mic: Boolean(data.mic),
+          cam: Boolean(data.cam),
+          audioOnly: Boolean(data.audioOnly),
+          hand: Boolean(data.hand),
+        };
+      });
+      list.sort((a, b) => {
+        if (a.role === 'teacher' && b.role !== 'teacher') return -1;
+        if (b.role === 'teacher' && a.role !== 'teacher') return 1;
+        return a.uid.localeCompare(b.uid);
+      });
+      onParticipants(list);
+    },
+    (err) => {
+      handleFirestoreError(err, OperationType.LIST, `classes/${safeClassId}/participants`);
+    }
+  );
+}
+
+export async function sendWebRTCSignal(
+  classId: string,
+  input: { toUid: string; type: 'offer' | 'answer' | 'ice'; payload: string }
+): Promise<void> {
+  const safeClassId = sanitizeId(classId, 'cl');
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid || !isFirebaseMemberAuthenticated()) return;
+  const sigId = `sig-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const path = `classes/${safeClassId}/signals/${sigId}`;
+  try {
+    await setDoc(doc(db, 'classes', safeClassId, 'signals', sigId), {
+      fromUid: sanitizeId(actorUid, 'usr'),
+      toUid: sanitizeId(input.toUid, 'usr'),
+      type: input.type,
+      payload: input.payload.slice(0, 20000),
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export function subscribeIncomingWebRTCSignals(
+  classId: string,
+  myUid: string,
+  onSignals: (signals: RoomSignal[]) => void
+): () => void {
+  const safeClassId = sanitizeId(classId, 'cl');
+  const safeMyUid = sanitizeId(myUid, 'usr');
+  if (!safeMyUid || !isFirebaseMemberAuthenticated()) return () => {};
+  const q = query(
+    collection(db, 'classes', safeClassId, 'signals'),
+    where('toUid', '==', safeMyUid)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: RoomSignal[] = snap.docs.map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          fromUid: String(data.fromUid || ''),
+          toUid: String(data.toUid || ''),
+          type:
+            data.type === 'offer' || data.type === 'answer' ? data.type : 'ice',
+          payload: String(data.payload || ''),
+        };
+      });
+      if (list.length > 0) {
+        onSignals(list);
+      }
+    },
+    (err) => {
+      handleFirestoreError(err, OperationType.LIST, `classes/${safeClassId}/signals`);
+    }
+  );
+}
+
+export async function deleteWebRTCSignal(
+  classId: string,
+  signalId: string
+): Promise<void> {
+  const safeClassId = sanitizeId(classId, 'cl');
+  const safeSignalId = sanitizeId(signalId, 'sig');
+  try {
+    await deleteDoc(doc(db, 'classes', safeClassId, 'signals', safeSignalId));
+  } catch {
+    // Ignore if already consumed
+  }
+}
+
+export async function saveWhiteboardPageToFirestore(
+  classId: string,
+  input: {
+    pageIndex: number;
+    dataUrl: string;
+    bg: 'blank' | 'dots' | 'lined';
+  }
+): Promise<void> {
+  const safeClassId = sanitizeId(classId, 'cl');
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid || !isFirebaseMemberAuthenticated()) return;
+  const pageIdx = Math.max(0, Math.min(50, Math.floor(input.pageIndex)));
+  const pageId = `page-${pageIdx}`;
+  const path = `classes/${safeClassId}/whiteboard/${pageId}`;
+  try {
+    await setDoc(doc(db, 'classes', safeClassId, 'whiteboard', pageId), {
+      authorUid: sanitizeId(actorUid, 'usr'),
+      pageIndex: pageIdx,
+      dataUrl: (input.dataUrl || '').slice(0, 600000),
+      bg: input.bg === 'blank' || input.bg === 'lined' ? input.bg : 'dots',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export function subscribeWhiteboardPages(
+  classId: string,
+  onPages: (pages: WhiteboardPageDoc[]) => void
+): () => void {
+  const safeClassId = sanitizeId(classId, 'cl');
+  if (!isFirebaseMemberAuthenticated()) return () => {};
+  return onSnapshot(
+    collection(db, 'classes', safeClassId, 'whiteboard'),
+    (snap) => {
+      const list: WhiteboardPageDoc[] = snap.docs.map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          authorUid: String(data.authorUid || ''),
+          pageIndex: typeof data.pageIndex === 'number' ? data.pageIndex : 0,
+          dataUrl: String(data.dataUrl || ''),
+          bg:
+            data.bg === 'blank' || data.bg === 'lined'
+              ? data.bg
+              : 'dots',
+        };
+      });
+      list.sort((a, b) => a.pageIndex - b.pageIndex);
+      onPages(list);
+    },
+    (err) => {
+      handleFirestoreError(err, OperationType.LIST, `classes/${safeClassId}/whiteboard`);
+    }
+  );
+}
+

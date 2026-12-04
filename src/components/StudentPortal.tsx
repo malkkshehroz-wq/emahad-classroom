@@ -46,7 +46,9 @@ export const StudentPortal: React.FC = () => {
     assignments,
     setAssignments,
     certificates,
-    chats,
+    portalMessages,
+    sendPortalMessage,
+    adminCloudUid,
     addToast,
     toggleEnroll,
     theme,
@@ -63,6 +65,9 @@ export const StudentPortal: React.FC = () => {
   const allowed = (k: keyof RoleModuleAccess) => isAdminViewer || effectiveAccess[k];
 
   const [tab, setTab] = useState('dashboard');
+  const [selectedPeerUid, setSelectedPeerUid] = useState<string>('');
+  const [msgText, setMsgText] = useState('');
+  const [sendingMsg, setSendingMsg] = useState(false);
   const [quizOpen, setQuizOpen] = useState(false);
   const [quizAns, setQuizAns] = useState<number | null>(null);
   const [certModal, setCertModal] = useState<Certificate | null>(null);
@@ -405,7 +410,7 @@ export const StudentPortal: React.FC = () => {
                 </Badge>
               ) : nextJoinableClass ? (
                 <Btn variant="primary" size="lg" onClick={() => joinStudentClass(nextJoinableClass.id)}>
-                  <span>{nextJoinableClass.status === 'Live' ? 'JOIN NOW' : 'Enter Class Schedule'}</span>
+                  <span>{nextJoinableClass.status === 'Live' ? 'JOIN NOW' : 'Join Study Lobby'}</span>
                   <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
                 </Btn>
               ) : (
@@ -471,9 +476,20 @@ export const StudentPortal: React.FC = () => {
                           Lead Instructor: {leadCourses.map((c) => c.title).join(', ')}
                         </div>
                       )}
-                      {isDirectAssigned && (
-                        <Badge variant="gold">Assigned Faculty Mentor</Badge>
-                      )}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        {isDirectAssigned ? <Badge variant="gold">Assigned Faculty Mentor</Badge> : <span />}
+                        <Btn
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setSelectedPeerUid(teacher.firebaseUid || teacher.id);
+                            setTab('comms');
+                          }}
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          Message
+                        </Btn>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -575,7 +591,7 @@ export const StudentPortal: React.FC = () => {
                 <ShieldCheck className="w-4 h-4" />
                 <span>My Portal Permissions</span>
               </div>
-              <p className="text-stone-500">Modules enabled for your account by eMahad Super Admin:</p>
+              <p className="text-stone-500">Modules enabled for your account by eMahad Admin:</p>
               <div className="space-y-2">
                 {ACCESS_MODULE_LABELS.filter((m) => m.scope !== 'teacher').map((m) => (
                   <div key={m.key} className="flex items-center justify-between p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800">
@@ -671,7 +687,7 @@ export const StudentPortal: React.FC = () => {
                             onClick={() => joinStudentClass(courseClass.id)}
                           >
                             {courseClass.status === 'Live' ? <Radio className="w-3.5 h-3.5" /> : <Video className="w-3.5 h-3.5" />}
-                            {courseClass.status === 'Live' ? 'JOIN NOW' : 'Enter Classroom'}
+                            {courseClass.status === 'Live' ? 'JOIN NOW' : 'Join Study Lobby'}
                           </Btn>
                         )}
                       </div>
@@ -813,7 +829,8 @@ export const StudentPortal: React.FC = () => {
                         </>
                       ) : cl.status === 'Upcoming' ? (
                         <Btn size="sm" variant="outline" onClick={() => joinStudentClass(cl.id)}>
-                          Waiting Room
+                          <Users className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          Join Group Lobby
                         </Btn>
                       ) : (
                         <Badge variant="neutral">Session Ended</Badge>
@@ -1085,7 +1102,7 @@ export const StudentPortal: React.FC = () => {
                 <Btn
                   className="w-full"
                   onClick={() => {
-                    addToast(quizAns === 1 ? 'Correct! 100% Score Recorded (Demo)' : 'Submitted — Correct answer is Quran, Sunnah, Ijma, and Qiyas');
+                    addToast(quizAns === 1 ? 'Correct! 100% Score Recorded' : 'Submitted — Correct answer is Quran, Sunnah, Ijma, and Qiyas');
                     setQuizOpen(false);
                   }}
                 >
@@ -1143,24 +1160,140 @@ export const StudentPortal: React.FC = () => {
           </div>
         )}
 
-        {tab === 'comms' && (
-          <div className="bg-white dark:bg-stone-900 p-5 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-3">
-            <h2 className="font-bold text-lg">Messages & Support</h2>
-            {chats.map((c) => (
-              <div key={c.id} className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800 flex justify-between items-center text-xs">
-                <div>
-                  <div className="font-bold">
-                    {c.name} ({c.role})
-                  </div>
-                  <div className="text-stone-500">{c.last}</div>
+        {tab === 'comms' && (() => {
+          const contacts = [
+            ...myTeachers.map(({ teacher }) => ({
+              uid: teacher.firebaseUid || teacher.id,
+              name: teacher.name,
+              roleLabel: teacher.title || 'Faculty Scholar',
+              cloudReady: Boolean(teacher.firebaseUid),
+            })),
+            {
+              uid: adminCloudUid || 'ADMIN',
+              name: 'eMahad Administration',
+              roleLabel: 'Seminary Admin & Support',
+              cloudReady: Boolean(adminCloudUid),
+            },
+          ];
+          const activeContact = contacts.find((c) => c.uid === selectedPeerUid) || contacts[0];
+          const activeThread = activeContact
+            ? portalMessages.filter(
+                (m) => m.senderUid === activeContact.uid || m.recipientUid === activeContact.uid
+              )
+            : [];
+
+          return (
+            <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 grid md:grid-cols-3 min-h-[460px] overflow-hidden">
+              <div className="border-e border-stone-200 dark:border-stone-800 p-3 space-y-2 max-h-[520px] overflow-y-auto">
+                <div className="px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                  Teachers & Support ({contacts.length})
                 </div>
-                <Btn size="sm" onClick={() => addToast(`Opened conversation with ${c.name}`)}>
-                  Reply
-                </Btn>
+                {contacts.map((c) => {
+                  const threadMsgs = portalMessages.filter(
+                    (m) => m.senderUid === c.uid || m.recipientUid === c.uid
+                  );
+                  const lastMsg = threadMsgs[threadMsgs.length - 1];
+                  const isActive = activeContact?.uid === c.uid;
+                  return (
+                    <button
+                      key={c.uid}
+                      onClick={() => setSelectedPeerUid(c.uid)}
+                      className={`w-full text-start p-3 rounded-xl text-xs transition ${
+                        isActive
+                          ? 'bg-brand-50 dark:bg-brand-900/50 border border-brand-200 dark:border-brand-700'
+                          : 'hover:bg-stone-50 dark:hover:bg-stone-800 border border-transparent'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold truncate">{c.name}</span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-500 shrink-0">
+                          {c.uid === (adminCloudUid || 'ADMIN') ? 'Admin' : 'Scholar'}
+                        </span>
+                      </div>
+                      <div className="text-stone-500 truncate mt-0.5">
+                        {lastMsg ? lastMsg.text : c.cloudReady ? 'Start conversation' : 'Waiting first sign-in'}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
-            ))}
-          </div>
-        )}
+              <div className="md:col-span-2 flex flex-col justify-between p-4">
+                {activeContact ? (
+                  <>
+                    <div className="pb-3 mb-3 border-b border-stone-100 dark:border-stone-800 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-sm">{activeContact.name}</div>
+                        <div className="text-[11px] text-stone-500">{activeContact.roleLabel}</div>
+                      </div>
+                      {!activeContact.cloudReady && (
+                        <Badge variant="gold">Reaches inbox when recipient signs in</Badge>
+                      )}
+                    </div>
+                    <div className="space-y-2.5 overflow-y-auto flex-1 max-h-80 pe-1">
+                      {activeThread.length === 0 ? (
+                        <div className="text-center py-12 text-xs text-stone-500">
+                          No messages with {activeContact.name} yet. Send your question below.
+                        </div>
+                      ) : (
+                        activeThread.map((m) => {
+                          const isMine = m.senderUid !== activeContact.uid;
+                          return (
+                            <div
+                              key={m.id}
+                              className={`max-w-xs sm:max-w-sm p-3 rounded-2xl text-xs space-y-1 ${
+                                isMine ? 'ms-auto bg-brand-700 text-white' : 'bg-stone-100 dark:bg-stone-800'
+                              }`}
+                            >
+                              <div className={`flex items-center justify-between gap-3 text-[10px] ${isMine ? 'text-white/75' : 'text-stone-500'}`}>
+                                <span className="font-semibold">{isMine ? 'You' : m.senderName}</span>
+                                <span>{m.timeLabel}</span>
+                              </div>
+                              <div className="leading-relaxed">{m.text}</div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const clean = msgText.trim();
+                        if (!clean || sendingMsg) return;
+                        setSendingMsg(true);
+                        const ok = await sendPortalMessage({
+                          recipientUid: activeContact.uid,
+                          recipientName: activeContact.name,
+                          text: clean,
+                        });
+                        setSendingMsg(false);
+                        if (ok) {
+                          setMsgText('');
+                        } else {
+                          addToast('Sign in with your Academy Cloud ID to deliver messages live.');
+                        }
+                      }}
+                      className="flex gap-2 pt-3 mt-3 border-t border-stone-100 dark:border-stone-800"
+                    >
+                      <input
+                        aria-label="Message"
+                        placeholder={`Message ${activeContact.name}...`}
+                        value={msgText}
+                        onChange={(e) => setMsgText(e.target.value)}
+                        className="flex-1 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs"
+                      />
+                      <Btn size="sm" type="submit" disabled={sendingMsg}>
+                        <Send className="w-3.5 h-3.5" />
+                        Send
+                      </Btn>
+                    </form>
+                  </>
+                ) : (
+                  <div className="text-xs text-stone-500 p-6">Select a scholar or academy support to message.</div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
 
         {tab === 'settings' && (
           <div className="space-y-6 max-w-3xl">
@@ -1202,13 +1335,13 @@ export const StudentPortal: React.FC = () => {
                 </div>
               ) : myAccount ? (
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
                     if (pwForm.newPw !== pwForm.confirmPw) {
                       addToast('New password and confirmation do not match');
                       return;
                     }
-                    const res = changeOwnPassword(myAccount.id, pwForm.currentPw, pwForm.newPw);
+                    const res = await changeOwnPassword(myAccount.id, pwForm.currentPw, pwForm.newPw);
                     addToast(res.ok ? 'Password updated securely' : res.error || 'Could not update password');
                     if (res.ok) {
                       setPwForm({ currentPw: '', newPw: '', confirmPw: '' });

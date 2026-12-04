@@ -9,14 +9,54 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
-import { AcademyAccount, LoginSecurityLog } from '../types';
-import { OperationType, auth, db, handleFirestoreError } from './firebase';
+import { AcademyAccount, AccountRole, LoginSecurityLog } from '../types';
+import {
+  OperationType,
+  auth,
+  db,
+  handleFirestoreError,
+  isFirebaseMemberAuthenticated,
+} from './firebase';
+
+export function makeLoginLookupDocId(rawIdentifier: string): string {
+  const cleaned = String(rawIdentifier || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\./g, '_dot_')
+    .replace(/[^a-z0-9_-]/g, '_');
+  return `lk_${cleaned}`.slice(0, 128);
+}
+
+export function resolveAccountLoginEmail(
+  acc: Pick<AcademyAccount, 'virtualEmail' | 'username'>,
+  fallbackDomain = 'emahad.edu'
+): string {
+  if (acc.virtualEmail && acc.virtualEmail.includes('@')) {
+    return acc.virtualEmail.trim().toLowerCase();
+  }
+  const cleanUser = acc.username.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '') || 'member';
+  return `${cleanUser}@${fallbackDomain.trim().toLowerCase() || 'emahad.edu'}`;
+}
+
+function buildLoginLookupPayload(
+  acc: AcademyAccount,
+  fallbackDomain = 'emahad.edu'
+) {
+  return {
+    loginEmail: resolveAccountLoginEmail(acc, fallbackDomain).slice(0, 200),
+    academyId: acc.academyId.slice(0, 40),
+    role: acc.role,
+    updatedAt: serverTimestamp(),
+  };
+}
 
 function buildPublicPayload(acc: AcademyAccount, includeCreatedAt: boolean) {
+  const ownerUid = (acc.firebaseUid || acc.id).slice(0, 128);
   const payload: Record<string, unknown> = {
-    ownerUid: acc.id,
+    ownerUid,
     academyId: acc.academyId,
     username: acc.username,
     role: acc.role,
@@ -37,8 +77,9 @@ function buildPublicPayload(acc: AcademyAccount, includeCreatedAt: boolean) {
 }
 
 function buildPrivatePayload(acc: AcademyAccount) {
+  const ownerUid = (acc.firebaseUid || acc.id).slice(0, 128);
   const payload: Record<string, unknown> = {
-    ownerUid: acc.id,
+    ownerUid,
     passwordSalt: acc.passwordSalt,
     passwordHash: acc.passwordHash,
     failedAttempts: Math.max(0, Math.min(20, acc.failedAttempts || 0)),
@@ -48,6 +89,115 @@ function buildPrivatePayload(acc: AcademyAccount) {
   if (acc.personalEmail) payload.personalEmail = acc.personalEmail.slice(0, 200);
   if (acc.lockedUntil) payload.lockedUntil = acc.lockedUntil.slice(0, 64);
   return payload;
+}
+
+function parseAccountDocs(
+  id: string,
+  pub: Record<string, unknown>,
+  priv: Record<string, unknown>
+): AcademyAccount {
+  const rawOwner = typeof pub.ownerUid === 'string' ? pub.ownerUid : undefined;
+  return {
+    id,
+    firebaseUid:
+      rawOwner && rawOwner !== id && !rawOwner.startsWith('acc-')
+        ? rawOwner
+        : undefined,
+    academyId: String(pub.academyId || id),
+    username: String(pub.username || ''),
+    virtualEmail: typeof pub.virtualEmail === 'string' ? pub.virtualEmail : undefined,
+    personalEmail: typeof priv.personalEmail === 'string' ? priv.personalEmail : undefined,
+    role: pub.role as AccountRole,
+    name: String(pub.name || ''),
+    phone: typeof priv.phone === 'string' ? priv.phone : undefined,
+    profileId: typeof pub.profileId === 'string' ? pub.profileId : undefined,
+    status: pub.status as AcademyAccount['status'],
+    mustChangePassword: Boolean(pub.mustChangePassword),
+    passwordSalt: String(priv.passwordSalt || ''),
+    passwordHash: String(priv.passwordHash || ''),
+    failedAttempts: typeof priv.failedAttempts === 'number' ? priv.failedAttempts : 0,
+    lockedUntil: typeof priv.lockedUntil === 'string' ? priv.lockedUntil : undefined,
+    lastLoginAt: typeof pub.lastLoginAt === 'string' ? pub.lastLoginAt : undefined,
+    lastLoginIp: typeof pub.lastLoginIp === 'string' ? pub.lastLoginIp : undefined,
+    createdAt: String(pub.createdAtLabel || '2026-01-01'),
+  };
+}
+
+export async function resolveLoginLookupFromFirestore(
+  identifier: string
+): Promise<{ loginEmail: string; academyId: string; role: AccountRole } | null> {
+  const cleaned = identifier.trim();
+  if (!cleaned) return null;
+  const docId = makeLoginLookupDocId(cleaned);
+  const path = `login_lookup/${docId}`;
+  try {
+    const snap = await getDoc(doc(db, 'login_lookup', docId));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    if (typeof data.loginEmail !== 'string' || !data.loginEmail.includes('@')) {
+      return null;
+    }
+    return {
+      loginEmail: data.loginEmail,
+      academyId: String(data.academyId || cleaned),
+      role: (data.role || 'student') as AccountRole,
+    };
+  } catch (err) {
+    // Public sign-in lookup failure should never crash sign-in UI
+    console.warn(`Login lookup skipped (${path}):`, err);
+    return null;
+  }
+}
+
+export async function saveLoginLookupEntries(
+  acc: AcademyAccount,
+  fallbackDomain = 'emahad.edu'
+): Promise<void> {
+  const payload = buildLoginLookupPayload(acc, fallbackDomain);
+  const idKey = makeLoginLookupDocId(acc.academyId);
+  const userKey = makeLoginLookupDocId(acc.username);
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'login_lookup', idKey), payload);
+    if (userKey !== idKey) {
+      batch.set(doc(db, 'login_lookup', userKey), payload);
+    }
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `login_lookup/${idKey}`);
+  }
+}
+
+export async function loadOwnMemberAccountFromFirestore(
+  uid: string
+): Promise<AcademyAccount | null> {
+  if (!uid || !isFirebaseMemberAuthenticated()) return null;
+  const path = 'accounts';
+  try {
+    const snap = await getDocs(
+      query(collection(db, path), where('ownerUid', '==', uid), limit(1))
+    );
+    if (snap.empty) return null;
+    const accDoc = snap.docs[0];
+    let priv: Record<string, unknown> = {};
+    try {
+      const privSnap = await getDoc(
+        doc(db, 'accounts', accDoc.id, 'private', 'credentials')
+      );
+      if (privSnap.exists()) {
+        priv = privSnap.data() as Record<string, unknown>;
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.GET, `accounts/${accDoc.id}/private/credentials`);
+    }
+    return parseAccountDocs(
+      accDoc.id,
+      accDoc.data() as Record<string, unknown>,
+      priv
+    );
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
 }
 
 export async function loadStep2AuthStateFromFirestore(): Promise<{
@@ -64,38 +214,19 @@ export async function loadStep2AuthStateFromFirestore(): Promise<{
 
     const accounts: AcademyAccount[] = await Promise.all(
       accSnap.docs.map(async (d) => {
-        const pub = d.data();
+        const pub = d.data() as Record<string, unknown>;
         const privPath = `accounts/${d.id}/private/credentials`;
         let priv: Record<string, unknown> = {};
         try {
           const privSnap = await getDoc(doc(db, 'accounts', d.id, 'private', 'credentials'));
           if (privSnap.exists()) {
-            priv = privSnap.data();
+            priv = privSnap.data() as Record<string, unknown>;
           }
         } catch (err) {
           handleFirestoreError(err, OperationType.GET, privPath);
         }
 
-        return {
-          id: d.id,
-          academyId: String(pub.academyId || d.id),
-          username: String(pub.username || ''),
-          virtualEmail: typeof pub.virtualEmail === 'string' ? pub.virtualEmail : undefined,
-          personalEmail: typeof priv.personalEmail === 'string' ? priv.personalEmail : undefined,
-          role: pub.role,
-          name: String(pub.name || ''),
-          phone: typeof priv.phone === 'string' ? priv.phone : undefined,
-          profileId: typeof pub.profileId === 'string' ? pub.profileId : undefined,
-          status: pub.status,
-          mustChangePassword: Boolean(pub.mustChangePassword),
-          passwordSalt: String(priv.passwordSalt || ''),
-          passwordHash: String(priv.passwordHash || ''),
-          failedAttempts: typeof priv.failedAttempts === 'number' ? priv.failedAttempts : 0,
-          lockedUntil: typeof priv.lockedUntil === 'string' ? priv.lockedUntil : undefined,
-          lastLoginAt: typeof pub.lastLoginAt === 'string' ? pub.lastLoginAt : undefined,
-          lastLoginIp: typeof pub.lastLoginIp === 'string' ? pub.lastLoginIp : undefined,
-          createdAt: String(pub.createdAtLabel || '2026-01-01'),
-        } as AcademyAccount;
+        return parseAccountDocs(d.id, pub, priv);
       })
     );
 
@@ -146,6 +277,13 @@ export async function seedInitialStep2ToFirestore(
       const privRef = doc(db, 'accounts', acc.id, 'private', 'credentials');
       batch.set(accRef, buildPublicPayload(acc, true));
       batch.set(privRef, buildPrivatePayload(acc));
+      const lookupPayload = buildLoginLookupPayload(acc);
+      const idKey = makeLoginLookupDocId(acc.academyId);
+      const userKey = makeLoginLookupDocId(acc.username);
+      batch.set(doc(db, 'login_lookup', idKey), lookupPayload);
+      if (userKey !== idKey) {
+        batch.set(doc(db, 'login_lookup', userKey), lookupPayload);
+      }
     }
     const actorUid = auth.currentUser?.uid || 'admin';
     for (const log of securityLogs.slice(0, 20)) {
@@ -173,7 +311,8 @@ export async function seedInitialStep2ToFirestore(
 
 export async function saveAccountToFirestore(
   acc: AcademyAccount,
-  isNew: boolean
+  isNew: boolean,
+  isAdminWrite = false
 ): Promise<void> {
   const path = `accounts/${acc.id}`;
   try {
@@ -184,6 +323,15 @@ export async function saveAccountToFirestore(
       const batch = writeBatch(db);
       batch.set(accRef, buildPublicPayload(acc, true));
       batch.set(privRef, buildPrivatePayload(acc));
+      if (isAdminWrite) {
+        const lookupPayload = buildLoginLookupPayload(acc);
+        const idKey = makeLoginLookupDocId(acc.academyId);
+        const userKey = makeLoginLookupDocId(acc.username);
+        batch.set(doc(db, 'login_lookup', idKey), lookupPayload);
+        if (userKey !== idKey) {
+          batch.set(doc(db, 'login_lookup', userKey), lookupPayload);
+        }
+      }
       await batch.commit();
       return;
     }
@@ -193,6 +341,15 @@ export async function saveAccountToFirestore(
       const batch = writeBatch(db);
       batch.set(accRef, buildPublicPayload(acc, true));
       batch.set(privRef, buildPrivatePayload(acc));
+      if (isAdminWrite) {
+        const lookupPayload = buildLoginLookupPayload(acc);
+        const idKey = makeLoginLookupDocId(acc.academyId);
+        const userKey = makeLoginLookupDocId(acc.username);
+        batch.set(doc(db, 'login_lookup', idKey), lookupPayload);
+        if (userKey !== idKey) {
+          batch.set(doc(db, 'login_lookup', userKey), lookupPayload);
+        }
+      }
       await batch.commit();
       return;
     }
@@ -207,6 +364,10 @@ export async function saveAccountToFirestore(
       await updateDoc(accRef, buildPublicPayload(acc, false));
     }
     await setDoc(privRef, buildPrivatePayload(acc));
+
+    if (isAdminWrite) {
+      await saveLoginLookupEntries(acc);
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
@@ -216,7 +377,7 @@ export async function saveSecurityLogToFirestore(log: LoginSecurityLog): Promise
   const path = `security_logs/${log.id}`;
   try {
     const actorUid = auth.currentUser?.uid;
-    if (!actorUid) return;
+    if (!actorUid || !isFirebaseMemberAuthenticated()) return;
     await setDoc(doc(db, 'security_logs', log.id), {
       actorUid,
       academyId: log.academyId.slice(0, 40),

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bell, CheckCircle2, Clock, LogIn, LogOut, Menu, Moon, Sparkles, Sun, UserCheck, Video, X } from 'lucide-react';
 import {
+  INITIAL_MEMBER_CLOUD_SEEDS,
   buildInitialAccounts,
   buildVirtualAcademyEmail,
   formatAcademyId,
@@ -15,15 +16,26 @@ import {
   verifyPasswordDemo,
 } from './authData';
 import {
+  DEFAULT_ADMIN_GMAIL,
   auth,
   fetchAcademyConfigFromFirestore,
+  getConfiguredAdminGmail,
+  isFirebaseAdminUser,
+  isFirebaseMemberAuthenticated,
+  provisionMemberFirebaseAuth,
   saveAcademyConfigToFirestore,
+  setConfiguredAdminGmail,
+  signInWithEmailPasswordFirebase,
   signInWithGooglePopup,
   signOutFirebase,
   subscribeFirebaseAuth,
+  updateCurrentUserFirebasePassword,
 } from './lib/firebase';
 import {
+  loadOwnMemberAccountFromFirestore,
   loadStep2AuthStateFromFirestore,
+  resolveAccountLoginEmail,
+  resolveLoginLookupFromFirestore,
   saveAccountToFirestore,
   saveSecurityLogToFirestore,
   seedInitialStep2ToFirestore,
@@ -34,6 +46,7 @@ import {
   saveStudentToFirestore,
   saveTeacherToFirestore,
   seedInitialStep3ToFirestore,
+  subscribeAccessControlRealtime,
 } from './lib/firebaseProfilesSync';
 import {
   loadStep4CatalogFromFirestore,
@@ -44,18 +57,31 @@ import {
 } from './lib/firebaseCatalogSync';
 import {
   deleteLiveNotificationFromFirestore,
+  joinClassRosterInFirestore,
   loadStep5ClassroomFromFirestore,
   saveAttendanceRecordToFirestore,
   saveLiveClassToFirestore,
   saveLiveNotificationToFirestore,
   seedInitialStep5ToFirestore,
+  subscribeClassesRealtime,
+  subscribeLiveNotificationsRealtime,
+  updateLiveClassFieldsInFirestore,
 } from './lib/firebaseClassroomSync';
 import {
   loadStep6AcademicsFromFirestore,
   saveAssignmentToFirestore,
   saveCertificateToFirestore,
   seedInitialStep6ToFirestore,
+  subscribeAssignmentsRealtime,
 } from './lib/firebaseAcademicsSync';
+import {
+  sendPortalMessageToFirestore,
+  subscribePortalMessagesRealtime,
+} from './lib/firebasePortalMessagesSync';
+import {
+  loadPublicSiteSettingsFromFirestore,
+  savePublicSiteSettingsToFirestore,
+} from './lib/firebaseSiteSync';
 import { AdminPanel } from './components/AdminPanel';
 import { CredentialSlipModal, REMEMBERED_ID_KEY } from './components/AuthPortal';
 import { PublicSite } from './components/PublicSite';
@@ -98,9 +124,11 @@ import {
   LangCode,
   LiveClass,
   LoginSecurityLog,
+  PortalMessage,
   PortalMode,
   PublicInquiry,
   RoleModuleAccess,
+  SiteConfig,
   Student,
   Teacher,
   ThemeMode,
@@ -153,6 +181,10 @@ export default function App() {
     student: { ...FULL_ACCESS },
   });
   const [userAccessOverrides, setUserAccessOverrides] = useState<Record<string, Partial<RoleModuleAccess>>>({});
+  const [managerPortalEnabled, setManagerPortalEnabled] = useState<boolean>(true);
+  const [adminCloudUid, setAdminCloudUid] = useState<string | null>(null);
+  const [activeAdminEmail, setActiveAdminEmail] = useState<string>(DEFAULT_ADMIN_GMAIL);
+  const [portalMessages, setPortalMessages] = useState<PortalMessage[]>([]);
 
   const [route, setRoute] = useState('/');
   const [lang, setLang] = useState<LangCode>('en');
@@ -206,6 +238,10 @@ export default function App() {
 
   const t = I18N[lang];
 
+  const accountsRef = useRef<AcademyAccount[]>(accounts);
+  const identityConfigRef = useRef<IdentityGovernanceConfig>(identityConfig);
+  const currentUserRef = useRef<AuthUser | null>(currentUser);
+  const signingInRef = useRef(false);
   const teachersRef = useRef<Teacher[]>(teachers);
   const studentsRef = useRef<Student[]>(students);
   const programsRef = useRef<AcademicProgram[]>(programs);
@@ -216,9 +252,17 @@ export default function App() {
   const liveNotificationsRef = useRef<ClassroomNotification[]>(liveNotifications);
   const assignmentsRef = useRef<Assignment[]>(assignments);
   const certificatesRef = useRef<Certificate[]>(certificates);
+  const siteConfigRef = useRef<SiteConfig>(siteConfig);
+  const heroBannerRef = useRef<HeroBannerConfig>(heroBanner);
+  const colorThemeRef = useRef<ColorThemeId>(colorTheme);
+  const siteSyncTimerRef = useRef<number | null>(null);
   const roleAccessRef = useRef<Record<'manager' | 'teacher' | 'student', RoleModuleAccess>>(roleAccess);
   const userAccessOverridesRef = useRef<Record<string, Partial<RoleModuleAccess>>>(userAccessOverrides);
+  const managerPortalEnabledRef = useRef<boolean>(managerPortalEnabled);
 
+  accountsRef.current = accounts;
+  identityConfigRef.current = identityConfig;
+  currentUserRef.current = currentUser;
   teachersRef.current = teachers;
   studentsRef.current = students;
   programsRef.current = programs;
@@ -229,15 +273,15 @@ export default function App() {
   liveNotificationsRef.current = liveNotifications;
   assignmentsRef.current = assignments;
   certificatesRef.current = certificates;
+  siteConfigRef.current = siteConfig;
+  heroBannerRef.current = heroBanner;
+  colorThemeRef.current = colorTheme;
   roleAccessRef.current = roleAccess;
   userAccessOverridesRef.current = userAccessOverrides;
+  managerPortalEnabledRef.current = managerPortalEnabled;
 
-  const isCloudAdminActive = (): boolean =>
-    Boolean(
-      auth.currentUser &&
-        auth.currentUser.emailVerified &&
-        (auth.currentUser.email || '').toLowerCase() === 'malkkshehroz@gmail.com'
-    );
+  const isCloudAdminActive = (): boolean => isFirebaseAdminUser();
+  const isCloudMemberActive = (): boolean => isFirebaseMemberAuthenticated();
 
   const setTeachersSynced: React.Dispatch<React.SetStateAction<Teacher[]>> = (action) => {
     const prev = teachersRef.current;
@@ -248,21 +292,63 @@ export default function App() {
       const prevMap = new Map(prev.map((x) => [x.id, x]));
       next.forEach((item) => {
         if (prevMap.get(item.id) !== item) {
-          void saveTeacherToFirestore(item);
+          void saveTeacherToFirestore(item, true);
+        }
+      });
+    } else if (isCloudMemberActive() && auth.currentUser) {
+      const uid = auth.currentUser.uid;
+      const myProfileId = currentUserRef.current?.profileId;
+      const prevMap = new Map(prev.map((x) => [x.id, x]));
+      next.forEach((item) => {
+        if (
+          prevMap.get(item.id) !== item &&
+          (item.firebaseUid === uid || (myProfileId && item.id === myProfileId))
+        ) {
+          void saveTeacherToFirestore(item, false);
         }
       });
     }
   };
 
+  const attachAssignedTeacherUids = (s: Student): Student => {
+    const enrolledCourses = coursesRef.current.filter((c) => s.courses.includes(c.id));
+    const teacherIds = new Set<string>([
+      ...(s.assignedTeacherIds || []),
+      ...enrolledCourses.map((c) => c.teacherId),
+      ...enrolledCourses.flatMap((c) => (c.books || []).map((b) => b.teacherId)),
+    ]);
+    const assignedTeacherUids = Array.from(
+      new Set(
+        teachersRef.current
+          .filter((tr) => teacherIds.has(tr.id) && tr.firebaseUid)
+          .map((tr) => tr.firebaseUid as string)
+      )
+    );
+    return { ...s, assignedTeacherUids };
+  };
+
   const setStudentsSynced: React.Dispatch<React.SetStateAction<Student[]>> = (action) => {
     const prev = studentsRef.current;
-    const next = typeof action === 'function' ? action(prev) : action;
+    const rawNext = typeof action === 'function' ? action(prev) : action;
+    const next = rawNext.map((st) => attachAssignedTeacherUids(st));
     studentsRef.current = next;
     setStudents(next);
     if (isCloudAdminActive()) {
       const prevMap = new Map(prev.map((x) => [x.id, x]));
       next.forEach((item) => {
         if (prevMap.get(item.id) !== item) {
+          void saveStudentToFirestore(item);
+        }
+      });
+    } else if (isCloudMemberActive() && auth.currentUser) {
+      const uid = auth.currentUser.uid;
+      const myProfileId = currentUserRef.current?.profileId;
+      const prevMap = new Map(prev.map((x) => [x.id, x]));
+      next.forEach((item) => {
+        if (
+          prevMap.get(item.id) !== item &&
+          (item.firebaseUid === uid || (myProfileId && item.id === myProfileId))
+        ) {
           void saveStudentToFirestore(item);
         }
       });
@@ -277,7 +363,11 @@ export default function App() {
     roleAccessRef.current = next;
     setRoleAccess(next);
     if (isCloudAdminActive()) {
-      void saveAccessControlToFirestore(next, userAccessOverridesRef.current);
+      void saveAccessControlToFirestore(
+        next,
+        userAccessOverridesRef.current,
+        managerPortalEnabledRef.current
+      );
     }
   };
 
@@ -289,7 +379,25 @@ export default function App() {
     userAccessOverridesRef.current = next;
     setUserAccessOverrides(next);
     if (isCloudAdminActive()) {
-      void saveAccessControlToFirestore(roleAccessRef.current, next);
+      void saveAccessControlToFirestore(
+        roleAccessRef.current,
+        next,
+        managerPortalEnabledRef.current
+      );
+    }
+  };
+
+  const setManagerPortalEnabledSynced: React.Dispatch<React.SetStateAction<boolean>> = (action) => {
+    const prev = managerPortalEnabledRef.current;
+    const next = typeof action === 'function' ? action(prev) : action;
+    managerPortalEnabledRef.current = next;
+    setManagerPortalEnabled(next);
+    if (isCloudAdminActive()) {
+      void saveAccessControlToFirestore(
+        roleAccessRef.current,
+        userAccessOverridesRef.current,
+        next
+      );
     }
   };
 
@@ -335,7 +443,7 @@ export default function App() {
           void saveInquiryToFirestore(item);
         }
       });
-    } else if (auth.currentUser?.emailVerified) {
+    } else if (isCloudMemberActive()) {
       next.forEach((item) => {
         if (!prevMap.has(item.id)) {
           void saveInquiryToFirestore(item);
@@ -349,11 +457,31 @@ export default function App() {
     const next = typeof action === 'function' ? action(prev) : action;
     classesRef.current = next;
     setClasses(next);
-    if (isCloudAdminActive()) {
+    if (isCloudAdminActive() || isCloudMemberActive()) {
       const prevMap = new Map(prev.map((x) => [x.id, x]));
+      const adminActive = isCloudAdminActive();
+      const uid = auth.currentUser?.uid;
+      const role = currentUserRef.current?.role;
       next.forEach((item) => {
         if (prevMap.get(item.id) !== item) {
-          void saveLiveClassToFirestore(item);
+          const teacherUid = teachersRef.current.find((tr) => tr.id === item.teacherId)?.firebaseUid;
+          if (adminActive) {
+            void saveLiveClassToFirestore(item, teacherUid);
+          } else if (
+            role === 'teacher' &&
+            (teacherUid === uid || item.teacherId === currentUserRef.current?.profileId)
+          ) {
+            void saveLiveClassToFirestore(item, uid);
+          } else if (
+            role === 'student' &&
+            (item.status === 'Live' || item.status === 'Upcoming')
+          ) {
+            const oldStudents = prevMap.get(item.id)?.students || [];
+            const addedNames = item.students.filter((nm) => !oldStudents.includes(nm));
+            if (addedNames.length > 0) {
+              void joinClassRosterInFirestore(item.id, addedNames[addedNames.length - 1]);
+            }
+          }
         }
       });
     }
@@ -364,7 +492,7 @@ export default function App() {
     const next = typeof action === 'function' ? action(prev) : action;
     attendanceRecordsRef.current = next;
     setAttendanceRecords(next);
-    if (isCloudAdminActive() || auth.currentUser?.emailVerified) {
+    if (isCloudAdminActive() || (isCloudMemberActive() && currentUserRef.current?.role === 'student')) {
       const prevMap = new Map(prev.map((x) => [x.id, x]));
       next.forEach((item) => {
         if (prevMap.get(item.id) !== item) {
@@ -379,7 +507,7 @@ export default function App() {
     const next = typeof action === 'function' ? action(prev) : action;
     liveNotificationsRef.current = next;
     setLiveNotifications(next);
-    if (isCloudAdminActive()) {
+    if (isCloudAdminActive() || (isCloudMemberActive() && currentUserRef.current?.role === 'teacher')) {
       const prevMap = new Map(prev.map((x) => [x.id, x]));
       const nextIds = new Set(next.map((x) => x.id));
       next.forEach((item) => {
@@ -400,11 +528,13 @@ export default function App() {
     const next = typeof action === 'function' ? action(prev) : action;
     assignmentsRef.current = next;
     setAssignments(next);
-    if (isCloudAdminActive() || auth.currentUser?.emailVerified) {
+    if (isCloudAdminActive() || isCloudMemberActive()) {
       const prevMap = new Map(prev.map((x) => [x.id, x]));
       next.forEach((item) => {
         if (prevMap.get(item.id) !== item) {
-          void saveAssignmentToFirestore(item);
+          const teacherUid = teachersRef.current.find((tr) => tr.id === item.teacherId)?.firebaseUid;
+          const studentUid = studentsRef.current.find((st) => st.id === item.studentId)?.firebaseUid;
+          void saveAssignmentToFirestore(item, { teacherUid, studentUid });
         }
       });
     }
@@ -419,22 +549,75 @@ export default function App() {
       const prevMap = new Map(prev.map((x) => [x.id, x]));
       next.forEach((item) => {
         if (prevMap.get(item.id) !== item) {
-          void saveCertificateToFirestore(item);
+          const studentUid = studentsRef.current.find((st) => st.id === item.studentId)?.firebaseUid;
+          void saveCertificateToFirestore(item, studentUid);
         }
       });
     }
   };
 
-  const syncAccountToCloud = (acc: AcademyAccount, isNew = false) => {
+  const scheduleSiteSettingsSync = (
+    nextSiteConfig: SiteConfig,
+    nextHeroBanner: HeroBannerConfig,
+    nextColorTheme: ColorThemeId
+  ) => {
     if (!isCloudAdminActive()) return;
-    void saveAccountToFirestore(acc, isNew);
+    if (siteSyncTimerRef.current !== null) {
+      window.clearTimeout(siteSyncTimerRef.current);
+    }
+    siteSyncTimerRef.current = window.setTimeout(() => {
+      siteSyncTimerRef.current = null;
+      void savePublicSiteSettingsToFirestore(nextSiteConfig, nextHeroBanner, nextColorTheme);
+    }, 650);
+  };
+
+  const setSiteConfigSynced: React.Dispatch<React.SetStateAction<SiteConfig>> = (action) => {
+    const prev = siteConfigRef.current;
+    const next = typeof action === 'function' ? action(prev) : action;
+    siteConfigRef.current = next;
+    setSiteConfig(next);
+    scheduleSiteSettingsSync(next, heroBannerRef.current, colorThemeRef.current);
+  };
+
+  const setHeroBannerSynced: React.Dispatch<React.SetStateAction<HeroBannerConfig>> = (action) => {
+    const prev = heroBannerRef.current;
+    const next = typeof action === 'function' ? action(prev) : action;
+    heroBannerRef.current = next;
+    setHeroBanner(next);
+    if (isCloudAdminActive()) {
+      if (siteSyncTimerRef.current !== null) {
+        window.clearTimeout(siteSyncTimerRef.current);
+        siteSyncTimerRef.current = null;
+      }
+      void savePublicSiteSettingsToFirestore(siteConfigRef.current, next, colorThemeRef.current);
+    }
+  };
+
+  const setColorThemeSynced: React.Dispatch<React.SetStateAction<ColorThemeId>> = (action) => {
+    const prev = colorThemeRef.current;
+    const next = typeof action === 'function' ? action(prev) : action;
+    colorThemeRef.current = next;
+    setColorTheme(next);
+    scheduleSiteSettingsSync(siteConfigRef.current, heroBannerRef.current, next);
+  };
+
+  const syncAccountToCloud = (acc: AcademyAccount, isNew = false) => {
+    if (isCloudAdminActive()) {
+      void saveAccountToFirestore(acc, isNew, true);
+    } else if (
+      isCloudMemberActive() &&
+      auth.currentUser &&
+      (acc.firebaseUid === auth.currentUser.uid || acc.id === currentUserRef.current?.id)
+    ) {
+      void saveAccountToFirestore(acc, false, false);
+    }
   };
 
   const syncStep2FromCloud = async () => {
     if (!isCloudAdminActive()) return;
     const cloud = await loadStep2AuthStateFromFirestore();
     if (cloud.empty) {
-      await seedInitialStep2ToFirestore(accounts, securityLogs);
+      await seedInitialStep2ToFirestore(accountsRef.current, securityLogs);
       await saveAcademyConfigToFirestore({
         academyName: siteConfig.academyName,
         academyDomain: identityConfig.academyDomain,
@@ -442,16 +625,28 @@ export default function App() {
         allowStudentSelfEnrollment: identityConfig.allowStudentSelfEnrollment,
         nextTeacherSeq: identityConfig.nextSequenceByPrefix.TCH || 11,
         nextStudentSeq: identityConfig.nextSequenceByPrefix.STU || 21,
+        adminUid: auth.currentUser?.uid,
+        adminEmail: getConfiguredAdminGmail(),
       });
+      if (auth.currentUser?.uid) setAdminCloudUid(auth.currentUser.uid);
     } else {
-      if (cloud.accounts.length > 0) {
-        setAccounts(cloud.accounts);
+      const nonAdminCloudAccounts = cloud.accounts.filter(
+        (a) => a.role !== 'super_admin' && a.role !== 'admin'
+      );
+      if (nonAdminCloudAccounts.length > 0) {
+        accountsRef.current = nonAdminCloudAccounts;
+        setAccounts(nonAdminCloudAccounts);
       }
       if (cloud.securityLogs.length > 0) {
         setSecurityLogs(cloud.securityLogs);
       }
       const cfg = await fetchAcademyConfigFromFirestore();
       if (cfg) {
+        if (cfg.adminUid) setAdminCloudUid(cfg.adminUid);
+        if (cfg.adminEmail) {
+          setConfiguredAdminGmail(cfg.adminEmail);
+          setActiveAdminEmail(getConfiguredAdminGmail());
+        }
         if (cfg.academyName) {
           setSiteConfig((prev) => ({ ...prev, academyName: cfg.academyName! }));
         }
@@ -472,15 +667,34 @@ export default function App() {
           },
         }));
       }
+      if (auth.currentUser?.uid) {
+        setAdminCloudUid(auth.currentUser.uid);
+        if (!cfg?.adminUid || !cfg?.adminEmail) {
+          void saveAcademyConfigToFirestore({
+            academyName: cfg?.academyName || siteConfig.academyName,
+            academyDomain: cfg?.academyDomain || identityConfig.academyDomain,
+            activeColorTheme: cfg?.activeColorTheme || colorTheme,
+            allowStudentSelfEnrollment:
+              typeof cfg?.allowStudentSelfEnrollment === 'boolean'
+                ? cfg.allowStudentSelfEnrollment
+                : identityConfig.allowStudentSelfEnrollment,
+            nextTeacherSeq: cfg?.nextTeacherSeq || identityConfig.nextSequenceByPrefix.TCH || 11,
+            nextStudentSeq: cfg?.nextStudentSeq || identityConfig.nextSequenceByPrefix.STU || 21,
+            adminUid: auth.currentUser.uid,
+            adminEmail: cfg?.adminEmail || getConfiguredAdminGmail(),
+          });
+        }
+      }
     }
 
-    const profilesCloud = await loadStep3ProfilesFromFirestore();
+    const profilesCloud = await loadStep3ProfilesFromFirestore(true);
     if (profilesCloud.empty) {
       await seedInitialStep3ToFirestore(
         teachersRef.current,
-        studentsRef.current,
+        studentsRef.current.map((s) => attachAssignedTeacherUids(s)),
         roleAccessRef.current,
-        userAccessOverridesRef.current
+        userAccessOverridesRef.current,
+        managerPortalEnabledRef.current
       );
     } else {
       if (profilesCloud.teachers.length > 0) {
@@ -498,6 +712,10 @@ export default function App() {
       if (profilesCloud.userAccessOverrides) {
         userAccessOverridesRef.current = profilesCloud.userAccessOverrides;
         setUserAccessOverrides(profilesCloud.userAccessOverrides);
+      }
+      if (typeof profilesCloud.managerPortalEnabled === 'boolean') {
+        managerPortalEnabledRef.current = profilesCloud.managerPortalEnabled;
+        setManagerPortalEnabled(profilesCloud.managerPortalEnabled);
       }
     }
 
@@ -576,12 +794,31 @@ export default function App() {
       certificatesRef.current = academicsCloud.certificates;
       setCertificates(academicsCloud.certificates);
     }
+
+    const publicSiteCloud = await loadPublicSiteSettingsFromFirestore();
+    if (!publicSiteCloud) {
+      await savePublicSiteSettingsToFirestore(
+        siteConfigRef.current,
+        heroBannerRef.current,
+        colorThemeRef.current
+      );
+    } else {
+      siteConfigRef.current = publicSiteCloud.siteConfig;
+      setSiteConfig(publicSiteCloud.siteConfig);
+      heroBannerRef.current = publicSiteCloud.heroBanner;
+      setHeroBanner(publicSiteCloud.heroBanner);
+      colorThemeRef.current = publicSiteCloud.activeColorTheme;
+      setColorTheme(publicSiteCloud.activeColorTheme);
+    }
   };
 
   useEffect(() => {
     void (async () => {
       try {
-        const pubCatalog = await loadStep4CatalogFromFirestore(false);
+        const [pubCatalog, pubSite] = await Promise.all([
+          loadStep4CatalogFromFirestore(false),
+          loadPublicSiteSettingsFromFirestore(),
+        ]);
         if (!isCloudAdminActive()) {
           if (!pubCatalog.programsEmpty) {
             programsRef.current = pubCatalog.programs;
@@ -591,6 +828,14 @@ export default function App() {
             coursesRef.current = pubCatalog.courses;
             setCourses(pubCatalog.courses);
           }
+          if (pubSite) {
+            siteConfigRef.current = pubSite.siteConfig;
+            setSiteConfig(pubSite.siteConfig);
+            heroBannerRef.current = pubSite.heroBanner;
+            setHeroBanner(pubSite.heroBanner);
+            colorThemeRef.current = pubSite.activeColorTheme;
+            setColorTheme(pubSite.activeColorTheme);
+          }
         }
       } catch {
         // Keep initial local catalog when unseeded or offline
@@ -598,14 +843,115 @@ export default function App() {
     })();
 
     const unsub = subscribeFirebaseAuth((fbUser) => {
-      setFirebaseUserEmail(fbUser?.email || null);
-      setFirebaseAuthReady(true);
-      if (fbUser && fbUser.emailVerified && (fbUser.email || '').toLowerCase() === 'malkkshehroz@gmail.com') {
-        void syncStep2FromCloud();
-      }
+      void (async () => {
+        if (fbUser) {
+          const cfg = await fetchAcademyConfigFromFirestore().catch(() => null);
+          if (cfg?.adminEmail) {
+            setConfiguredAdminGmail(cfg.adminEmail);
+            setActiveAdminEmail(getConfiguredAdminGmail());
+          }
+          if (cfg?.adminUid) {
+            setAdminCloudUid(cfg.adminUid);
+          }
+        }
+        setFirebaseUserEmail(fbUser?.email || null);
+        setFirebaseAuthReady(true);
+
+        if (fbUser && isFirebaseAdminUser(fbUser)) {
+          setAdminCloudUid(fbUser.uid);
+          if (!currentUserRef.current && !signingInRef.current) {
+            const adminEmail = fbUser.email || getConfiguredAdminGmail();
+            setCurrentUser({
+              id: 'admin-google',
+              academyId: 'ADMIN',
+              username: adminEmail,
+              role: 'admin',
+              name: fbUser.displayName || 'Academy Admin',
+              email: adminEmail,
+              mustChangePassword: false,
+            });
+            setSessionExpiresAt(Date.now() + identityConfigRef.current.sessionTimeoutMinutes * 60 * 1000);
+            setPortal('admin');
+            setRoute('/');
+          }
+          void syncStep2FromCloud();
+        } else if (
+          fbUser &&
+          isFirebaseMemberAuthenticated(fbUser) &&
+          !signingInRef.current &&
+          !currentUserRef.current
+        ) {
+          const isGoogleAccount = fbUser.providerData.some((p) => p.providerId === 'google.com');
+          if (isGoogleAccount) {
+            await signOutFirebase().catch(() => undefined);
+            setFirebaseUserEmail(null);
+            return;
+          }
+          void hydrateMemberSessionFromCloud(fbUser, { autoLogin: true });
+        }
+      })();
     });
     return () => unsub();
   }, []);
+
+  // Real-time Firestore listeners for classes, notifications, access rules, assignments, and messages
+  useEffect(() => {
+    const fbUser = auth.currentUser;
+    if (!firebaseAuthReady || !fbUser) {
+      setPortalMessages([]);
+      return;
+    }
+    const adminActive = isFirebaseAdminUser(fbUser);
+    const memberActive = isFirebaseMemberAuthenticated(fbUser);
+    if (!adminActive && !memberActive) return;
+
+    const unsubs: (() => void)[] = [];
+    unsubs.push(
+      subscribeClassesRealtime(adminActive, (cloudClasses) => {
+        classesRef.current = cloudClasses;
+        setClasses(cloudClasses);
+      })
+    );
+    unsubs.push(
+      subscribeLiveNotificationsRealtime((notifs) => {
+        liveNotificationsRef.current = notifs;
+        setLiveNotifications(notifs);
+      })
+    );
+    unsubs.push(
+      subscribeAccessControlRealtime((ac) => {
+        if (ac.roleAccess) {
+          roleAccessRef.current = ac.roleAccess;
+          setRoleAccess(ac.roleAccess);
+        }
+        if (ac.userAccessOverrides) {
+          userAccessOverridesRef.current = ac.userAccessOverrides;
+          setUserAccessOverrides(ac.userAccessOverrides);
+        }
+        if (typeof ac.managerPortalEnabled === 'boolean') {
+          managerPortalEnabledRef.current = ac.managerPortalEnabled;
+          setManagerPortalEnabled(ac.managerPortalEnabled);
+          if (!ac.managerPortalEnabled && currentUserRef.current?.role === 'manager') {
+            setPortal((p) => (p === 'admin' ? 'public' : p));
+          }
+        }
+      })
+    );
+    unsubs.push(
+      subscribeAssignmentsRealtime(adminActive, (list) => {
+        assignmentsRef.current = list;
+        setAssignments(list);
+      })
+    );
+    unsubs.push(
+      subscribePortalMessagesRealtime(adminActive, (msgs) => {
+        setPortalMessages(msgs);
+      })
+    );
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [firebaseAuthReady, firebaseUserEmail]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -653,7 +999,7 @@ export default function App() {
       device: typeof navigator !== 'undefined' && /Mobile|Android|iPhone/i.test(navigator.userAgent) ? 'Mobile Browser' : 'Desktop Web Session',
     };
     setSecurityLogs((prev) => [logItem, ...prev]);
-    if (isCloudAdminActive()) {
+    if (isCloudAdminActive() || isCloudMemberActive()) {
       void saveSecurityLogToFirestore(logItem);
     }
   };
@@ -675,12 +1021,25 @@ export default function App() {
   const loginUser = (user: AuthUser, targetPortal?: PortalMode) => {
     setCurrentUser(user);
     setSessionExpiresAt(Date.now() + identityConfig.sessionTimeoutMinutes * 60 * 1000);
-    const defaultPortal: PortalMode =
-      targetPortal || (isAdminTierRole(user.role) ? 'admin' : user.role === 'teacher' ? 'teacher' : 'student');
+    const computedDefault: PortalMode =
+      user.role === 'super_admin' || user.role === 'admin'
+        ? 'admin'
+        : user.role === 'manager'
+        ? managerPortalEnabledRef.current
+          ? 'admin'
+          : 'public'
+        : user.role === 'teacher'
+        ? 'teacher'
+        : 'student';
+    const defaultPortal: PortalMode = targetPortal || computedDefault;
     setPortal(defaultPortal);
     setRoute('/');
     setMobileMenu(false);
-    addToast(`Signed in as ${user.name} (${user.academyId})`);
+    if (user.role === 'manager' && !managerPortalEnabledRef.current) {
+      addToast(`Signed in as ${user.name}. Manager workspace is currently hidden by Admin.`);
+    } else {
+      addToast(`Signed in as ${user.name} (${user.academyId})`);
+    }
   };
 
   const logoutUser = () => {
@@ -695,7 +1054,13 @@ export default function App() {
         detail: 'User signed out cleanly',
       });
     }
+    if (auth.currentUser) {
+      void signOutFirebase();
+    }
+    setFirebaseUserEmail(null);
+    setAdminCloudUid(null);
     setCurrentUser(null);
+    setPortalMessages([]);
     setSessionExpiresAt(null);
     setPendingPasswordAccountId(null);
     setPortal('public');
@@ -724,6 +1089,13 @@ export default function App() {
       return {
         ok: false,
         reason: 'Invalid ID / Username or Password.',
+      };
+    }
+
+    if (matched.role === 'super_admin' || matched.role === 'admin') {
+      return {
+        ok: false,
+        reason: 'Admin connects strictly via the single authorized Admin Gmail button.',
       };
     }
 
@@ -821,7 +1193,7 @@ export default function App() {
     // Store remembered ID only (never password)
     try {
       if (rememberMe) {
-        localStorage.setItem(REMEMBERED_ID_KEY, matched.role === 'manager' || matched.role === 'super_admin' || matched.role === 'admin' ? matched.username : matched.academyId);
+        localStorage.setItem(REMEMBERED_ID_KEY, matched.role === 'manager' ? matched.username : matched.academyId);
       } else {
         localStorage.removeItem(REMEMBERED_ID_KEY);
       }
@@ -884,12 +1256,404 @@ export default function App() {
     return { ok: true, account: matched };
   };
 
-  const completeForcedPasswordChange = (accountId: string, newPassword: string): { ok: boolean; error?: string } => {
-    const acc = accounts.find((a) => a.id === accountId);
+  const provisionAccountAuthAndLink = async (
+    targetAcc: AcademyAccount,
+    plainPassword: string,
+    notifyIfDisabled = false
+  ): Promise<{ ok: boolean; errorCode?: string; account?: AcademyAccount }> => {
+    const loginEmail = resolveAccountLoginEmail(targetAcc, identityConfigRef.current.academyDomain);
+    const res = await provisionMemberFirebaseAuth(loginEmail, plainPassword);
+    if (!res.ok || !res.uid) {
+      if (notifyIfDisabled && res.errorCode === 'auth/operation-not-allowed') {
+        addToast('Enable Email/Password sign-in in Firebase Console Authentication to sync multi-device logins.');
+      }
+      return { ok: false, errorCode: res.errorCode };
+    }
+
+    const linkedAcc: AcademyAccount = { ...targetAcc, firebaseUid: res.uid };
+    accountsRef.current = accountsRef.current.map((a) =>
+      a.id === linkedAcc.id ? linkedAcc : a
+    );
+    setAccounts((prev) => prev.map((a) => (a.id === linkedAcc.id ? linkedAcc : a)));
+    await saveAccountToFirestore(linkedAcc, false, true);
+
+    if (linkedAcc.profileId && linkedAcc.role === 'teacher') {
+      const targetTeacher = teachersRef.current.find((tr) => tr.id === linkedAcc.profileId);
+      if (targetTeacher) {
+        const updatedTeacher: Teacher = { ...targetTeacher, firebaseUid: res.uid };
+        teachersRef.current = teachersRef.current.map((tr) =>
+          tr.id === updatedTeacher.id ? updatedTeacher : tr
+        );
+        setTeachers((prev) => prev.map((tr) => (tr.id === updatedTeacher.id ? updatedTeacher : tr)));
+        await saveTeacherToFirestore(updatedTeacher, true);
+        // Propagate new teacher UID to assigned students so teachers immediately see them on login
+        const affectedStudents = studentsRef.current.map((st) => attachAssignedTeacherUids(st));
+        studentsRef.current = affectedStudents;
+        setStudents(affectedStudents);
+        for (const st of affectedStudents) {
+          if ((st.assignedTeacherUids || []).includes(res.uid)) {
+            await saveStudentToFirestore(st);
+          }
+        }
+      }
+    }
+
+    if (linkedAcc.profileId && linkedAcc.role === 'student') {
+      const targetStudent = studentsRef.current.find((st) => st.id === linkedAcc.profileId);
+      if (targetStudent) {
+        const updatedStudent = attachAssignedTeacherUids({
+          ...targetStudent,
+          firebaseUid: res.uid,
+        });
+        studentsRef.current = studentsRef.current.map((st) =>
+          st.id === updatedStudent.id ? updatedStudent : st
+        );
+        setStudents((prev) => prev.map((st) => (st.id === updatedStudent.id ? updatedStudent : st)));
+        await saveStudentToFirestore(updatedStudent);
+      }
+    }
+
+    return { ok: true, account: linkedAcc };
+  };
+
+  async function hydrateMemberSessionFromCloud(
+    fbUser: NonNullable<typeof auth.currentUser>,
+    options: { autoLogin?: boolean } = {}
+  ): Promise<AuthAttemptResult> {
+    const autoLogin = options.autoLogin !== false;
+    try {
+      const ownAccount = await loadOwnMemberAccountFromFirestore(fbUser.uid);
+      if (!ownAccount) {
+        if (autoLogin) {
+          await signOutFirebase().catch(() => undefined);
+        }
+        return {
+          ok: false,
+          reason: 'Your cloud login exists, but no academy account record is linked yet. Contact Admin.',
+        };
+      }
+
+      if (ownAccount.status === 'Suspended' || ownAccount.status === 'Deactivated') {
+        await signOutFirebase().catch(() => undefined);
+        return {
+          ok: false,
+          reason: `Account ${ownAccount.academyId} is ${ownAccount.status}. Please contact Administration.`,
+        };
+      }
+
+      const hydratedAcc: AcademyAccount = {
+        ...ownAccount,
+        firebaseUid: ownAccount.firebaseUid || fbUser.uid,
+      };
+
+      const [
+        profilesRes,
+        catalogRes,
+        classroomRes,
+        academicsRes,
+        siteRes,
+        cfgRes,
+      ] = await Promise.allSettled([
+        loadStep3ProfilesFromFirestore(false),
+        loadStep4CatalogFromFirestore(false),
+        loadStep5ClassroomFromFirestore(false),
+        loadStep6AcademicsFromFirestore(false),
+        loadPublicSiteSettingsFromFirestore(),
+        fetchAcademyConfigFromFirestore(),
+      ]);
+
+      if (profilesRes.status === 'fulfilled') {
+        const p = profilesRes.value;
+        if (p.teachers.length > 0) {
+          teachersRef.current = p.teachers;
+          setTeachers(p.teachers);
+        }
+        if (p.students.length > 0) {
+          studentsRef.current = p.students;
+          setStudents(p.students);
+        }
+        if (p.roleAccess) {
+          roleAccessRef.current = p.roleAccess;
+          setRoleAccess(p.roleAccess);
+        }
+        if (p.userAccessOverrides) {
+          userAccessOverridesRef.current = p.userAccessOverrides;
+          setUserAccessOverrides(p.userAccessOverrides);
+        }
+        if (typeof p.managerPortalEnabled === 'boolean') {
+          managerPortalEnabledRef.current = p.managerPortalEnabled;
+          setManagerPortalEnabled(p.managerPortalEnabled);
+        }
+      }
+
+      if (catalogRes.status === 'fulfilled') {
+        const c = catalogRes.value;
+        if (!c.programsEmpty) {
+          programsRef.current = c.programs;
+          setPrograms(c.programs);
+        }
+        if (!c.coursesEmpty) {
+          coursesRef.current = c.courses;
+          setCourses(c.courses);
+        }
+      }
+
+      if (classroomRes.status === 'fulfilled') {
+        const cl = classroomRes.value;
+        classesRef.current = cl.classes;
+        setClasses(cl.classes);
+        attendanceRecordsRef.current = cl.attendanceRecords;
+        setAttendanceRecords(cl.attendanceRecords);
+        liveNotificationsRef.current = cl.liveNotifications;
+        setLiveNotifications(cl.liveNotifications);
+      }
+
+      if (academicsRes.status === 'fulfilled') {
+        const ac = academicsRes.value;
+        assignmentsRef.current = ac.assignments;
+        setAssignments(ac.assignments);
+        certificatesRef.current = ac.certificates;
+        setCertificates(ac.certificates);
+      }
+
+      if (siteRes.status === 'fulfilled' && siteRes.value) {
+        const ps = siteRes.value;
+        siteConfigRef.current = ps.siteConfig;
+        setSiteConfig(ps.siteConfig);
+        heroBannerRef.current = ps.heroBanner;
+        setHeroBanner(ps.heroBanner);
+        colorThemeRef.current = ps.activeColorTheme;
+        setColorTheme(ps.activeColorTheme);
+      }
+
+      if (cfgRes.status === 'fulfilled' && cfgRes.value) {
+        const cfg = cfgRes.value;
+        if (cfg.adminUid) setAdminCloudUid(cfg.adminUid);
+        setIdentityConfig((prev) => ({
+          ...prev,
+          academyDomain: cfg.academyDomain || prev.academyDomain,
+          allowStudentSelfEnrollment:
+            typeof cfg.allowStudentSelfEnrollment === 'boolean'
+              ? cfg.allowStudentSelfEnrollment
+              : prev.allowStudentSelfEnrollment,
+        }));
+      }
+
+      const stamp = formatUtcTimestamp();
+      const loggedAcc: AcademyAccount = {
+        ...hydratedAcc,
+        failedAttempts: 0,
+        lockedUntil: undefined,
+        lastLoginAt: stamp,
+        lastLoginIp: 'Cloud Session',
+      };
+
+      accountsRef.current = [
+        loggedAcc,
+        ...accountsRef.current.filter((a) => a.id !== loggedAcc.id),
+      ];
+      setAccounts(accountsRef.current);
+
+      if (autoLogin) {
+        void saveAccountToFirestore(loggedAcc, false, false).catch(() => undefined);
+        if (loggedAcc.mustChangePassword) {
+          setPendingPasswordAccountId(loggedAcc.id);
+          return {
+            ok: true,
+            requiresPasswordChange: true,
+            account: loggedAcc,
+          };
+        }
+
+        loginUser({
+          id: loggedAcc.id,
+          academyId: loggedAcc.academyId,
+          username: loggedAcc.username,
+          role: loggedAcc.role,
+          name: loggedAcc.name,
+          email:
+            loggedAcc.virtualEmail ||
+            loggedAcc.personalEmail ||
+            fbUser.email ||
+            `${loggedAcc.username}@${identityConfigRef.current.academyDomain}`,
+          virtualEmail: loggedAcc.virtualEmail,
+          mustChangePassword: false,
+          profileId: loggedAcc.profileId,
+        });
+      }
+
+      return { ok: true, account: loggedAcc };
+    } catch {
+      return {
+        ok: false,
+        reason: 'Unable to load your cloud academy profile right now. Please try again.',
+      };
+    }
+  }
+
+  const signInWithAcademyIdCloud = async (
+    identifier: string,
+    password: string,
+    rememberMe: boolean
+  ): Promise<AuthAttemptResult> => {
+    const trimmedId = identifier.trim();
+    const needle = trimmedId.toLowerCase();
+    const localMatch = accountsRef.current.find(
+      (a) =>
+        a.academyId.toLowerCase() === needle ||
+        a.username.toLowerCase() === needle ||
+        (a.virtualEmail || '').toLowerCase() === needle
+    );
+
+    if (localMatch && (localMatch.role === 'super_admin' || localMatch.role === 'admin')) {
+      return {
+        ok: false,
+        reason: 'Admin connects strictly via the single authorized Admin Gmail button.',
+      };
+    }
+
+    let candidateEmail: string | null = null;
+    if (trimmedId.includes('@')) {
+      candidateEmail = needle;
+    } else {
+      const lookup = await resolveLoginLookupFromFirestore(trimmedId);
+      if (lookup?.role === 'super_admin' || lookup?.role === 'admin') {
+        return {
+          ok: false,
+          reason: 'Admin connects strictly via the single authorized Admin Gmail button.',
+        };
+      }
+      if (lookup?.loginEmail) {
+        candidateEmail = lookup.loginEmail;
+      } else if (localMatch) {
+        candidateEmail = resolveAccountLoginEmail(
+          localMatch,
+          identityConfigRef.current.academyDomain
+        );
+      }
+    }
+
+    if (!candidateEmail) {
+      return authenticateWithAcademyId(identifier, password, rememberMe);
+    }
+
+    signingInRef.current = true;
+    try {
+      const fbUser = await signInWithEmailPasswordFirebase(candidateEmail, password);
+      const res = await hydrateMemberSessionFromCloud(fbUser, { autoLogin: true });
+      if (res.ok && res.account) {
+        try {
+          if (rememberMe) {
+            localStorage.setItem(
+              REMEMBERED_ID_KEY,
+              res.account.role === 'manager' ||
+                res.account.role === 'super_admin' ||
+                res.account.role === 'admin'
+                ? res.account.username
+                : res.account.academyId
+            );
+          } else {
+            localStorage.removeItem(REMEMBERED_ID_KEY);
+          }
+        } catch {
+          // ignore storage errors
+        }
+        recordSecurityLog({
+          academyId: res.account.academyId,
+          username: res.account.username,
+          actorName: res.account.name,
+          role: res.account.role,
+          eventType: 'LOGIN_SUCCESS',
+          status: 'Success',
+          detail: res.requiresPasswordChange
+            ? 'Cloud sign-in with temporary password — reset required'
+            : `Signed in across cloud session (${res.account.academyId})`,
+        });
+      }
+      return res;
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (code === 'auth/too-many-requests') {
+        return {
+          ok: false,
+          reason: 'Too many failed sign-in attempts. Please wait a few minutes and try again.',
+        };
+      }
+      if (code === 'auth/operation-not-allowed') {
+        if (localMatch && !localMatch.firebaseUid) {
+          return authenticateWithAcademyId(identifier, password, rememberMe);
+        }
+        return {
+          ok: false,
+          reason: 'Email/Password authentication is not enabled yet in Firebase Console.',
+        };
+      }
+      if (
+        (code === 'auth/user-not-found' || code === 'auth/invalid-credential') &&
+        localMatch &&
+        !localMatch.firebaseUid
+      ) {
+        return authenticateWithAcademyId(identifier, password, rememberMe);
+      }
+      return {
+        ok: false,
+        reason: 'Invalid ID / Username or Password.',
+      };
+    } finally {
+      signingInRef.current = false;
+    }
+  };
+
+  const provisionPresetAccountsToCloud = async (): Promise<void> => {
+    if (!isCloudAdminActive()) {
+      addToast('Connect Admin Google account first to sync cloud logins.');
+      return;
+    }
+    let linkedCount = 0;
+    let disabledByConsole = false;
+    for (const preset of INITIAL_MEMBER_CLOUD_SEEDS) {
+      const matched = accountsRef.current.find(
+        (a) =>
+          a.academyId.toLowerCase() === preset.academyId.toLowerCase() ||
+          a.username.toLowerCase() === preset.username.toLowerCase()
+      );
+      if (!matched) continue;
+      const res = await provisionAccountAuthAndLink(matched, preset.initialPass, false);
+      if (res.ok) {
+        linkedCount += 1;
+      } else if (res.errorCode === 'auth/operation-not-allowed') {
+        disabledByConsole = true;
+        break;
+      }
+    }
+    if (disabledByConsole) {
+      addToast('Enable Email/Password in Firebase Console Authentication -> Sign-in method first.');
+      return;
+    }
+    addToast(`Synced ${linkedCount} member account(s) for multi-device ID/Username sign-in.`);
+  };
+
+  const completeForcedPasswordChange = async (
+    accountId: string,
+    newPassword: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const acc = accountsRef.current.find((a) => a.id === accountId);
     if (!acc) return { ok: false, error: 'Account not found.' };
     if (verifyPasswordDemo(acc.passwordSalt, acc.passwordHash, newPassword)) {
       return { ok: false, error: 'New password cannot be identical to your temporary password.' };
     }
+    if (isCloudMemberActive() && !isCloudAdminActive()) {
+      try {
+        await updateCurrentUserFirebasePassword(newPassword);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unable to update cloud password.';
+        return { ok: false, error: msg };
+      }
+    }
+
     const newSalt = generateSaltDemo(acc.academyId);
     const newHash = hashPasswordDemo(newSalt, newPassword);
     const stamp = formatUtcTimestamp();
@@ -905,7 +1669,8 @@ export default function App() {
       lastLoginAt: stamp,
     };
 
-    setAccounts((prev) => prev.map((a) => (a.id === acc.id ? updatedAcc : a)));
+    accountsRef.current = accountsRef.current.map((a) => (a.id === acc.id ? updatedAcc : a));
+    setAccounts(accountsRef.current);
     syncAccountToCloud(updatedAcc, false);
     setPendingPasswordAccountId(null);
 
@@ -933,15 +1698,17 @@ export default function App() {
     return { ok: true };
   };
 
-  const changeOwnPassword = (
+  const changeOwnPassword = async (
     accountId: string,
     currentPassword: string,
     newPassword: string
-  ): { ok: boolean; error?: string } => {
-    const acc = accounts.find((a) => a.id === accountId);
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const acc = accountsRef.current.find((a) => a.id === accountId);
     if (!acc) return { ok: false, error: 'Account record not found.' };
-    if (!verifyPasswordDemo(acc.passwordSalt, acc.passwordHash, currentPassword)) {
-      return { ok: false, error: 'Current password is incorrect.' };
+    if (acc.passwordHash && acc.passwordSalt) {
+      if (!verifyPasswordDemo(acc.passwordSalt, acc.passwordHash, currentPassword)) {
+        return { ok: false, error: 'Current password is incorrect.' };
+      }
     }
     if (newPassword.length < identityConfig.minPasswordLength) {
       return { ok: false, error: `New password must be at least ${identityConfig.minPasswordLength} characters.` };
@@ -949,6 +1716,32 @@ export default function App() {
     if (verifyPasswordDemo(acc.passwordSalt, acc.passwordHash, newPassword)) {
       return { ok: false, error: 'New password must be different from your current password.' };
     }
+
+    if (isCloudMemberActive() && !isCloudAdminActive()) {
+      const loginEmail = resolveAccountLoginEmail(acc, identityConfigRef.current.academyDomain);
+      try {
+        await updateCurrentUserFirebasePassword(newPassword);
+      } catch (err) {
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code?: unknown }).code)
+            : '';
+        if (code === 'auth/requires-recent-login') {
+          try {
+            await signInWithEmailPasswordFirebase(loginEmail, currentPassword);
+            await updateCurrentUserFirebasePassword(newPassword);
+          } catch (reauthErr) {
+            const msg =
+              reauthErr instanceof Error ? reauthErr.message : 'Unable to verify current cloud password.';
+            return { ok: false, error: msg };
+          }
+        } else {
+          const msg = err instanceof Error ? err.message : 'Unable to update cloud password.';
+          return { ok: false, error: msg };
+        }
+      }
+    }
+
     const newSalt = generateSaltDemo(acc.academyId);
     const newHash = hashPasswordDemo(newSalt, newPassword);
     const updatedAcc: AcademyAccount = {
@@ -957,7 +1750,8 @@ export default function App() {
       passwordHash: newHash,
       mustChangePassword: false,
     };
-    setAccounts((prev) => prev.map((a) => (a.id === acc.id ? updatedAcc : a)));
+    accountsRef.current = accountsRef.current.map((a) => (a.id === acc.id ? updatedAcc : a));
+    setAccounts(accountsRef.current);
     syncAccountToCloud(updatedAcc, false);
     recordSecurityLog({
       academyId: acc.academyId,
@@ -1044,6 +1838,13 @@ export default function App() {
     }
     setAccounts((prev) => [newAccount, ...prev]);
     syncAccountToCloud(newAccount, true);
+    if (
+      isCloudAdminActive() &&
+      newAccount.role !== 'super_admin' &&
+      newAccount.role !== 'admin'
+    ) {
+      void provisionAccountAuthAndLink(newAccount, tempPassword, true);
+    }
 
     recordSecurityLog({
       academyId: newAccount.academyId,
@@ -1099,6 +1900,16 @@ export default function App() {
 
     setAccounts((prev) => prev.map((a) => (a.id === accountId ? resetUpdated : a)));
     syncAccountToCloud(resetUpdated, false);
+    if (
+      isCloudAdminActive() &&
+      !target.firebaseUid &&
+      target.role !== 'super_admin' &&
+      target.role !== 'admin'
+    ) {
+      void provisionAccountAuthAndLink(resetUpdated, tempPassword, false);
+    } else if (isCloudAdminActive() && target.firebaseUid) {
+      addToast('Updated locally. Cloud-linked users change their Firebase password from their portal.');
+    }
 
     recordSecurityLog({
       academyId: target.academyId,
@@ -1159,9 +1970,36 @@ export default function App() {
   };
 
   const switchPortal = (pk: PortalMode) => {
-    if (currentUser && !isAdminTierRole(currentUser.role)) {
+    if (!currentUser) {
+      if (pk === 'public') {
+        setPortal('public');
+        setMobileMenu(false);
+        return;
+      }
+      setPortal('public');
+      setRoute('/auth');
+      setMobileMenu(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    const isSuperOrAdmin = currentUser.role === 'super_admin' || currentUser.role === 'admin';
+    if (!isSuperOrAdmin) {
       const access = getEffectiveAccess(currentUser.role, currentUser.profileId);
-      if (pk === 'admin' || (pk === 'teacher' && currentUser.role !== 'teacher') || (pk === 'student' && currentUser.role !== 'student')) {
+      if (currentUser.role === 'manager') {
+        if (pk === 'admin' && !managerPortalEnabled) {
+          addToast('Manager portal view is disabled by Admin');
+          return;
+        }
+        if (pk === 'teacher' || pk === 'student') {
+          addToast('Access restricted to your signed-in role');
+          return;
+        }
+      } else if (
+        pk === 'admin' ||
+        (pk === 'teacher' && currentUser.role !== 'teacher') ||
+        (pk === 'student' && currentUser.role !== 'student')
+      ) {
         addToast('Access restricted to your signed-in role');
         return;
       }
@@ -1170,8 +2008,9 @@ export default function App() {
         return;
       }
     }
+
     if (pk === 'classroom') {
-      if (currentUser?.role === 'student') {
+      if (currentUser.role === 'student') {
         const myStudent = students.find((s) => s.id === currentUser.profileId) || students[0];
         const myClasses = classes.filter((cl) => myStudent.courses.includes(cl.courseId));
         if (myClasses.length === 0) {
@@ -1182,15 +2021,19 @@ export default function App() {
         const preferred =
           myClasses.find((cl) => cl.id === activeClassId) ||
           myClasses.find((cl) => cl.status === 'Live') ||
+          myClasses.find((cl) => cl.status === 'Upcoming') ||
           myClasses[0];
         setActiveClassId(preferred.id);
       }
-      const fallbackPortal: PortalMode =
-        !currentUser || isAdminTierRole(currentUser.role)
+      const fallbackPortal: PortalMode = isSuperOrAdmin
+        ? 'admin'
+        : currentUser.role === 'manager'
+        ? managerPortalEnabled
           ? 'admin'
-          : currentUser.role === 'teacher'
-          ? 'teacher'
-          : 'student';
+          : 'public'
+        : currentUser.role === 'teacher'
+        ? 'teacher'
+        : 'student';
       setClassroomReturnPortal(portal === 'classroom' ? fallbackPortal : portal);
     }
     setPortal(pk);
@@ -1198,18 +2041,29 @@ export default function App() {
   };
 
   const availablePortals: [PortalMode, string][] = (() => {
-    if (!currentUser || isAdminTierRole(currentUser.role)) {
+    if (!currentUser) {
+      return [];
+    }
+    if (currentUser.role === 'super_admin' || currentUser.role === 'admin') {
       return [
-        ['public', 'Website'],
-        ['admin', currentUser?.role === 'manager' ? 'Manager' : 'Admin'],
+        ['admin', 'Admin'],
         ['teacher', 'Teacher'],
         ['student', 'Student'],
         ['classroom', 'Classroom'],
       ];
     }
     const access = getEffectiveAccess(currentUser.role, currentUser.profileId);
+    if (currentUser.role === 'manager') {
+      const list: [PortalMode, string][] = [];
+      if (managerPortalEnabled) {
+        list.push(['admin', 'Manager']);
+      }
+      if (access.classroom) {
+        list.push(['classroom', 'Classroom']);
+      }
+      return list;
+    }
     const list: [PortalMode, string][] = [
-      ['public', 'Website'],
       currentUser.role === 'teacher' ? ['teacher', 'Teacher Portal'] : ['student', 'Student Portal'],
     ];
     if (access.classroom) {
@@ -1507,9 +2361,61 @@ export default function App() {
 
   const updateClassroomControls = (
     sessionId: string,
-    patch: Partial<Pick<LiveClass, 'allowStudentMics' | 'roomLocked' | 'liveActivity'>>
+    patch: Partial<
+      Pick<
+        LiveClass,
+        | 'allowStudentMics'
+        | 'roomLocked'
+        | 'liveActivity'
+        | 'stageMode'
+        | 'kitabIdx'
+        | 'activePassage'
+        | 'slideIdx'
+        | 'studentDrawAllowed'
+      >
+    >
   ) => {
-    setClassesSynced((prev) => prev.map((cl) => (cl.id === sessionId ? { ...cl, ...patch } : cl)));
+    setClasses((prev) => prev.map((cl) => (cl.id === sessionId ? { ...cl, ...patch } : cl)));
+    if (isCloudAdminActive() || isCloudMemberActive()) {
+      void updateLiveClassFieldsInFirestore(sessionId, patch);
+    }
+  };
+
+  const sendPortalMessage = async (input: {
+    recipientUid: string;
+    recipientName: string;
+    text: string;
+  }): Promise<boolean> => {
+    const cleanText = input.text.trim();
+    if (!cleanText || !currentUser) return false;
+    const senderUid = auth.currentUser?.uid || currentUser.id;
+    const now = new Date();
+    const timeLabel = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    if (isCloudAdminActive() || isCloudMemberActive()) {
+      return sendPortalMessageToFirestore({
+        senderName: currentUser.name,
+        senderRole: currentUser.role,
+        recipientUid: input.recipientUid,
+        recipientName: input.recipientName,
+        text: cleanText,
+      });
+    }
+    setPortalMessages((prev) => [
+      ...prev,
+      {
+        id: `pm-local-${Date.now()}`,
+        participants: [senderUid, input.recipientUid],
+        senderUid,
+        senderName: currentUser.name,
+        senderRole: currentUser.role,
+        recipientUid: input.recipientUid,
+        recipientName: input.recipientName,
+        text: cleanText,
+        timeLabel,
+        createdAtMs: Date.now(),
+      },
+    ]);
+    return true;
   };
 
   const ctxVal = {
@@ -1536,6 +2442,7 @@ export default function App() {
     setIssuedCredentialSlip,
     sessionExpiresAt,
     authenticateWithAcademyId,
+    signInWithAcademyIdCloud,
     completeForcedPasswordChange,
     changeOwnPassword,
     createAcademyAccount,
@@ -1543,9 +2450,9 @@ export default function App() {
     updateAccountStatus,
     recordSecurityLog,
     heroBanner,
-    setHeroBanner,
+    setHeroBanner: setHeroBannerSynced,
     siteConfig,
-    setSiteConfig,
+    setSiteConfig: setSiteConfigSynced,
     programs,
     setPrograms: setProgramsSynced,
     inquiries,
@@ -1560,6 +2467,58 @@ export default function App() {
     setRoleAccess: setRoleAccessSynced,
     userAccessOverrides,
     setUserAccessOverrides: setUserAccessOverridesSynced,
+    managerPortalEnabled,
+    setManagerPortalEnabled: setManagerPortalEnabledSynced,
+    adminCloudUid,
+    activeAdminEmail,
+    transferAdminGmail: async (newGmail: string) => {
+      const normalized = newGmail.trim().toLowerCase();
+      if (!normalized || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+        return { ok: false, error: 'Please enter a valid Gmail address.' };
+      }
+      if (!isCloudAdminActive()) {
+        return { ok: false, error: 'Sign in with the currently connected Admin Gmail first.' };
+      }
+      if (normalized === getConfiguredAdminGmail()) {
+        return { ok: false, error: 'This Gmail is already set as the single Admin account.' };
+      }
+      try {
+        await saveAcademyConfigToFirestore({
+          academyName: siteConfigRef.current.academyName,
+          academyDomain: identityConfigRef.current.academyDomain,
+          activeColorTheme: colorThemeRef.current,
+          allowStudentSelfEnrollment: identityConfigRef.current.allowStudentSelfEnrollment,
+          nextTeacherSeq: identityConfigRef.current.nextSequenceByPrefix.TCH || 11,
+          nextStudentSeq: identityConfigRef.current.nextSequenceByPrefix.STU || 21,
+          adminUid: auth.currentUser?.uid,
+          adminEmail: normalized,
+        });
+        recordSecurityLog({
+          academyId: 'ADMIN',
+          username: normalized,
+          actorName: currentUser?.name || 'Academy Admin',
+          role: 'admin',
+          eventType: 'PERMISSION_UPDATED',
+          status: 'Warning',
+          detail: `Single Admin Gmail transferred from ${getConfiguredAdminGmail()} to ${normalized}`,
+        });
+        setConfiguredAdminGmail(normalized);
+        setActiveAdminEmail(normalized);
+        await signOutFirebase().catch(() => undefined);
+        setFirebaseUserEmail(null);
+        setAdminCloudUid(null);
+        setCurrentUser(null);
+        setPortalMessages([]);
+        setSessionExpiresAt(null);
+        setPortal('public');
+        setRoute('/auth');
+        addToast(`Admin Gmail updated to ${normalized}. Please sign in with the new Gmail.`);
+        return { ok: true };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Could not update Admin Gmail in Firebase.';
+        return { ok: false, error: msg };
+      }
+    },
     getEffectiveAccess,
     route,
     navigate,
@@ -1569,7 +2528,7 @@ export default function App() {
     theme,
     setTheme,
     colorTheme,
-    setColorTheme,
+    setColorTheme: setColorThemeSynced,
     teachers,
     setTeachers: setTeachersSynced,
     students,
@@ -1594,6 +2553,8 @@ export default function App() {
     payments,
     chats,
     setChats,
+    portalMessages,
+    sendPortalMessage,
     blogs: INITIAL_BLOGS,
     addToast,
     selectedCourseId,
@@ -1611,92 +2572,145 @@ export default function App() {
     firebaseAuthReady,
     connectGoogleCloudSync: async (signIntoAdminOnMatch = false) => {
       try {
+        signingInRef.current = true;
         const fbUser = await signInWithGooglePopup();
+        const cfg = await fetchAcademyConfigFromFirestore().catch(() => null);
+        if (cfg?.adminEmail) {
+          setConfiguredAdminGmail(cfg.adminEmail);
+          setActiveAdminEmail(getConfiguredAdminGmail());
+        }
         setFirebaseUserEmail(fbUser.email || null);
-        if (signIntoAdminOnMatch) {
-          const isAuthorizedAdmin =
-            fbUser.emailVerified &&
-            (fbUser.email || '').toLowerCase() === 'malkkshehroz@gmail.com';
-          const adminMatch =
-            accounts.find((a) => a.role === 'super_admin' || a.role === 'admin') || accounts[0];
-          if (isAuthorizedAdmin && adminMatch) {
+        const isAuthorizedAdmin = isFirebaseAdminUser(fbUser);
+        if (isAuthorizedAdmin) {
+          setAdminCloudUid(fbUser.uid);
+          void syncStep2FromCloud();
+          const adminEmail = fbUser.email || getConfiguredAdminGmail();
+          if (signIntoAdminOnMatch) {
+            recordSecurityLog({
+              academyId: 'ADMIN',
+              username: adminEmail,
+              actorName: fbUser.displayName || 'Academy Admin',
+              role: 'admin',
+              eventType: 'LOGIN_SUCCESS',
+              status: 'Success',
+              detail: `Admin authenticated via single real Gmail (${adminEmail})`,
+            });
             loginUser(
               {
-                id: adminMatch.id,
-                academyId: adminMatch.academyId,
-                username: adminMatch.username,
-                role: adminMatch.role,
-                name: fbUser.displayName || adminMatch.name,
-                email: fbUser.email || adminMatch.virtualEmail || 'admin@emahad.edu',
-                virtualEmail: adminMatch.virtualEmail,
+                id: 'admin-google',
+                academyId: 'ADMIN',
+                username: adminEmail,
+                role: 'admin',
+                name: fbUser.displayName || 'Academy Admin',
+                email: adminEmail,
                 mustChangePassword: false,
-                profileId: adminMatch.profileId,
               },
               'admin'
             );
           } else {
-            await signOutFirebase();
-            setFirebaseUserEmail(null);
-            addToast('Only the authorized Admin Google account can access Admin Portal.');
+            addToast(`Connected single Admin Gmail (${adminEmail})`);
           }
         } else {
-          addToast(`Connected Firebase Cloud (${fbUser.email || 'Google Account'})`);
+          await signOutFirebase();
+          setFirebaseUserEmail(null);
+          addToast(
+            `Access denied. Only the configured Admin Gmail (${getConfiguredAdminGmail()}) can connect as Admin.`
+          );
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Google sign-in failed.';
         addToast(msg);
+      } finally {
+        signingInRef.current = false;
       }
     },
     disconnectGoogleCloudSync: async () => {
       await signOutFirebase();
       setFirebaseUserEmail(null);
-      addToast('Disconnected Google Cloud Sync');
+      setAdminCloudUid(null);
+      if (currentUser?.role === 'admin' || currentUser?.role === 'super_admin') {
+        setCurrentUser(null);
+        setSessionExpiresAt(null);
+        setPortal('public');
+        setRoute('/auth');
+      }
+      addToast('Disconnected Admin Gmail');
     },
     saveCloudAcademyConfig: async () => {
-      await saveAcademyConfigToFirestore({
-        academyName: siteConfig.academyName,
-        academyDomain: identityConfig.academyDomain,
-        activeColorTheme: colorTheme,
-        allowStudentSelfEnrollment: identityConfig.allowStudentSelfEnrollment,
-        nextTeacherSeq: identityConfig.nextSequenceByPrefix.TCH || 11,
-        nextStudentSeq: identityConfig.nextSequenceByPrefix.STU || 21,
-      });
-      addToast('Academy settings saved to Firestore');
+      if (siteSyncTimerRef.current !== null) {
+        window.clearTimeout(siteSyncTimerRef.current);
+        siteSyncTimerRef.current = null;
+      }
+      await Promise.all([
+        saveAcademyConfigToFirestore({
+          academyName: siteConfigRef.current.academyName,
+          academyDomain: identityConfig.academyDomain,
+          activeColorTheme: colorThemeRef.current,
+          allowStudentSelfEnrollment: identityConfig.allowStudentSelfEnrollment,
+          nextTeacherSeq: identityConfig.nextSequenceByPrefix.TCH || 11,
+          nextStudentSeq: identityConfig.nextSequenceByPrefix.STU || 21,
+          adminEmail: getConfiguredAdminGmail(),
+        }),
+        savePublicSiteSettingsToFirestore(
+          siteConfigRef.current,
+          heroBannerRef.current,
+          colorThemeRef.current
+        ),
+      ]);
+      addToast('Academy & website settings saved to Firestore');
     },
     loadCloudAcademyConfig: async () => {
-      const cloud = await fetchAcademyConfigFromFirestore();
-      if (!cloud) {
+      const [cloud, pubSite] = await Promise.all([
+        fetchAcademyConfigFromFirestore(),
+        loadPublicSiteSettingsFromFirestore(),
+      ]);
+      if (!cloud && !pubSite) {
         addToast('No saved cloud settings found yet. Click Save to Cloud first.');
         return;
       }
-      if (cloud.academyName) {
-        setSiteConfig((prev) => ({ ...prev, academyName: cloud.academyName! }));
+      if (pubSite) {
+        siteConfigRef.current = pubSite.siteConfig;
+        setSiteConfig(pubSite.siteConfig);
+        heroBannerRef.current = pubSite.heroBanner;
+        setHeroBanner(pubSite.heroBanner);
+        colorThemeRef.current = pubSite.activeColorTheme;
+        setColorTheme(pubSite.activeColorTheme);
       }
-      if (cloud.activeColorTheme) {
-        setColorTheme(cloud.activeColorTheme);
+      if (cloud) {
+        if (cloud.adminEmail) {
+          setConfiguredAdminGmail(cloud.adminEmail);
+          setActiveAdminEmail(getConfiguredAdminGmail());
+        }
+        if (cloud.academyName && !pubSite) {
+          setSiteConfig((prev) => ({ ...prev, academyName: cloud.academyName! }));
+        }
+        if (cloud.activeColorTheme && !pubSite) {
+          setColorTheme(cloud.activeColorTheme);
+        }
+        setIdentityConfig((prev) => ({
+          ...prev,
+          academyDomain: cloud.academyDomain || prev.academyDomain,
+          allowStudentSelfEnrollment:
+            typeof cloud.allowStudentSelfEnrollment === 'boolean'
+              ? cloud.allowStudentSelfEnrollment
+              : prev.allowStudentSelfEnrollment,
+          nextSequenceByPrefix: {
+            ...prev.nextSequenceByPrefix,
+            ...(typeof cloud.nextTeacherSeq === 'number' ? { TCH: cloud.nextTeacherSeq } : {}),
+            ...(typeof cloud.nextStudentSeq === 'number' ? { STU: cloud.nextStudentSeq } : {}),
+          },
+        }));
       }
-      setIdentityConfig((prev) => ({
-        ...prev,
-        academyDomain: cloud.academyDomain || prev.academyDomain,
-        allowStudentSelfEnrollment:
-          typeof cloud.allowStudentSelfEnrollment === 'boolean'
-            ? cloud.allowStudentSelfEnrollment
-            : prev.allowStudentSelfEnrollment,
-        nextSequenceByPrefix: {
-          ...prev.nextSequenceByPrefix,
-          ...(typeof cloud.nextTeacherSeq === 'number' ? { TCH: cloud.nextTeacherSeq } : {}),
-          ...(typeof cloud.nextStudentSeq === 'number' ? { STU: cloud.nextStudentSeq } : {}),
-        },
-      }));
-      addToast('Academy settings loaded from Firestore');
+      addToast('Academy & website settings loaded from Firestore');
     },
     syncAccountToCloud,
     syncStep2FromCloud,
+    provisionPresetAccountsToCloud,
   };
 
   return (
     <AppCtx.Provider value={ctxVal}>
-      {portal === 'classroom' ? (
+      {portal === 'classroom' && currentUser ? (
         <VirtualClassroom />
       ) : (
         <div className="min-h-screen flex flex-col">
@@ -1854,7 +2868,10 @@ export default function App() {
                     >
                       Enroll Now
                     </Btn>
-                    <Btn size="sm" onClick={() => navigate('/auth')}>
+                    <Btn
+                      size="sm"
+                      onClick={() => navigate('/auth')}
+                    >
                       <LogIn className="w-3.5 h-3.5" />
                       {t.login}
                     </Btn>
@@ -1892,32 +2909,26 @@ export default function App() {
                     </div>
                   </>
                 ) : (
-                  <>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {availablePortals.map(([pk, pl]) => (
-                        <Btn key={pk} size="sm" variant={portal === pk ? 'primary' : 'outline'} onClick={() => switchPortal(pk)}>
-                          {pl}
-                        </Btn>
-                      ))}
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <Btn
-                        size="sm"
-                        variant="gold"
-                        onClick={() => {
-                          setMobileMenu(false);
-                          setPortal('public');
-                          setEnrollDrawerOpen(true);
-                        }}
-                      >
-                        Enroll Now
-                      </Btn>
-                      <Btn size="sm" onClick={() => navigate('/auth')}>
-                        <LogIn className="w-3.5 h-3.5" />
-                        Sign In
-                      </Btn>
-                    </div>
-                  </>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Btn
+                      size="sm"
+                      variant="gold"
+                      onClick={() => {
+                        setMobileMenu(false);
+                        setPortal('public');
+                        setEnrollDrawerOpen(true);
+                      }}
+                    >
+                      Enroll Now
+                    </Btn>
+                    <Btn
+                      size="sm"
+                      onClick={() => navigate('/auth')}
+                    >
+                      <LogIn className="w-3.5 h-3.5" />
+                      Sign In
+                    </Btn>
+                  </div>
                 )}
                 <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-[#C3C6BF]/60 dark:border-[#4D4A45]">
                   {[
@@ -1939,9 +2950,21 @@ export default function App() {
           {/* Active Portal Render */}
           <div className="flex-1">
             {portal === 'public' && <PublicSite />}
-            {portal === 'admin' && (!currentUser || isAdminTierRole(currentUser.role)) && <AdminPanel />}
-            {portal === 'teacher' && (!currentUser || currentUser.role === 'teacher' || isAdminTierRole(currentUser.role)) && <TeacherPortal />}
-            {portal === 'student' && (!currentUser || currentUser.role === 'student' || isAdminTierRole(currentUser.role)) && <StudentPortal />}
+            {portal === 'admin' &&
+              currentUser &&
+              (currentUser.role === 'super_admin' ||
+                currentUser.role === 'admin' ||
+                (currentUser.role === 'manager' && managerPortalEnabled)) && <AdminPanel />}
+            {portal === 'teacher' &&
+              currentUser &&
+              (currentUser.role === 'teacher' ||
+                currentUser.role === 'super_admin' ||
+                currentUser.role === 'admin') && <TeacherPortal />}
+            {portal === 'student' &&
+              currentUser &&
+              (currentUser.role === 'student' ||
+                currentUser.role === 'super_admin' ||
+                currentUser.role === 'admin') && <StudentPortal />}
           </div>
 
           {portal === 'public' && (
@@ -1982,8 +3005,11 @@ export default function App() {
                       Sign Out ({currentUser.username})
                     </button>
                   ) : (
-                    <button onClick={() => navigate('/auth')} className="block text-brand-glow hover:underline">
-                      Login Page Preview
+                    <button
+                      onClick={() => navigate('/auth')}
+                      className="block text-brand-glow hover:underline"
+                    >
+                      Sign In
                     </button>
                   )}
                 </div>

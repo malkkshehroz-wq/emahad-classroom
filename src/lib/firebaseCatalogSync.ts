@@ -10,7 +10,13 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { AcademicProgram, Course, CourseBook, CourseModule, PublicInquiry } from '../types';
-import { OperationType, auth, db, handleFirestoreError } from './firebase';
+import {
+  OperationType,
+  auth,
+  db,
+  handleFirestoreError,
+  isFirebaseMemberAuthenticated,
+} from './firebase';
 
 function sanitizeId(raw: string, fallbackPrefix: string): string {
   const cleaned = String(raw || '')
@@ -200,7 +206,7 @@ export async function loadStep4CatalogFromFirestore(isAdminUser: boolean): Promi
     handleFirestoreError(err, OperationType.LIST, coursesPath);
   }
 
-  if (isAdminUser || auth.currentUser?.emailVerified) {
+  if (isAdminUser || isFirebaseMemberAuthenticated()) {
     try {
       const iQuery = isAdminUser
         ? collection(db, inquiriesPath)

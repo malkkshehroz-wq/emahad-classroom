@@ -14,13 +14,20 @@
 11. Inquiries contain PII (`email`, `phone`) and are never publicly readable; only Admin or the verified creator (`ownerUid == request.auth.uid`) can read their own inquiry.
 12. Live classes (`/classes/{classId}`) require an existing `/courses/{courseId}` on creation and bound participant `students` arrays to `<= 100` strings.
 13. Classroom attendance logs (`/attendance_records/{recordId}`) verify `/classes/{sessionId}` existence on creation, restrict reads to `isAdmin()` or `ownerUid == request.auth.uid`, and lock non-admin mutations once `status == 'Completed'`.
-14. Live classroom notifications (`/live_notifications/{notifId}`) verify `/classes/{sessionId}` existence on creation and limit mutations to `isAdmin()`.
+14. Live classroom notifications (`/live_notifications/{notifId}`) verify `/classes/{sessionId}` existence on creation and limit mutations to `isAdmin()` or the owning class teacher (`classes/{sessionId}.teacherUid == request.auth.uid`).
 15. Certificates (`/certificates/{certificateId}`) are strictly Admin-issued/immutable for non-admins and readable only by Admin or the owning student (`studentUid == request.auth.uid`); Assignments enforce field-level bounds including `<= 500000` attachment URLs and lock once `status == 'Graded'`.
+16. Public site configuration (`/site_settings/{docId}`) permits single-doc public `get` only on `docId == 'public'`, restricts `list`, `create`, and `update` strictly to `isAdmin()`, blocks deletes, and bounds all copy, stats, pillars, and banner image strings (`<= 750000`).
+17. Multi-device Email/Password members (`sign_in_provider == 'password'`) use `isAuthenticatedMember()` for member-owned reads/writes (`ownerUid`/`teacherUid`/`studentUid == request.auth.uid`), can never satisfy `isAdmin()` (which still strictly requires Google `email_verified == true`), and resolve ID/username via zero-PII single-doc `get` on `/login_lookup/{lookupKey}` (`allow list: if false`).
+18. WebRTC signaling (`/classes/{classId}/signals/{signalId}`) verifies class existence, restricts `allow list` to `resource.data.toUid == request.auth.uid`, binds `fromUid == request.auth.uid` on create, forbids updates, bounds payloads to `<= 20000`, and allows deletion only by `fromUid`, `toUid`, or Admin.
+19. Room presence (`/classes/{classId}/participants/{participantUid}`) and shared whiteboard (`/classes/{classId}/whiteboard/{pageId}`) enforce class existence via Master Gate `exists()`, restrict self-presence writes to `participantUid == request.auth.uid` (plus class teacher/Admin moderation), and bound whiteboard image payloads to `<= 600000`.
+20. Direct portal messaging (`/portal_messages/{messageId}`) requires `senderUid == request.auth.uid`, bounds `participants` to 2 UIDs including the sender, and limits `get`/`list` strictly to `request.auth.uid in resource.data.participants` or `isAdmin()`.
+21. Teachers listed in `assignedTeacherUids` on `/students/{studentId}` may read non-PII student roster records (`allow get, list`), while `/students/{studentId}/private/*` remains strictly isolated to the student owner and Admin.
+22. Students joining early study lobbies may check in on unlocked `Upcoming` or `Live` classes (`existing().status in ['Live', 'Upcoming'] && existing().roomLocked != true`).
 
 ## 2. Adversarial Test Payloads ("Dirty Dozen")
 1. **Unauthenticated read/write**: `{}` on `/accounts/acc1` without `request.auth` -> `PERMISSION_DENIED`.
-2. **Unverified email token**: Valid `uid`, `email_verified: false` attempting write on `/inquiries/inq1` -> `PERMISSION_DENIED`.
-3. **Admin spoofing via email claim**: `email: 'malkkshehroz@gmail.com'`, `email_verified: false` reading `/admins/a1` -> `PERMISSION_DENIED`.
+2. **Unverified non-password email token**: Valid `uid`, `email_verified: false`, `sign_in_provider: 'custom'` attempting write on `/inquiries/inq1` -> `PERMISSION_DENIED`.
+3. **Admin spoofing via Email/Password or unverified claim**: Password account or `email_verified: false` account reading `/admins/a1` or writing `/site_settings/public` -> `PERMISSION_DENIED`.
 4. **Self-assigned Admin privilege escalation**: Authenticated student creating `/admins/{uid}` or updating `/accounts/{uid}` with `role: 'super_admin'` -> `PERMISSION_DENIED`.
 5. **Shadow / Ghost field injection**: Creating `/inquiries/inq1` with valid fields plus `"isVerified": true` -> `PERMISSION_DENIED` (blocked by `hasOnly`).
 6. **ID Poisoning (1.5KB doc ID)**: Creating `/inquiries/<1500-char-id>` -> `PERMISSION_DENIED` (blocked by `isValidId`).

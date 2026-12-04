@@ -13,7 +13,7 @@ export const isAdminTierRole = (role?: UserRole): boolean =>
   role === 'super_admin' || role === 'admin' || role === 'manager';
 
 export const ROLE_LABELS: Record<AccountRole, Record<LangCode, string>> = {
-  super_admin: { en: 'Super Admin', ar: 'المدير الأعلى', ur: 'سپرایڈمن' },
+  super_admin: { en: 'Admin', ar: 'مدير النظام', ur: 'ایڈمن' },
   admin: { en: 'Admin', ar: 'مدير النظام', ur: 'ایڈمن' },
   manager: { en: 'Manager', ar: 'مشرف أكاديمي', ur: 'مینیجر' },
   teacher: { en: 'Teacher', ar: 'معلم / عالم', ur: 'استاد / عالم' },
@@ -186,75 +186,21 @@ const seedCredential = (saltSeed: string, demoSecret: string) => {
   };
 };
 
-export const DEMO_LOGIN_PRESETS: {
+export const INITIAL_MEMBER_CLOUD_SEEDS: {
   role: AccountRole;
   academyId: string;
   username: string;
-  demoPass: string;
-  note: string;
+  initialPass: string;
 }[] = [
-  {
-    role: 'super_admin',
-    academyId: 'admin',
-    username: 'admin',
-    demoPass: 'Emahad@2026!',
-    note: 'Single Admin (full access & governance)',
-  },
-  {
-    role: 'manager',
-    academyId: 'mgr.hassan',
-    username: 'mgr.hassan',
-    demoPass: 'Manager@2026!',
-    note: 'Manager 1 (academic coordination)',
-  },
-  {
-    role: 'manager',
-    academyId: 'mgr.nadia',
-    username: 'mgr.nadia',
-    demoPass: 'Manager@2026!',
-    note: 'Manager 2 (scheduling & supervision)',
-  },
-  {
-    role: 'teacher',
-    academyId: 'TCH-0001',
-    username: 'abdullah.mansoor',
-    demoPass: 'Scholar@2026!',
-    note: 'Shaykh Dr. Abdullah (teacher dashboard)',
-  },
-  {
-    role: 'teacher',
-    academyId: 'TCH-0006',
-    username: 'hamza.sindi',
-    demoPass: 'Temp#Hamza6',
-    note: 'First-login password change demo',
-  },
-  {
-    role: 'student',
-    academyId: 'STU-0001',
-    username: 'zayd.omar',
-    demoPass: 'Student@2026!',
-    note: 'Zayd Ibn Omar (student portal)',
-  },
+  { role: 'manager', academyId: 'mgr.hassan', username: 'mgr.hassan', initialPass: 'Manager@2026!' },
+  { role: 'manager', academyId: 'mgr.nadia', username: 'mgr.nadia', initialPass: 'Manager@2026!' },
+  { role: 'teacher', academyId: 'TCH-0001', username: 'abdullah.mansoor', initialPass: 'Scholar@2026!' },
+  { role: 'teacher', academyId: 'TCH-0006', username: 'hamza.sindi', initialPass: 'Temp#Hamza6' },
+  { role: 'student', academyId: 'STU-0001', username: 'zayd.omar', initialPass: 'Student@2026!' },
 ];
 
 export function buildInitialAccounts(teachers: Teacher[], students: Student[]): AcademyAccount[] {
   const coreAccounts: AcademyAccount[] = [
-    {
-      id: 'acc-adm-1',
-      academyId: 'ADMIN',
-      username: 'admin',
-      virtualEmail: 'admin@emahad.edu',
-      role: 'super_admin',
-      name: 'Maulana Tariq Mahmood (Admin)',
-      phone: '+44 20 7946 0192',
-      status: 'Active',
-      mustChangePassword: false,
-      ...seedCredential('adm1', 'Emahad@2026!'),
-      failedAttempts: 0,
-      lastLoginAt: '2026-12-02 09:40 UTC',
-      lastLoginIp: '185.44.12.91',
-      createdAt: '2025-09-01',
-    },
     {
       id: 'acc-mgr-1',
       academyId: 'Manager-1',
@@ -363,12 +309,12 @@ export const INITIAL_SECURITY_LOGS: LoginSecurityLog[] = [
   {
     id: 'log-1',
     academyId: 'ADMIN',
-    username: 'admin',
-    actorName: 'Maulana Tariq Mahmood (Admin)',
-    role: 'super_admin',
+    username: 'malkkshehroz@gmail.com',
+    actorName: 'Academy Admin',
+    role: 'admin',
     eventType: 'LOGIN_SUCCESS',
     status: 'Success',
-    detail: 'Authenticated as Admin (admin)',
+    detail: 'Authenticated via connected Admin Gmail',
     ipAddress: '185.44.12.91',
     device: 'Chrome 131 · Desktop',
     timestamp: '2026-12-02 09:40:12 UTC',
@@ -448,7 +394,6 @@ export const AUTH_I18N: Record<
     verifyRecoverBtn: string;
     requestAdminResetBtn: string;
     backToSignIn: string;
-    demoQuickTitle: string;
     userMgmtTitle: string;
     securityLogsTitle: string;
     superAdminGovTitle: string;
@@ -473,7 +418,6 @@ export const AUTH_I18N: Record<
     verifyRecoverBtn: 'Verify & Set New Password',
     requestAdminResetBtn: 'Request Admin Reset',
     backToSignIn: 'Back to Sign In',
-    demoQuickTitle: 'Demo Accounts (Click to Fill)',
     userMgmtTitle: 'Users & IDs Directory',
     securityLogsTitle: 'Login History & Security Logs',
     superAdminGovTitle: 'Admin Identity & Security Settings',
@@ -497,7 +441,6 @@ export const AUTH_I18N: Record<
     verifyRecoverBtn: 'تحقق وعيّن كلمة مرور جديدة',
     requestAdminResetBtn: 'طلب إعادة تعيين من الإدارة',
     backToSignIn: 'العودة لتسجيل الدخول',
-    demoQuickTitle: 'حسابات تجريبية (اضغط للتعبئة)',
     userMgmtTitle: 'إدارة المستخدمين والأرقام التعريفية',
     securityLogsTitle: 'سجل الدخول وأحداث الأمان',
     superAdminGovTitle: 'إعدادات الهوية والأمان',
@@ -521,7 +464,6 @@ export const AUTH_I18N: Record<
     verifyRecoverBtn: 'تصدیق کریں اور نیا پاس ورڈ رکھیں',
     requestAdminResetBtn: 'ایڈمن سے ری سیٹ کی درخواست کریں',
     backToSignIn: 'لاگ ان پر واپس جائیں',
-    demoQuickTitle: 'ڈیمو اکاؤنٹس (کلک کریں)',
     userMgmtTitle: 'صارفین اور آئی ڈی مینجمنٹ',
     securityLogsTitle: 'لاگ ان ہسٹری اور سیکیورٹی لاگز',
     superAdminGovTitle: 'آئی ڈی اور سیکیورٹی کنٹرول',

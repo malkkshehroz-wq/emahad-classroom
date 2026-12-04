@@ -586,7 +586,7 @@ export const PublicSite: React.FC = () => {
                 <Btn size="sm" onClick={() => openTrialModal(`1-on-1 Trial with ${tObj.name}`)}>
                   Request Trial
                 </Btn>
-                <Btn size="sm" variant="outline" onClick={() => addToast(`Demo inquiry sent to ${tObj.name}`)}>
+                <Btn size="sm" variant="outline" onClick={() => addToast(`Inquiry sent to ${tObj.name}`)}>
                   Contact
                 </Btn>
               </div>

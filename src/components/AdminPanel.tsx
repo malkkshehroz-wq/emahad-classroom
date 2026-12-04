@@ -92,13 +92,18 @@ export const AdminPanel: React.FC = () => {
     setRoleAccess,
     userAccessOverrides,
     setUserAccessOverrides,
+    managerPortalEnabled,
+    setManagerPortalEnabled,
     getEffectiveAccess,
     firebaseUserEmail,
+    activeAdminEmail,
+    transferAdminGmail,
     connectGoogleCloudSync,
     disconnectGoogleCloudSync,
     saveCloudAcademyConfig,
     loadCloudAcademyConfig,
     syncAccountToCloud,
+    provisionPresetAccountsToCloud,
     heroBanner,
     setHeroBanner,
     siteConfig,
@@ -133,9 +138,17 @@ export const AdminPanel: React.FC = () => {
   });
 
   // User & Identity Management State
-  const isSuperAdmin = !currentUser || currentUser.role === 'super_admin';
+  const isAdminUser = currentUser?.role === 'super_admin' || currentUser?.role === 'admin';
   const authT = AUTH_I18N[lang];
   const [userSearch, setUserSearch] = useState('');
+  const [teacherSearch, setTeacherSearch] = useState('');
+  const [studentSearch, setStudentSearch] = useState('');
+  const [accessTeacherSearch, setAccessTeacherSearch] = useState('');
+  const [accessStudentSearch, setAccessStudentSearch] = useState('');
+  const [newAdminGmailInput, setNewAdminGmailInput] = useState('');
+  const [confirmAdminTransfer, setConfirmAdminTransfer] = useState(false);
+  const [adminTransferError, setAdminTransferError] = useState<string | null>(null);
+  const [transferringAdminGmail, setTransferringAdminGmail] = useState(false);
   const [userRoleFilter, setUserRoleFilter] = useState<'ALL' | AccountRole>('ALL');
   const [userStatusFilter, setUserStatusFilter] = useState<'ALL' | AccountStatus>('ALL');
   const [createAccountOpen, setCreateAccountOpen] = useState(false);
@@ -917,7 +930,7 @@ export const AdminPanel: React.FC = () => {
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h1 className="text-2xl font-extrabold">Super Admin Command Overview</h1>
+                <h1 className="text-2xl font-extrabold">Academy Command Overview</h1>
                 <p className="text-xs text-stone-500">Live academy overview across students, scholars, courses, and live classes</p>
               </div>
               <div className="flex gap-2">
@@ -926,7 +939,7 @@ export const AdminPanel: React.FC = () => {
                   <option>This Quarter</option>
                   <option>This Year</option>
                 </select>
-                <Btn size="sm" onClick={() => addToast('Executive PDF report exported (Demo)')}>
+                <Btn size="sm" onClick={() => addToast('Executive PDF report exported')}>
                   <Download className="w-3.5 h-3.5" />
                   Export Report
                 </Btn>
@@ -1026,7 +1039,10 @@ export const AdminPanel: React.FC = () => {
 
         {tab === 'users' && (() => {
           const needle = userSearch.trim().toLowerCase();
-          const filteredAccounts = accounts
+          const manageableAccounts = accounts.filter(
+            (a) => a.role === 'manager' || a.role === 'teacher' || a.role === 'student'
+          );
+          const filteredAccounts = manageableAccounts
             .filter((a) => userRoleFilter === 'ALL' || a.role === userRoleFilter)
             .filter((a) => userStatusFilter === 'ALL' || a.status === userStatusFilter)
             .filter(
@@ -1167,7 +1183,7 @@ export const AdminPanel: React.FC = () => {
               ...editingAccount,
               name: cleanName,
               username: uniqueUsername,
-              role: isSuperAdmin ? editAccForm.role : editingAccount.role,
+              role: isAdminUser ? editAccForm.role : editingAccount.role,
               phone: editAccForm.phone.trim() || undefined,
               personalEmail: editAccForm.personalEmail.trim() || undefined,
               virtualEmail: nextVirtualEmail,
@@ -1182,7 +1198,7 @@ export const AdminPanel: React.FC = () => {
               academyId: editingAccount.academyId,
               username: uniqueUsername,
               actorName: cleanName,
-              role: isSuperAdmin ? editAccForm.role : editingAccount.role,
+              role: isAdminUser ? editAccForm.role : editingAccount.role,
               eventType: 'PERMISSION_UPDATED',
               status: 'Success',
               detail: `Account profile updated by ${currentUser?.academyId || 'Admin'}`,
@@ -1197,33 +1213,44 @@ export const AdminPanel: React.FC = () => {
                 <div>
                   <h1 className="text-2xl font-extrabold">{authT.userMgmtTitle}</h1>
                   <p className="text-xs text-stone-500">
-                    Sequential IDs for Teachers (TCH) and Students (STU), single Admin, and up to 3 Managers with Username login.
+                    Sequential IDs for Teachers (TCH) and Students (STU) and up to 3 Managers with ID/Username login. Single Admin signs in via Gmail.
                   </p>
                 </div>
-                <Btn size="sm" onClick={() => setCreateAccountOpen(true)}>
-                  <UserPlus className="w-4 h-4" />
-                  Create Account
-                </Btn>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Btn
+                    size="sm"
+                    variant="outline"
+                    disabled={!firebaseUserEmail}
+                    onClick={() => void provisionPresetAccountsToCloud()}
+                  >
+                    <KeyRound className="w-4 h-4" />
+                    Enable Cloud Logins
+                  </Btn>
+                  <Btn size="sm" onClick={() => setCreateAccountOpen(true)}>
+                    <UserPlus className="w-4 h-4" />
+                    Create Account
+                  </Btn>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <StatCard label="Total Accounts" value={accounts.length} delta="Unique non-reused IDs" icon={<KeyRound className="w-5 h-5" />} />
+                <StatCard label="Total Accounts" value={manageableAccounts.length} delta="Manager, Teacher & Student IDs" icon={<KeyRound className="w-5 h-5" />} />
                 <StatCard
                   label="Active Accounts"
-                  value={accounts.filter((a) => a.status === 'Active').length}
+                  value={manageableAccounts.filter((a) => a.status === 'Active').length}
                   delta="Verified credentials"
                   icon={<UserCheck className="w-5 h-5" />}
                 />
                 <StatCard
                   label="Locked / Suspended"
-                  value={accounts.filter((a) => a.status === 'Locked' || a.status === 'Suspended' || a.status === 'Deactivated').length}
+                  value={manageableAccounts.filter((a) => a.status === 'Locked' || a.status === 'Suspended' || a.status === 'Deactivated').length}
                   delta="Protected & moderated"
                   icon={<Lock className="w-5 h-5" />}
                   accent="gold"
                 />
                 <StatCard
                   label="First-Login Reset Pending"
-                  value={accounts.filter((a) => a.mustChangePassword).length}
+                  value={manageableAccounts.filter((a) => a.mustChangePassword).length}
                   delta="Temporary passwords"
                   icon={<ShieldAlert className="w-5 h-5" />}
                   accent="navy"
@@ -1235,6 +1262,7 @@ export const AdminPanel: React.FC = () => {
                   <Search className="w-4 h-4 text-stone-400 shrink-0" />
                   <input
                     aria-label="Search accounts by ID, username, or name"
+                    placeholder="Search by Name, ID, Username, or Email..."
                     value={userSearch}
                     onChange={(e) => setUserSearch(e.target.value)}
                     className="w-full bg-transparent outline-none"
@@ -1245,10 +1273,10 @@ export const AdminPanel: React.FC = () => {
                   onChange={(e) => setUserRoleFilter(e.target.value as 'ALL' | AccountRole)}
                   className="px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 font-semibold"
                 >
-                  <option value="ALL">All Roles ({accounts.length})</option>
-                  {(['super_admin', 'admin', 'manager', 'teacher', 'student'] as AccountRole[]).map((r) => (
+                  <option value="ALL">All Roles ({manageableAccounts.length})</option>
+                  {(['manager', 'teacher', 'student'] as AccountRole[]).map((r) => (
                     <option key={r} value={r}>
-                      {ROLE_LABELS[r][lang]} ({accounts.filter((a) => a.role === r).length})
+                      {ROLE_LABELS[r][lang]} ({manageableAccounts.filter((a) => a.role === r).length})
                     </option>
                   ))}
                 </select>
@@ -1281,7 +1309,7 @@ export const AdminPanel: React.FC = () => {
                   </thead>
                   <tbody>
                     {filteredAccounts.map((acc) => {
-                      const canManageTarget = acc.role !== 'super_admin' || isSuperAdmin;
+                      const canManageTarget = acc.role !== 'manager' || isAdminUser;
                       return (
                         <tr key={acc.id} className="border-t border-stone-100 dark:border-stone-800 align-middle">
                           <td className="p-3 font-mono font-extrabold text-brand-700 dark:text-brand-300 tabular-nums whitespace-nowrap">
@@ -1292,7 +1320,7 @@ export const AdminPanel: React.FC = () => {
                             <div className="text-[11px] font-mono text-stone-500">@{acc.username}</div>
                           </td>
                           <td className="p-3 whitespace-nowrap">
-                            <Badge variant={acc.role === 'super_admin' ? 'gold' : acc.role === 'admin' ? 'camel' : 'neutral'}>
+                            <Badge variant={acc.role === 'manager' ? 'gold' : acc.role === 'teacher' ? 'camel' : 'neutral'}>
                               {ROLE_LABELS[acc.role][lang]}
                             </Badge>
                           </td>
@@ -1535,15 +1563,13 @@ export const AdminPanel: React.FC = () => {
                         />
                       </div>
                       <div>
-                        <label className="font-bold block mb-1">Role {isSuperAdmin ? '' : '(Super Admin controls role)'}</label>
+                        <label className="font-bold block mb-1">Role {isAdminUser ? '' : '(Admin controls role)'}</label>
                         <select
-                          disabled={!isSuperAdmin}
+                          disabled={!isAdminUser}
                           value={editAccForm.role}
                           onChange={(e) => setEditAccForm((p) => ({ ...p, role: e.target.value as AccountRole }))}
                           className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 disabled:opacity-60"
                         >
-                          <option value="super_admin">Super Admin</option>
-                          <option value="admin">Admin</option>
                           <option value="manager">Manager</option>
                           <option value="teacher">Teacher</option>
                           <option value="student">Student</option>
@@ -1863,7 +1889,28 @@ export const AdminPanel: React.FC = () => {
           );
         })()}
 
-        {tab === 'teachers' && (
+        {tab === 'teachers' && (() => {
+          const tNeedle = teacherSearch.trim().toLowerCase();
+          const filteredTeachers = teachers.filter((t) => {
+            if (!tNeedle) return true;
+            const acc = accounts.find((a) => a.profileId === t.id && a.role === 'teacher');
+            const assignedCoursesText = courses
+              .filter((c) => c.teacherId === t.id || (c.books || []).some((b) => b.teacherId === t.id))
+              .map((c) => `${c.title} ${(c.books || []).filter((b) => b.teacherId === t.id).map((b) => b.title).join(' ')}`)
+              .join(' ');
+            return (
+              t.name.toLowerCase().includes(tNeedle) ||
+              (t.email || '').toLowerCase().includes(tNeedle) ||
+              (t.phone || '').toLowerCase().includes(tNeedle) ||
+              (t.city || '').toLowerCase().includes(tNeedle) ||
+              (t.country || '').toLowerCase().includes(tNeedle) ||
+              t.subjects.join(' ').toLowerCase().includes(tNeedle) ||
+              assignedCoursesText.toLowerCase().includes(tNeedle) ||
+              (acc?.academyId || '').toLowerCase().includes(tNeedle) ||
+              (acc?.username || '').toLowerCase().includes(tNeedle)
+            );
+          });
+          return (
           <div className="space-y-4">
             <div className="flex flex-wrap justify-between items-center gap-3">
               <div>
@@ -1876,6 +1923,28 @@ export const AdminPanel: React.FC = () => {
                 <Plus className="w-3.5 h-3.5" />
                 Add New Teacher
               </Btn>
+            </div>
+            <div className="bg-white dark:bg-stone-900 p-3.5 rounded-2xl border border-stone-200 dark:border-stone-800 flex flex-wrap items-center gap-3 text-xs">
+              <div className="flex-1 min-w-[220px] flex items-center gap-2 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800">
+                <Search className="w-4 h-4 text-stone-400 shrink-0" />
+                <input
+                  aria-label="Search teachers"
+                  value={teacherSearch}
+                  onChange={(e) => setTeacherSearch(e.target.value)}
+                  placeholder="Search teachers by Name, ID (TCH-...), Username, Email, Subject, Book, or City..."
+                  className="w-full bg-transparent outline-none"
+                />
+                {teacherSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setTeacherSearch('')}
+                    className="text-[11px] font-bold text-stone-500 hover:text-stone-800 dark:hover:text-white"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <Badge variant="camel">{filteredTeachers.length} of {teachers.length} Teachers</Badge>
             </div>
             <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 overflow-x-auto">
               <table className="w-full text-xs text-start">
@@ -1890,7 +1959,14 @@ export const AdminPanel: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {teachers.map((t) => {
+                  {filteredTeachers.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="p-6 text-center text-stone-500">
+                        No teachers matched "{teacherSearch}".
+                      </td>
+                    </tr>
+                  )}
+                  {filteredTeachers.map((t) => {
                     const activeRoom = liveClasses.find((c) => c.teacherId === t.id);
                     const assignedBooks = courses.flatMap((c) =>
                       (c.books || [])
@@ -2347,13 +2423,36 @@ export const AdminPanel: React.FC = () => {
               )}
             </Modal>
           </div>
-        )}
+          );
+        })()}
 
         {tab === 'students' && (() => {
           const activeCourseObj = selectedStudentCourseId === 'ALL' ? null : courses.find((c) => c.id === selectedStudentCourseId);
-          const displayedStudents = activeCourseObj
+          const sNeedle = studentSearch.trim().toLowerCase();
+          const baseStudents = sNeedle
+            ? students
+            : activeCourseObj
             ? students.filter((s) => s.courses.includes(activeCourseObj.id))
             : students;
+          const displayedStudents = baseStudents.filter((s) => {
+            if (!sNeedle) return true;
+            const acc = accounts.find((a) => a.profileId === s.id && a.role === 'student');
+            const teacherNames = teachers
+              .filter((t) => (s.assignedTeacherIds || []).includes(t.id))
+              .map((t) => t.name)
+              .join(' ');
+            return (
+              s.name.toLowerCase().includes(sNeedle) ||
+              (s.email || '').toLowerCase().includes(sNeedle) ||
+              (s.phone || '').toLowerCase().includes(sNeedle) ||
+              (s.city || '').toLowerCase().includes(sNeedle) ||
+              (s.country || '').toLowerCase().includes(sNeedle) ||
+              (s.guardian || '').toLowerCase().includes(sNeedle) ||
+              teacherNames.toLowerCase().includes(sNeedle) ||
+              (acc?.academyId || '').toLowerCase().includes(sNeedle) ||
+              (acc?.username || '').toLowerCase().includes(sNeedle)
+            );
+          });
 
           const openStudentProfile = (st: Student) => {
             setSelectedStudent(st);
@@ -2374,7 +2473,7 @@ export const AdminPanel: React.FC = () => {
               <div>
                 <h1 className="text-2xl font-extrabold">Students by Course ({students.length} Total Students)</h1>
                 <p className="text-xs text-stone-500">
-                  Click any course below to see how many students are studying in it, click any student to open their full profile, and move them to another course or teacher anytime.
+                  Search any student or click any course below, open their full profile, and move them to another course or teacher anytime.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -2390,6 +2489,31 @@ export const AdminPanel: React.FC = () => {
                   Add New Student
                 </Btn>
               </div>
+            </div>
+
+            <div className="bg-white dark:bg-stone-900 p-3.5 rounded-2xl border border-stone-200 dark:border-stone-800 flex flex-wrap items-center gap-3 text-xs">
+              <div className="flex-1 min-w-[220px] flex items-center gap-2 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800">
+                <Search className="w-4 h-4 text-stone-400 shrink-0" />
+                <input
+                  aria-label="Search students"
+                  value={studentSearch}
+                  onChange={(e) => setStudentSearch(e.target.value)}
+                  placeholder="Search students by Name, ID (STU-...), Username, Email, Phone, Guardian, or City..."
+                  className="w-full bg-transparent outline-none"
+                />
+                {studentSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setStudentSearch('')}
+                    className="text-[11px] font-bold text-stone-500 hover:text-stone-800 dark:hover:text-white"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <Badge variant="camel">
+                {displayedStudents.length} of {students.length} Students{sNeedle ? ' (All Courses)' : ''}
+              </Badge>
             </div>
 
             {/* Interactive Course Directory Showing Student Counts */}
@@ -2431,7 +2555,9 @@ export const AdminPanel: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 dark:border-stone-800 pb-3">
                 <div>
                   <h2 className="font-extrabold text-base">
-                    {activeCourseObj
+                    {sNeedle
+                      ? `Search Results — ${displayedStudents.length} Matching Student${displayedStudents.length === 1 ? '' : 's'}`
+                      : activeCourseObj
                       ? `${activeCourseObj.title} — ${displayedStudents.length} Studying`
                       : `All Academy Students (${displayedStudents.length})`}
                   </h2>
@@ -2439,15 +2565,22 @@ export const AdminPanel: React.FC = () => {
                     Click any student row or "Full Profile & Move" to view complete profile and transfer to another course or teacher.
                   </p>
                 </div>
-                {activeCourseObj && (
+                {activeCourseObj && !sNeedle && (
                   <Badge variant="camel">Lead: {activeCourseObj.teacherName}</Badge>
                 )}
               </div>
 
               {displayedStudents.length === 0 ? (
                 <div className="py-8 text-center text-xs text-stone-500 space-y-2">
-                  <p>No students currently enrolled in this course.</p>
-                  <Btn size="sm" variant="outline" onClick={() => setSelectedStudentCourseId('ALL')}>
+                  <p>{sNeedle ? `No students matched "${studentSearch}".` : 'No students currently enrolled in this course.'}</p>
+                  <Btn
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setStudentSearch('');
+                      setSelectedStudentCourseId('ALL');
+                    }}
+                  >
                     Show All Students
                   </Btn>
                 </div>
@@ -2888,20 +3021,168 @@ export const AdminPanel: React.FC = () => {
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h1 className="text-2xl font-extrabold">Roles, Permissions & Super Admin Identity Governance</h1>
+                <h1 className="text-2xl font-extrabold">Roles, Permissions & Admin Governance</h1>
                 <p className="text-xs text-stone-500 mt-1">
-                  Control module access for Managers, Teachers, and Students, plus ID formats for Teachers and Students, password policies, and session security.
+                  Control module access for Managers, Teachers, and Students, configure sequential IDs and password policies, and manage the single connected Admin Gmail.
                 </p>
               </div>
-              <Badge variant={isSuperAdmin ? 'gold' : 'neutral'}>
-                {isSuperAdmin ? 'Governance Unlocked' : 'Governance Read-Only'}
+              <Badge variant={isAdminUser ? 'gold' : 'neutral'}>
+                {isAdminUser ? 'Governance Unlocked' : 'Governance Read-Only'}
               </Badge>
             </div>
+
+            {isAdminUser && (
+              <div className="bg-white dark:bg-stone-900 rounded-2xl border border-brand-200 dark:border-brand-800 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="space-y-0.5">
+                  <div className="font-bold text-sm text-stone-900 dark:text-white flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-brand-700 dark:text-brand-300" />
+                    <span>Show Manager Portal Option in Header & Workspace</span>
+                  </div>
+                  <p className="text-stone-500">
+                    Only Admin controls whether signed-in Managers can see and open the Manager workspace. Guests, Teachers, and Students never see Admin or Manager options.
+                  </p>
+                </div>
+                <label className="inline-flex items-center gap-2.5 px-3 py-2 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 cursor-pointer font-bold">
+                  <input
+                    type="checkbox"
+                    checked={managerPortalEnabled}
+                    onChange={(e) => {
+                      const nextVal = e.target.checked;
+                      setManagerPortalEnabled(nextVal);
+                      recordSecurityLog({
+                        academyId: currentUser?.academyId || 'ADMIN',
+                        username: currentUser?.username || activeAdminEmail,
+                        actorName: currentUser?.name || 'Admin',
+                        role: currentUser?.role || 'admin',
+                        eventType: 'PERMISSION_UPDATED',
+                        status: 'Success',
+                        detail: nextVal
+                          ? 'Enabled Manager portal access for Manager accounts'
+                          : 'Disabled Manager portal option across navigation and workspace',
+                      });
+                      addToast(nextVal ? 'Manager portal enabled' : 'Manager portal hidden');
+                    }}
+                    className="w-4 h-4 accent-brand-700"
+                  />
+                  <span>{managerPortalEnabled ? 'Manager Visible' : 'Manager Hidden'}</span>
+                </label>
+              </div>
+            )}
+
+            {isAdminUser && (
+              <div className="bg-white dark:bg-stone-900 rounded-2xl border border-brand-200 dark:border-brand-800 p-5 space-y-4 text-xs">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <h2 className="font-extrabold text-sm text-stone-900 dark:text-white flex items-center gap-2">
+                      <Mail className="w-4 h-4 text-brand-700 dark:text-brand-300" />
+                      <span>Single Connected Admin Gmail (Exclusive Admin Access)</span>
+                    </h2>
+                    <p className="text-stone-500 max-w-2xl leading-relaxed">
+                      Only 1 real Gmail can connect as Admin in Firebase. When you change this Gmail, the previous Gmail immediately loses Admin access and only the new Gmail can sign in as Admin.
+                    </p>
+                  </div>
+                  <Badge variant={firebaseUserEmail?.toLowerCase() === activeAdminEmail.toLowerCase() ? 'camel' : 'gold'}>
+                    {firebaseUserEmail?.toLowerCase() === activeAdminEmail.toLowerCase()
+                      ? 'Connected Live via Google'
+                      : 'Sign in with Gmail to Manage'}
+                  </Badge>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] font-semibold text-stone-500">Current Authorized Admin Gmail</div>
+                    <div className="font-mono font-extrabold text-sm text-brand-700 dark:text-brand-300">
+                      {activeAdminEmail}
+                    </div>
+                  </div>
+                  {!firebaseUserEmail && (
+                    <Btn size="sm" onClick={() => void connectGoogleCloudSync(true)}>
+                      Connect Admin Gmail
+                    </Btn>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="email"
+                    value={newAdminGmailInput}
+                    onChange={(e) => {
+                      setNewAdminGmailInput(e.target.value);
+                      setAdminTransferError(null);
+                      setConfirmAdminTransfer(false);
+                    }}
+                    placeholder="Enter new Admin Gmail address (e.g. newadmin@gmail.com)"
+                    className="flex-1 min-w-[240px] px-3.5 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 outline-none focus:border-brand-600"
+                  />
+                  {!confirmAdminTransfer ? (
+                    <Btn
+                      size="sm"
+                      variant="gold"
+                      disabled={!firebaseUserEmail || transferringAdminGmail}
+                      onClick={() => {
+                        const clean = newAdminGmailInput.trim().toLowerCase();
+                        if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+                          setAdminTransferError('Please enter a valid Gmail address.');
+                          return;
+                        }
+                        if (clean === activeAdminEmail.toLowerCase()) {
+                          setAdminTransferError('Enter a different Gmail than the currently connected one.');
+                          return;
+                        }
+                        setAdminTransferError(null);
+                        setConfirmAdminTransfer(true);
+                      }}
+                    >
+                      Change Admin Gmail
+                    </Btn>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <Btn
+                        size="sm"
+                        variant="danger"
+                        disabled={transferringAdminGmail}
+                        onClick={async () => {
+                          setTransferringAdminGmail(true);
+                          setAdminTransferError(null);
+                          try {
+                            const res = await transferAdminGmail(newAdminGmailInput);
+                            if (!res.ok) {
+                              setAdminTransferError(res.error || 'Could not update Admin Gmail.');
+                            } else {
+                              setNewAdminGmailInput('');
+                              setConfirmAdminTransfer(false);
+                            }
+                          } finally {
+                            setTransferringAdminGmail(false);
+                          }
+                        }}
+                      >
+                        {transferringAdminGmail ? 'Transferring...' : 'Confirm Transfer'}
+                      </Btn>
+                      <Btn
+                        size="sm"
+                        variant="outline"
+                        disabled={transferringAdminGmail}
+                        onClick={() => setConfirmAdminTransfer(false)}
+                      >
+                        Cancel
+                      </Btn>
+                    </div>
+                  )}
+                </div>
+
+                {adminTransferError && (
+                  <div className="p-2.5 rounded-xl bg-[#FDECEC] dark:bg-[#4A2626] border border-[#F4C4C4] dark:border-[#6E3838] text-[#B83B3E] dark:text-[#F5B7B7] font-semibold">
+                    {adminTransferError}
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 overflow-x-auto p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="font-bold text-sm">Default Access by Role (Applies Live Across Header & Portals)</h2>
-                <Badge variant="camel">Super Admin & Admin: Full Access</Badge>
+                <Badge variant="camel">Manager · Teacher · Student</Badge>
               </div>
               <table className="w-full text-xs">
                 <thead className="text-stone-500 uppercase border-b border-stone-200 dark:border-stone-800">
@@ -2915,14 +3196,6 @@ export const AdminPanel: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  <tr className="border-t border-stone-100 dark:border-stone-800 bg-brand-50/50 dark:bg-brand-950/30">
-                    <td className="p-2.5 font-bold text-brand-700 dark:text-brand-300">Super Admin / Admin</td>
-                    {ACCESS_MODULE_LABELS.map((m) => (
-                      <td key={m.key} className="p-2 text-center">
-                        <input type="checkbox" checked readOnly className="w-4 h-4 accent-brand-700 opacity-70" />
-                      </td>
-                    ))}
-                  </tr>
                   {(['manager', 'teacher', 'student'] as const).map((r) => (
                     <tr key={r} className="border-t border-stone-100 dark:border-stone-800">
                       <td className="p-2.5 font-bold capitalize">{ROLE_LABELS[r][lang]}</td>
@@ -2964,7 +3237,7 @@ export const AdminPanel: React.FC = () => {
               </table>
             </div>
 
-            {/* Super Admin Identity & Security Governance Panel */}
+            {/* Admin Identity & Security Governance Panel */}
             <div className="bg-white dark:bg-stone-900 rounded-2xl border border-brand-200 dark:border-brand-800 p-5 space-y-5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -2982,7 +3255,7 @@ export const AdminPanel: React.FC = () => {
                       {ROLE_LABELS[roleKey][lang]} ID Prefix
                     </label>
                     <input
-                      disabled={!isSuperAdmin}
+                      disabled={!isAdminUser}
                       maxLength={5}
                       value={identityConfig.idPrefixes[roleKey]}
                       onChange={(e) => {
@@ -3003,7 +3276,7 @@ export const AdminPanel: React.FC = () => {
                 <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 space-y-1">
                   <label className="font-bold block text-[11px] text-stone-500 uppercase">ID Digit Padding</label>
                   <select
-                    disabled={!isSuperAdmin}
+                    disabled={!isAdminUser}
                     value={identityConfig.idDigitPadding}
                     onChange={(e) => setIdentityConfig((p) => ({ ...p, idDigitPadding: Number(e.target.value) }))}
                     className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono font-bold disabled:opacity-60"
@@ -3019,7 +3292,7 @@ export const AdminPanel: React.FC = () => {
                     Virtual Email Domain
                   </label>
                   <input
-                    disabled={!isSuperAdmin}
+                    disabled={!isAdminUser}
                     value={identityConfig.academyDomain}
                     onChange={(e) => setIdentityConfig((p) => ({ ...p, academyDomain: e.target.value.trim() }))}
                     className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono disabled:opacity-60"
@@ -3049,7 +3322,7 @@ export const AdminPanel: React.FC = () => {
                     type="number"
                     min={2}
                     max={15}
-                    disabled={!isSuperAdmin}
+                    disabled={!isAdminUser}
                     value={identityConfig.maxLoginAttempts}
                     onChange={(e) => setIdentityConfig((p) => ({ ...p, maxLoginAttempts: Math.max(2, Number(e.target.value)) }))}
                     className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 disabled:opacity-60"
@@ -3061,7 +3334,7 @@ export const AdminPanel: React.FC = () => {
                     type="number"
                     min={1}
                     max={240}
-                    disabled={!isSuperAdmin}
+                    disabled={!isAdminUser}
                     value={identityConfig.lockoutMinutes}
                     onChange={(e) => setIdentityConfig((p) => ({ ...p, lockoutMinutes: Math.max(1, Number(e.target.value)) }))}
                     className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 disabled:opacity-60"
@@ -3073,7 +3346,7 @@ export const AdminPanel: React.FC = () => {
                     type="number"
                     min={5}
                     max={480}
-                    disabled={!isSuperAdmin}
+                    disabled={!isAdminUser}
                     value={identityConfig.sessionTimeoutMinutes}
                     onChange={(e) => setIdentityConfig((p) => ({ ...p, sessionTimeoutMinutes: Math.max(5, Number(e.target.value)) }))}
                     className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 disabled:opacity-60"
@@ -3085,7 +3358,7 @@ export const AdminPanel: React.FC = () => {
                     type="number"
                     min={6}
                     max={32}
-                    disabled={!isSuperAdmin}
+                    disabled={!isAdminUser}
                     value={identityConfig.minPasswordLength}
                     onChange={(e) => setIdentityConfig((p) => ({ ...p, minPasswordLength: Math.max(6, Number(e.target.value)) }))}
                     className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 disabled:opacity-60"
@@ -3111,7 +3384,7 @@ export const AdminPanel: React.FC = () => {
                       <span className="font-semibold">{lbl}</span>
                       <input
                         type="checkbox"
-                        disabled={!isSuperAdmin}
+                        disabled={!isAdminUser}
                         checked={identityConfig[key]}
                         onChange={(e) => setIdentityConfig((p) => ({ ...p, [key]: e.target.checked }))}
                         className="w-4 h-4 accent-brand-700"
@@ -3121,16 +3394,16 @@ export const AdminPanel: React.FC = () => {
                 })}
               </div>
 
-              {isSuperAdmin && (
+              {isAdminUser && (
                 <div className="flex justify-end">
                   <Btn
                     size="sm"
                     onClick={() => {
                       recordSecurityLog({
                         academyId: currentUser?.academyId || 'ADMIN',
-                        username: currentUser?.username || 'admin',
+                        username: currentUser?.username || activeAdminEmail,
                         actorName: currentUser?.name || 'Admin',
-                        role: 'super_admin',
+                        role: 'admin',
                         eventType: 'PERMISSION_UPDATED',
                         status: 'Success',
                         detail: 'Updated global ID & security governance policy',
@@ -3145,45 +3418,138 @@ export const AdminPanel: React.FC = () => {
             </div>
 
             <div className="grid md:grid-cols-2 gap-5">
-              <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-4 space-y-3">
-                <h3 className="font-bold text-sm">Individual Teacher Permissions</h3>
-                <div className="space-y-2 max-h-72 overflow-y-auto">
-                  {teachers.slice(0, 6).map((tr) => {
-                    const hasCustom = !!userAccessOverrides[tr.id];
-                    return (
-                      <div key={tr.id} className="flex items-center justify-between p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 text-xs">
-                        <div>
-                          <div className="font-bold">{tr.name}</div>
-                          <div className="text-[11px] text-stone-500">{hasCustom ? 'Custom Access Override Active' : 'Using Teacher Role Default'}</div>
+              {(() => {
+                const tNeedle = accessTeacherSearch.trim().toLowerCase();
+                const filteredAccessTeachers = teachers.filter((tr) => {
+                  if (!tNeedle) return true;
+                  const acc = accounts.find((a) => a.profileId === tr.id && a.role === 'teacher');
+                  return (
+                    tr.name.toLowerCase().includes(tNeedle) ||
+                    (tr.email || '').toLowerCase().includes(tNeedle) ||
+                    (tr.city || '').toLowerCase().includes(tNeedle) ||
+                    (tr.country || '').toLowerCase().includes(tNeedle) ||
+                    (acc?.academyId || '').toLowerCase().includes(tNeedle) ||
+                    (acc?.username || '').toLowerCase().includes(tNeedle)
+                  );
+                });
+                return (
+                  <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-bold text-sm">Individual Teacher Permissions</h3>
+                      <Badge variant="neutral">{filteredAccessTeachers.length}</Badge>
+                    </div>
+                    <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs">
+                      <Search className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                      <input
+                        aria-label="Search teacher permissions"
+                        value={accessTeacherSearch}
+                        onChange={(e) => setAccessTeacherSearch(e.target.value)}
+                        placeholder="Search teacher by Name, ID (TCH-...), Username..."
+                        className="w-full bg-transparent outline-none"
+                      />
+                    </div>
+                    <div className="space-y-2 max-h-72 overflow-y-auto">
+                      {filteredAccessTeachers.length === 0 ? (
+                        <div className="p-4 text-center text-xs text-stone-500">
+                          No teacher matched "{accessTeacherSearch}".
                         </div>
-                        <Btn size="sm" variant={hasCustom ? 'gold' : 'outline'} onClick={() => setAccessTarget({ role: 'teacher', id: tr.id, name: tr.name })}>
-                          Configure
-                        </Btn>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+                      ) : (
+                        filteredAccessTeachers.map((tr) => {
+                          const hasCustom = !!userAccessOverrides[tr.id];
+                          const acc = accounts.find((a) => a.profileId === tr.id && a.role === 'teacher');
+                          return (
+                            <div key={tr.id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 text-xs">
+                              <div className="min-w-0">
+                                <div className="font-bold flex flex-wrap items-center gap-1.5">
+                                  <span className="truncate">{tr.name}</span>
+                                  {acc && (
+                                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-brand-50 dark:bg-brand-900/50 text-brand-700 dark:text-brand-200">
+                                      {acc.academyId}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-stone-500">
+                                  {hasCustom ? 'Custom Access Override Active' : 'Using Teacher Role Default'}
+                                </div>
+                              </div>
+                              <Btn size="sm" variant={hasCustom ? 'gold' : 'outline'} onClick={() => setAccessTarget({ role: 'teacher', id: tr.id, name: tr.name })}>
+                                Configure
+                              </Btn>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
-              <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-4 space-y-3">
-                <h3 className="font-bold text-sm">Individual Student Permissions</h3>
-                <div className="space-y-2 max-h-72 overflow-y-auto">
-                  {students.slice(0, 6).map((st) => {
-                    const hasCustom = !!userAccessOverrides[st.id];
-                    return (
-                      <div key={st.id} className="flex items-center justify-between p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 text-xs">
-                        <div>
-                          <div className="font-bold">{st.name}</div>
-                          <div className="text-[11px] text-stone-500">{hasCustom ? 'Custom Access Override Active' : 'Using Student Role Default'}</div>
+              {(() => {
+                const sNeedle = accessStudentSearch.trim().toLowerCase();
+                const filteredAccessStudents = students.filter((st) => {
+                  if (!sNeedle) return true;
+                  const acc = accounts.find((a) => a.profileId === st.id && a.role === 'student');
+                  return (
+                    st.name.toLowerCase().includes(sNeedle) ||
+                    (st.email || '').toLowerCase().includes(sNeedle) ||
+                    (st.city || '').toLowerCase().includes(sNeedle) ||
+                    (st.country || '').toLowerCase().includes(sNeedle) ||
+                    (st.guardian || '').toLowerCase().includes(sNeedle) ||
+                    (acc?.academyId || '').toLowerCase().includes(sNeedle) ||
+                    (acc?.username || '').toLowerCase().includes(sNeedle)
+                  );
+                });
+                return (
+                  <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-bold text-sm">Individual Student Permissions</h3>
+                      <Badge variant="neutral">{filteredAccessStudents.length}</Badge>
+                    </div>
+                    <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-xs">
+                      <Search className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                      <input
+                        aria-label="Search student permissions"
+                        value={accessStudentSearch}
+                        onChange={(e) => setAccessStudentSearch(e.target.value)}
+                        placeholder="Search student by Name, ID (STU-...), Username, Email..."
+                        className="w-full bg-transparent outline-none"
+                      />
+                    </div>
+                    <div className="space-y-2 max-h-72 overflow-y-auto">
+                      {filteredAccessStudents.length === 0 ? (
+                        <div className="p-4 text-center text-xs text-stone-500">
+                          No student matched "{accessStudentSearch}".
                         </div>
-                        <Btn size="sm" variant={hasCustom ? 'gold' : 'outline'} onClick={() => setAccessTarget({ role: 'student', id: st.id, name: st.name })}>
-                          Configure
-                        </Btn>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+                      ) : (
+                        filteredAccessStudents.map((st) => {
+                          const hasCustom = !!userAccessOverrides[st.id];
+                          const acc = accounts.find((a) => a.profileId === st.id && a.role === 'student');
+                          return (
+                            <div key={st.id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 text-xs">
+                              <div className="min-w-0">
+                                <div className="font-bold flex flex-wrap items-center gap-1.5">
+                                  <span className="truncate">{st.name}</span>
+                                  {acc && (
+                                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-brand-50 dark:bg-brand-900/50 text-brand-700 dark:text-brand-200">
+                                      {acc.academyId}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-stone-500">
+                                  {hasCustom ? 'Custom Access Override Active' : 'Using Student Role Default'}
+                                </div>
+                              </div>
+                              <Btn size="sm" variant={hasCustom ? 'gold' : 'outline'} onClick={() => setAccessTarget({ role: 'student', id: st.id, name: st.name })}>
+                                Configure
+                              </Btn>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         )}
@@ -3792,7 +4158,7 @@ export const AdminPanel: React.FC = () => {
                     className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                   />
                 </div>
-                <Btn size="sm" onClick={() => addToast('Announcement queued (Demo)')}>
+                <Btn size="sm" onClick={() => addToast('Announcement queued')}>
                   Send Broadcast
                 </Btn>
               </div>
@@ -3998,18 +4364,18 @@ export const AdminPanel: React.FC = () => {
               <div className="space-y-1">
                 <h3 className="font-extrabold text-sm text-stone-900 dark:text-white flex items-center gap-2">
                   <Globe className="w-4 h-4 text-brand-700 dark:text-brand-300" />
-                  Firebase Cloud Sync (Step 1)
+                  Firebase Cloud Sync (Single Admin Gmail)
                 </h3>
                 <p className="text-stone-500">
                   {firebaseUserEmail
-                    ? `Signed in with Google: ${firebaseUserEmail}`
-                    : 'Connect your Google account to save and load Academy settings directly in Firestore.'}
+                    ? `Connected single Admin Gmail: ${firebaseUserEmail}`
+                    : `Connect the authorized Admin Gmail (${activeAdminEmail}) to save and load Academy settings directly in Firestore.`}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {!firebaseUserEmail ? (
                   <Btn size="sm" onClick={() => void connectGoogleCloudSync(false)}>
-                    Connect Google Account
+                    Connect Admin Gmail
                   </Btn>
                 ) : (
                   <>

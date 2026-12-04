@@ -50,12 +50,42 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { auth } from '../lib/firebase';
+import { auth, isFirebaseAdminUser, isFirebaseMemberAuthenticated } from '../lib/firebase';
 import {
+  saveWhiteboardPageToFirestore,
   sendClassMessageToFirestore,
   subscribeClassMessages,
+  subscribeWhiteboardPages,
+  updateRoomParticipantModeration,
 } from '../lib/firebaseClassroomSync';
+import { useWebRTCRoom } from '../lib/useWebRTCRoom';
 import { Btn, Logo, Modal } from './UI';
+
+const RemoteAudioPlayer: React.FC<{ stream: MediaStream }> = ({ stream }) => {
+  const ref = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (el && el.srcObject !== stream) {
+      el.srcObject = stream;
+    }
+  }, [stream]);
+  return <audio ref={ref} autoPlay playsInline className="hidden" />;
+};
+
+const StreamVideoTile: React.FC<{
+  stream: MediaStream;
+  muted?: boolean;
+  className?: string;
+}> = ({ stream, muted = false, className = 'absolute inset-0 w-full h-full object-cover' }) => {
+  const ref = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (el && el.srcObject !== stream) {
+      el.srcObject = stream;
+    }
+  }, [stream]);
+  return <video ref={ref} autoPlay muted={muted} playsInline className={className} />;
+};
 
 const KITAB_TEXTS = [
   {
@@ -108,6 +138,8 @@ export const VirtualClassroom: React.FC = () => {
     classroomReturnPortal,
     currentUser,
     students,
+    teachers,
+    startLiveClassSession,
     leaveLiveClassSession,
     endLiveClassSession,
     updateClassroomControls,
@@ -135,7 +167,7 @@ export const VirtualClassroom: React.FC = () => {
     'PDF Presentation',
   ];
 
-  const [mode, setMode] = useState('Whiteboard');
+  const [mode, setMode] = useState(() => cls.stageMode || (cls.status === 'Upcoming' ? 'Gallery' : 'Whiteboard'));
   const [seconds, setSeconds] = useState(cls.startedMinsAgo ? cls.startedMinsAgo * 60 : 120);
   const [micOn, setMicOn] = useState(!isAdminObserver && (!isStudentUser || cls.allowStudentMics !== false));
   const [camOn, setCamOn] = useState(!isAdminObserver);
@@ -143,7 +175,7 @@ export const VirtualClassroom: React.FC = () => {
   const [handRaised, setHandRaised] = useState(false);
   const roomLocked = Boolean(cls.roomLocked);
   const allowStudentMics = cls.allowStudentMics !== false;
-  const [studentDrawAllowed, setStudentDrawAllowed] = useState(true);
+  const [studentDrawAllowed, setStudentDrawAllowed] = useState(cls.studentDrawAllowed !== false);
   const [screenShareOpen, setScreenShareOpen] = useState(false);
   const [activeShareSource, setActiveShareSource] = useState<string | null>(null);
   const [deviceModal, setDeviceModal] = useState(false);
@@ -155,15 +187,40 @@ export const VirtualClassroom: React.FC = () => {
   const [mobileDrawer, setMobileDrawer] = useState(false);
   const [isFullscreenStage, setIsFullscreenStage] = useState(false);
 
-  const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const screenVideoRef = useRef<HTMLVideoElement | null>(null);
-  const [localCamStream, setLocalCamStream] = useState<MediaStream | null>(null);
   const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
 
-  const [kitabIdx, setKitabIdx] = useState(0);
-  const [activePassage, setActivePassage] = useState(0);
+  const [kitabIdx, setKitabIdx] = useState(cls.kitabIdx ?? 0);
+  const [activePassage, setActivePassage] = useState(cls.activePassage ?? 0);
 
-  const [slideIdx, setSlideIdx] = useState(0);
+  const [slideIdx, setSlideIdx] = useState(cls.slideIdx ?? 0);
+
+  const fbUid = auth.currentUser?.uid || null;
+  const cloudRoomEnabled = Boolean(fbUid && isFirebaseMemberAuthenticated());
+  const myRoomRole = isAdminObserver
+    ? currentUser?.role || 'admin'
+    : isStudentUser
+    ? 'student'
+    : 'teacher';
+  const myRoomName = activeStudent?.name || currentUser?.name || (isAdminObserver ? 'Admin' : cls.teacher);
+
+  const { roomParticipants, localCamStream, remoteStreams } = useWebRTCRoom({
+    classId: cls.id,
+    myUid: fbUid,
+    myName: myRoomName,
+    myRole: myRoomRole,
+    enabled: cloudRoomEnabled,
+    isObserver: isAdminObserver,
+    micOn,
+    camOn,
+    audioOnly,
+    handRaised,
+    screenStream,
+    onForcedMute: () => {
+      setMicOn(false);
+      addToast('Your microphone was muted by the teacher');
+    },
+  });
   const SLIDES = [
     {
       title: 'Usul al-Tafsir: Methodology of Exegesis',
@@ -197,7 +254,9 @@ export const VirtualClassroom: React.FC = () => {
     { id: 2, sender: cls.students[0] || 'Student', role: 'Student', text: 'Wa alaykum as-salam Shaykh. Ready to begin.', time: '22:46' },
   ]);
 
-  const [participants, setParticipants] = useState(() => [
+  const [participants, setParticipants] = useState<
+    { id: string; uid?: string; name: string; role: string; mic: boolean; cam: boolean; hand: boolean; speaking: boolean }[]
+  >(() => [
     { id: 'p1', name: cls.teacher, role: 'Teacher', mic: true, cam: true, hand: false, speaking: true },
     ...cls.students.map((st, idx) => ({
       id: `ps-${idx}`,
@@ -208,12 +267,30 @@ export const VirtualClassroom: React.FC = () => {
       hand: idx === 1,
       speaking: false,
     })),
-    ...(isAdminObserver ? [{ id: 'padm', name: 'Super Admin (Monitor)', role: 'Admin Observer', mic: false, cam: false, hand: false, speaking: false }] : []),
+    ...(isAdminObserver ? [{ id: 'padm', name: 'Admin (Monitor)', role: 'Admin Observer', mic: false, cam: false, hand: false, speaking: false }] : []),
   ]);
 
+  // Sync live Firestore WebRTC participants when connected; keep local roster fallback otherwise
   useEffect(() => {
+    if (cloudRoomEnabled && roomParticipants.length > 0) {
+      setParticipants(
+        roomParticipants.map((rp) => ({
+          id: rp.uid,
+          uid: rp.uid,
+          name: rp.name,
+          role: rp.role === 'teacher' ? 'Teacher' : rp.role === 'student' ? 'Student' : 'Admin Observer',
+          mic: rp.mic,
+          cam: rp.cam && !rp.audioOnly,
+          hand: rp.hand,
+          speaking: rp.mic,
+        }))
+      );
+      return;
+    }
     setParticipants([
-      { id: 'p1', name: cls.teacher, role: 'Teacher', mic: true, cam: true, hand: false, speaking: true },
+      ...(cls.status === 'Live'
+        ? [{ id: 'p1', name: cls.teacher, role: 'Teacher', mic: true, cam: true, hand: false, speaking: true }]
+        : []),
       ...cls.students.map((st, idx) => ({
         id: `ps-${idx}`,
         name: st,
@@ -223,20 +300,39 @@ export const VirtualClassroom: React.FC = () => {
         hand: idx === 1,
         speaking: false,
       })),
-      ...(isAdminObserver ? [{ id: 'padm', name: 'Super Admin (Monitor)', role: 'Admin Observer', mic: false, cam: false, hand: false, speaking: false }] : []),
+      ...(isAdminObserver ? [{ id: 'padm', name: 'Admin (Monitor)', role: 'Admin Observer', mic: false, cam: false, hand: false, speaking: false }] : []),
     ]);
+  }, [cloudRoomEnabled, roomParticipants, cls.id, cls.status, cls.teacher, cls.students, isAdminObserver]);
 
+  // Sync stage settings from teacher's Firestore updates
+  useEffect(() => {
+    if (cls.stageMode) setMode(cls.stageMode);
+    if (typeof cls.kitabIdx === 'number') setKitabIdx(cls.kitabIdx);
+    if (typeof cls.activePassage === 'number') setActivePassage(cls.activePassage);
+    if (typeof cls.slideIdx === 'number') setSlideIdx(cls.slideIdx);
+    if (typeof cls.studentDrawAllowed === 'boolean') setStudentDrawAllowed(cls.studentDrawAllowed);
+  }, [cls.stageMode, cls.kitabIdx, cls.activePassage, cls.slideIdx, cls.studentDrawAllowed]);
+
+  useEffect(() => {
     const starterMsgs = [
-      { id: 1, sender: cls.teacher, role: 'Teacher', text: `Welcome to ${cls.title}. Let's begin today's lecture.`, time: cls.time },
-      { id: 2, sender: cls.students[0] || 'Student', role: 'Student', text: 'As-salamu alaykum. Ready to begin.', time: cls.time },
+      {
+        id: 1,
+        sender: cls.teacher,
+        role: 'Teacher',
+        text:
+          cls.status === 'Upcoming'
+            ? `Waiting Lobby for ${cls.title}. Enrolled students may discuss together until class begins.`
+            : `Welcome to ${cls.title}. Let's begin today's lecture.`,
+        time: cls.time,
+      },
     ];
     setChatMsgs(starterMsgs);
 
     const fbUser = auth.currentUser;
-    if (!fbUser?.emailVerified) {
+    if (!isFirebaseMemberAuthenticated(fbUser)) {
       return;
     }
-    const isAdminCloud = (fbUser.email || '').toLowerCase() === 'malkkshehroz@gmail.com';
+    const isAdminCloud = isFirebaseAdminUser(fbUser);
     const unsub = subscribeClassMessages(cls.id, isAdminCloud, (cloudMsgs) => {
       if (cloudMsgs.length > 0) {
         setChatMsgs(
@@ -251,7 +347,7 @@ export const VirtualClassroom: React.FC = () => {
       }
     });
     return () => unsub();
-  }, [cls.id, isAdminObserver]);
+  }, [cls.id, cls.status, cls.teacher, cls.title, cls.time]);
 
   // HTML5 Whiteboard
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -267,6 +363,47 @@ export const VirtualClassroom: React.FC = () => {
   const drawing = useRef(false);
   const startPos = useRef({ x: 0, y: 0 });
   const snapshot = useRef<ImageData | null>(null);
+  const isRemoteWbUpdateRef = useRef(false);
+  const wbPageRef = useRef(wbPage);
+  wbPageRef.current = wbPage;
+
+  const paintDataUrlToCanvas = (dataUrl: string | null) => {
+    const c = canvasRef.current;
+    if (!c) return;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    isRemoteWbUpdateRef.current = true;
+    ctx.clearRect(0, 0, c.width, c.height);
+    if (!dataUrl) {
+      isRemoteWbUpdateRef.current = false;
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      isRemoteWbUpdateRef.current = false;
+    };
+    img.onerror = () => {
+      isRemoteWbUpdateRef.current = false;
+    };
+    img.src = dataUrl;
+  };
+
+  const uploadCurrentWbPage = (pageIndex: number, bgOverride?: 'blank' | 'dots' | 'lined') => {
+    if (!cloudRoomEnabled || isAdminObserver || isRemoteWbUpdateRef.current) return;
+    if (isStudentUser && !studentDrawAllowed) return;
+    const c = canvasRef.current;
+    if (!c) return;
+    let dataUrl = c.toDataURL('image/png');
+    if (dataUrl.length > 480000) {
+      dataUrl = c.toDataURL('image/jpeg', 0.72);
+    }
+    void saveWhiteboardPageToFirestore(cls.id, {
+      pageIndex,
+      dataUrl,
+      bg: bgOverride || wbBg,
+    });
+  };
 
   useEffect(() => {
     const iv = setInterval(() => setSeconds((s) => s + 1), 1000);
@@ -280,45 +417,37 @@ export const VirtualClassroom: React.FC = () => {
   }, [isStudentUser, allowStudentMics, micOn]);
 
   useEffect(() => {
-    let activeStream: MediaStream | null = null;
-    if (!camOn || audioOnly || isAdminObserver || typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      setLocalCamStream((prev) => {
-        prev?.getTracks().forEach((tr) => tr.stop());
-        return null;
-      });
-      return;
-    }
-    let cancelled = false;
-    navigator.mediaDevices
-      .getUserMedia({ video: true, audio: false })
-      .then((stream) => {
-        if (cancelled) {
-          stream.getTracks().forEach((tr) => tr.stop());
-          return;
-        }
-        activeStream = stream;
-        setLocalCamStream(stream);
-      })
-      .catch(() => {
-        // Fallback gracefully to studio avatar tile when hardware/permission is unavailable
-      });
-    return () => {
-      cancelled = true;
-      activeStream?.getTracks().forEach((tr) => tr.stop());
-    };
-  }, [camOn, audioOnly, isAdminObserver]);
-
-  useEffect(() => {
-    if (localVideoRef.current && localCamStream) {
-      localVideoRef.current.srcObject = localCamStream;
-    }
-  }, [localCamStream]);
-
-  useEffect(() => {
     if (screenVideoRef.current && screenStream) {
       screenVideoRef.current.srcObject = screenStream;
     }
   }, [screenStream]);
+
+  // Real-time collaborative Whiteboard subscription
+  useEffect(() => {
+    if (!cloudRoomEnabled) return;
+    const unsub = subscribeWhiteboardPages(cls.id, (pages) => {
+      if (pages.length === 0) return;
+      const maxIdx = Math.max(1, ...pages.map((p) => p.pageIndex));
+      const merged: (string | null)[] = Array.from({ length: maxIdx + 1 }, () => null);
+      pages.forEach((p) => {
+        merged[p.pageIndex] = p.dataUrl || null;
+      });
+      setWbPages(merged);
+      const curDoc = pages.find((p) => p.pageIndex === wbPageRef.current);
+      if (curDoc) {
+        setWbBg(curDoc.bg);
+        paintDataUrlToCanvas(curDoc.dataUrl || null);
+      }
+    });
+    return () => unsub();
+  }, [cloudRoomEnabled, cls.id]);
+
+  const setStageModeSynced = (nextMode: string) => {
+    setMode(nextMode);
+    if (!isStudentUser && !isAdminObserver) {
+      updateClassroomControls(cls.id, { stageMode: nextMode });
+    }
+  };
 
   const formatTimer = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
@@ -330,19 +459,11 @@ export const VirtualClassroom: React.FC = () => {
 
   const switchWbPage = (nextIdx: number) => {
     const snap = saveCanvasSnap();
-    setWbPages((p) => p.map((item, i) => (i === wbPage ? snap : item)));
+    const updated = wbPages.map((item, i) => (i === wbPage ? snap : item));
+    setWbPages(updated);
     setWbPage(nextIdx);
     setTimeout(() => {
-      const c = canvasRef.current;
-      if (!c) return;
-      const ctx = c.getContext('2d');
-      if (!ctx) return;
-      ctx.clearRect(0, 0, c.width, c.height);
-      if (wbPages[nextIdx]) {
-        const img = new Image();
-        img.onload = () => ctx.drawImage(img, 0, 0);
-        img.src = wbPages[nextIdx]!;
-      }
+      paintDataUrlToCanvas(updated[nextIdx] || null);
     }, 20);
   };
 
@@ -355,6 +476,10 @@ export const VirtualClassroom: React.FC = () => {
   };
 
   const onDown = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
+    if (isStudentUser && !studentDrawAllowed) {
+      addToast('Whiteboard drawing is currently locked by the teacher');
+      return;
+    }
     const c = canvasRef.current;
     if (!c) return;
     const ctx = c.getContext('2d');
@@ -367,6 +492,7 @@ export const VirtualClassroom: React.FC = () => {
         ctx.fillStyle = wbColor;
         ctx.font = '600 22px "Plus Jakarta Sans", Arial';
         ctx.fillText(txt, pos.x, pos.y);
+        uploadCurrentWbPage(wbPage);
       }
       return;
     }
@@ -380,7 +506,7 @@ export const VirtualClassroom: React.FC = () => {
   };
 
   const onMove = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
-    if (!drawing.current) return;
+    if (!drawing.current || (isStudentUser && !studentDrawAllowed)) return;
     const c = canvasRef.current;
     if (!c) return;
     const ctx = c.getContext('2d');
@@ -425,25 +551,29 @@ export const VirtualClassroom: React.FC = () => {
   };
 
   const onUp = () => {
+    if (!drawing.current) return;
     drawing.current = false;
+    uploadCurrentWbPage(wbPage);
   };
 
   const handleUndo = () => {
-    if (!history.length || !canvasRef.current) return;
+    if ((isStudentUser && !studentDrawAllowed) || !history.length || !canvasRef.current) return;
     const ctx = canvasRef.current.getContext('2d');
     if (!ctx) return;
     setRedoStack((r) => [...r, ctx.getImageData(0, 0, canvasRef.current!.width, canvasRef.current!.height)]);
     ctx.putImageData(history[history.length - 1], 0, 0);
     setHistory((h) => h.slice(0, -1));
+    uploadCurrentWbPage(wbPage);
   };
 
   const handleRedo = () => {
-    if (!redoStack.length || !canvasRef.current) return;
+    if ((isStudentUser && !studentDrawAllowed) || !redoStack.length || !canvasRef.current) return;
     const ctx = canvasRef.current.getContext('2d');
     if (!ctx) return;
     setHistory((h) => [...h, ctx.getImageData(0, 0, canvasRef.current!.width, canvasRef.current!.height)]);
     ctx.putImageData(redoStack[redoStack.length - 1], 0, 0);
     setRedoStack((r) => r.slice(0, -1));
+    uploadCurrentWbPage(wbPage);
   };
 
   const exitClassroom = () => {
@@ -479,32 +609,31 @@ export const VirtualClassroom: React.FC = () => {
       : participants;
 
   const renderParticipantTile = (p: (typeof participants)[number], idx: number, large = false) => {
-    const isMeTile =
-      (p.role === 'Teacher' && !isStudentUser && !isAdminObserver) ||
-      (isStudentUser && activeStudent && p.name === activeStudent.name);
+    const isMeTile = p.uid && fbUid
+      ? p.uid === fbUid
+      : (p.role === 'Teacher' && !isStudentUser && !isAdminObserver) ||
+        (isStudentUser && activeStudent && p.name === activeStudent.name);
+    const remotePeerStream = p.uid && fbUid && p.uid !== fbUid ? remoteStreams[p.uid] : undefined;
+    const hasRemoteVideo = Boolean(remotePeerStream && remotePeerStream.getVideoTracks().length > 0 && p.cam);
     const showLiveCamera = isMeTile && localCamStream && camOn && !audioOnly;
     const tileAudioOnly = isMeTile ? audioOnly : !p.cam;
-    const isTeacher = idx === 0 || p.role === 'Teacher';
+    const isTeacher = p.role === 'Teacher' || (cls.status === 'Live' && idx === 0 && p.role !== 'Student');
 
     return (
       <div
         key={p.id}
         className={`relative rounded-xl overflow-hidden bg-[#3D3A36] border transition-colors flex flex-col items-center justify-center ${
-          large ? 'min-h-[190px] p-4' : 'aspect-video p-2.5 shrink-0'
+          large ? 'min-h-[165px] p-3.5' : 'aspect-video p-2.5 shrink-0'
         } ${
           p.speaking || isTeacher
             ? 'border-[#BC984E] ring-1 ring-[#BC984E]/40'
             : 'border-[#C3C6BF]/50'
         }`}
       >
-        {showLiveCamera ? (
-          <video
-            ref={localVideoRef}
-            autoPlay
-            muted
-            playsInline
-            className="absolute inset-0 w-full h-full object-cover"
-          />
+        {showLiveCamera && localCamStream ? (
+          <StreamVideoTile stream={localCamStream} muted />
+        ) : hasRemoteVideo && remotePeerStream ? (
+          <StreamVideoTile stream={remotePeerStream} muted />
         ) : (
           <div
             className={`${large ? 'w-14 h-14 text-base' : 'w-10 h-10 text-xs'} rounded-full flex items-center justify-center font-bold tracking-tight ${
@@ -579,6 +708,11 @@ export const VirtualClassroom: React.FC = () => {
 
   return (
     <div className="h-screen flex flex-col bg-[#ECE6D9] text-[#33312E] overflow-hidden select-none">
+      {/* Persistent Remote WebRTC Audio Streams for all peers in class */}
+      {Object.entries(remoteStreams).map(([peerUid, stream]) => (
+        <RemoteAudioPlayer key={peerUid} stream={stream} />
+      ))}
+
       {/* Admin Supervision Bar (Only shown to Admin / Super Admin Observer) */}
       {isAdminObserver && (
         <div className="bg-[#33312E] border-b border-[#4D4A45] px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#ECE6D9] shrink-0">
@@ -621,12 +755,19 @@ export const VirtualClassroom: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {/* Light Red Live Indicator + Timer + Participant Count */}
+          {/* Status Pill + Timer + Participant Count */}
           <div className="hidden sm:flex items-center gap-2 text-xs text-[#ECE6D9] pe-2">
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#FDECEC] text-[#B83B3E] font-bold">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#E56B6F]" />
-              Live
-            </span>
+            {cls.status === 'Live' ? (
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#FDECEC] text-[#B83B3E] font-bold">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#E56B6F]" />
+                Live
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#F3EBDA] text-[#7D6129] font-bold">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#BC984E]" />
+                Waiting Lobby
+              </span>
+            )}
             <span className="opacity-60">·</span>
             <span className="font-mono tabular-nums text-[#ECE6D9]">{formatTimer(seconds)}</span>
             <span className="opacity-60">·</span>
@@ -665,7 +806,7 @@ export const VirtualClassroom: React.FC = () => {
           <select
             aria-label="Stage View"
             value={mode}
-            onChange={(e) => setMode(e.target.value)}
+            onChange={(e) => setStageModeSynced(e.target.value)}
             className="px-2.5 py-1.5 rounded-lg bg-[#3D3832] hover:bg-[#4F4840] text-[#ECE6D9] text-xs font-medium border border-white/15 outline-none cursor-pointer"
           >
             {LAYOUT_MODES.map((m) => (
@@ -699,6 +840,32 @@ export const VirtualClassroom: React.FC = () => {
           </button>
         </div>
       </header>
+
+      {/* Early Group Study Lobby Bar (when teacher has not started Live yet) */}
+      {cls.status === 'Upcoming' && (
+        <div className="px-4 py-2 bg-[#F3EBDA] border-b border-[#BC984E]/40 text-[#5C461B] flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+          <div className="flex items-center gap-2 font-medium">
+            <Users className="w-4 h-4 text-[#9C7835] shrink-0" strokeWidth={1.75} />
+            <span>
+              {isStudentUser
+                ? `Waiting for ${cls.teacher} to start the lecture — group voice, video, chat & study board are active for classmates.`
+                : `Students are gathered in the pre-class study lobby for ${cls.course}.`}
+            </span>
+          </div>
+          {!isStudentUser && !isAdminObserver && (
+            <Btn
+              size="sm"
+              variant="gold"
+              onClick={() => {
+                startLiveClassSession(cls.courseId, cls.teacherId, cls.bookTitle, false);
+                setStageModeSynced('Whiteboard');
+              }}
+            >
+              Start Lecture Live
+            </Btn>
+          )}
+        </div>
+      )}
 
       {/* Main 3-Column Studio Workspace: [LEFT: Chat/Users/Files] · [CENTER: Stage] · [RIGHT: Video Side Rail] */}
       <div className="flex-1 flex overflow-hidden relative">
@@ -774,15 +941,19 @@ export const VirtualClassroom: React.FC = () => {
                     if (!trimmed) return;
                     const now = new Date();
                     const nowLabel = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-                    const senderName = currentUser?.name || (isAdminObserver ? 'Super Admin' : 'You');
-                    const senderRole = currentUser?.role || (isAdminObserver ? 'super_admin' : isStudentUser ? 'student' : 'teacher');
-                    if (auth.currentUser?.emailVerified) {
+                    const senderName = currentUser?.name || (isAdminObserver ? 'Admin' : 'You');
+                    const senderRole = currentUser?.role || (isAdminObserver ? 'admin' : isStudentUser ? 'student' : 'teacher');
+                    if (isFirebaseMemberAuthenticated()) {
+                      const classTeacherUid =
+                        teachers.find((t) => t.id === cls.teacherId)?.firebaseUid ||
+                        participants.find((p) => p.role === 'Teacher')?.uid;
                       void sendClassMessageToFirestore(cls.id, {
                         senderName,
                         senderRole,
                         scope: chatScope,
                         text: trimmed,
                         timeLabel: nowLabel,
+                        teacherUid: classTeacherUid,
                       });
                     } else {
                       setChatMsgs((p) => [
@@ -832,6 +1003,13 @@ export const VirtualClassroom: React.FC = () => {
                     <button
                       onClick={() => {
                         setParticipants((p) => p.map((x) => (x.role === 'Teacher' ? x : { ...x, mic: false })));
+                        if (cloudRoomEnabled) {
+                          roomParticipants
+                            .filter((rp) => rp.role !== 'teacher')
+                            .forEach((rp) => {
+                              void updateRoomParticipantModeration(cls.id, rp.uid, { mic: false });
+                            });
+                        }
                         addToast('All students muted');
                       }}
                       className="py-1.5 px-2.5 rounded-lg bg-white hover:bg-[#ECE6D9] border border-[#C3C6BF] text-[#33312E] font-medium text-[11px] transition"
@@ -859,6 +1037,13 @@ export const VirtualClassroom: React.FC = () => {
                         updateClassroomControls(cls.id, { allowStudentMics: next });
                         if (!next) {
                           setParticipants((p) => p.map((x) => (x.role === 'Teacher' ? x : { ...x, mic: false })));
+                          if (cloudRoomEnabled) {
+                            roomParticipants
+                              .filter((rp) => rp.role !== 'teacher')
+                              .forEach((rp) => {
+                                void updateRoomParticipantModeration(cls.id, rp.uid, { mic: false });
+                              });
+                          }
                         }
                         addToast(next ? 'Student mics allowed' : 'Student mics locked');
                       }}
@@ -875,6 +1060,13 @@ export const VirtualClassroom: React.FC = () => {
                       onClick={() => {
                         setParticipants((p) => p.map((x) => ({ ...x, hand: false })));
                         setHandRaised(false);
+                        if (cloudRoomEnabled) {
+                          roomParticipants
+                            .filter((rp) => rp.hand)
+                            .forEach((rp) => {
+                              void updateRoomParticipantModeration(cls.id, rp.uid, { hand: false });
+                            });
+                        }
                         addToast('Lowered all raised hands');
                       }}
                       className="py-1.5 px-2.5 rounded-lg bg-white hover:bg-[#ECE6D9] border border-[#C3C6BF] text-[#33312E] font-medium text-[11px] transition"
@@ -904,7 +1096,12 @@ export const VirtualClassroom: React.FC = () => {
                         {!isStudentUser && p.hand && (
                           <button
                             title="Lower hand"
-                            onClick={() => setParticipants((prev) => prev.map((x) => (x.id === p.id ? { ...x, hand: false } : x)))}
+                            onClick={() => {
+                              setParticipants((prev) => prev.map((x) => (x.id === p.id ? { ...x, hand: false } : x)));
+                              if (cloudRoomEnabled && p.uid) {
+                                void updateRoomParticipantModeration(cls.id, p.uid, { hand: false });
+                              }
+                            }}
                             className="p-1.5 rounded-lg bg-[#F3EBDA] text-[#8C6D32] hover:bg-[#EAE0C8]"
                           >
                             <Hand className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -912,7 +1109,13 @@ export const VirtualClassroom: React.FC = () => {
                         )}
                         <button
                           disabled={isStudentUser}
-                          onClick={() => setParticipants((prev) => prev.map((x) => (x.id === p.id ? { ...x, mic: !x.mic } : x)))}
+                          onClick={() => {
+                            const nextMic = !p.mic;
+                            setParticipants((prev) => prev.map((x) => (x.id === p.id ? { ...x, mic: nextMic } : x)));
+                            if (cloudRoomEnabled && p.uid) {
+                              void updateRoomParticipantModeration(cls.id, p.uid, { mic: nextMic });
+                            }
+                          }}
                           className="p-1.5 rounded-lg bg-[#ECE6D9]/70 hover:bg-[#ECE6D9] disabled:opacity-60"
                         >
                           {p.mic ? <Mic className="w-3.5 h-3.5 text-brand-600" strokeWidth={1.75} /> : <MicOff className="w-3.5 h-3.5 text-[#B83B3E]" strokeWidth={1.75} />}
@@ -935,7 +1138,11 @@ export const VirtualClassroom: React.FC = () => {
                     <input
                       type="checkbox"
                       checked={studentDrawAllowed}
-                      onChange={() => setStudentDrawAllowed(!studentDrawAllowed)}
+                      onChange={() => {
+                        const next = !studentDrawAllowed;
+                        setStudentDrawAllowed(next);
+                        updateClassroomControls(cls.id, { studentDrawAllowed: next });
+                      }}
                       className="accent-[#BC984E]"
                     />
                   </label>
@@ -980,14 +1187,14 @@ export const VirtualClassroom: React.FC = () => {
         {/* CENTER INTERACTIVE STAGE */}
         <div className="flex-1 flex flex-col min-w-0 p-3 pb-2 overflow-hidden relative">
           {isGalleryOnly ? (
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 overflow-y-auto pe-1">
               <div
-                className={`grid gap-3 h-full ${
+                className={`grid gap-3 ${
                   mode === 'Teacher Focus'
-                    ? 'grid-cols-1'
+                    ? 'grid-cols-1 h-full'
                     : mode === 'One-to-One'
-                    ? 'grid-cols-1 md:grid-cols-2'
-                    : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3'
+                    ? 'grid-cols-1 md:grid-cols-2 h-full'
+                    : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 auto-rows-[minmax(165px,1fr)]'
                 }`}
               >
                 {visibleVideoParticipants.map((p, idx) => renderParticipantTile(p, idx, true))}
@@ -1033,8 +1240,13 @@ export const VirtualClassroom: React.FC = () => {
                         title="Stroke Width"
                       />
                       <button
-                        onClick={() => setWbBg((b) => (b === 'dots' ? 'lined' : b === 'lined' ? 'blank' : 'dots'))}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#C3C6BF] text-[#33312E] hover:bg-[#ECE6D9] font-medium"
+                        disabled={isStudentUser && !studentDrawAllowed}
+                        onClick={() => {
+                          const nextBg = wbBg === 'dots' ? 'lined' : wbBg === 'lined' ? 'blank' : 'dots';
+                          setWbBg(nextBg);
+                          uploadCurrentWbPage(wbPage, nextBg);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#C3C6BF] text-[#33312E] hover:bg-[#ECE6D9] font-medium disabled:opacity-50"
                         title="Board Grid Pattern"
                       >
                         <Grid3X3 className="w-3.5 h-3.5 text-brand-600" strokeWidth={1.75} />
@@ -1042,19 +1254,34 @@ export const VirtualClassroom: React.FC = () => {
                       </button>
                     </div>
                     <div className="flex items-center gap-1">
-                      <button onClick={handleUndo} title="Undo" className="p-1.5 rounded-lg bg-white border border-[#C3C6BF] hover:bg-[#ECE6D9] text-[#33312E]">
+                      <button
+                        disabled={isStudentUser && !studentDrawAllowed}
+                        onClick={handleUndo}
+                        title="Undo"
+                        className="p-1.5 rounded-lg bg-white border border-[#C3C6BF] hover:bg-[#ECE6D9] text-[#33312E] disabled:opacity-50"
+                      >
                         <Undo2 className="w-3.5 h-3.5" strokeWidth={1.75} />
                       </button>
-                      <button onClick={handleRedo} title="Redo" className="p-1.5 rounded-lg bg-white border border-[#C3C6BF] hover:bg-[#ECE6D9] text-[#33312E]">
+                      <button
+                        disabled={isStudentUser && !studentDrawAllowed}
+                        onClick={handleRedo}
+                        title="Redo"
+                        className="p-1.5 rounded-lg bg-white border border-[#C3C6BF] hover:bg-[#ECE6D9] text-[#33312E] disabled:opacity-50"
+                      >
                         <Redo2 className="w-3.5 h-3.5" strokeWidth={1.75} />
                       </button>
                       <button
+                        disabled={isStudentUser && !studentDrawAllowed}
                         onClick={() => {
-                          const ctx = canvasRef.current?.getContext('2d');
-                          ctx?.clearRect(0, 0, 1200, 700);
+                          const c = canvasRef.current;
+                          const ctx = c?.getContext('2d');
+                          if (c && ctx) {
+                            ctx.clearRect(0, 0, c.width, c.height);
+                            uploadCurrentWbPage(wbPage);
+                          }
                         }}
                         title="Clear Canvas"
-                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[#ECE6D9] text-[#33312E] border border-[#C3C6BF] hover:bg-[#DFD7C6] font-medium"
+                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[#ECE6D9] text-[#33312E] border border-[#C3C6BF] hover:bg-[#DFD7C6] font-medium disabled:opacity-50"
                       >
                         <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
                         <span className="hidden sm:inline">Clear</span>
@@ -1152,6 +1379,9 @@ export const VirtualClassroom: React.FC = () => {
                           onClick={() => {
                             setKitabIdx(idx);
                             setActivePassage(0);
+                            if (!isStudentUser && !isAdminObserver) {
+                              updateClassroomControls(cls.id, { kitabIdx: idx, activePassage: 0 });
+                            }
                           }}
                         >
                           {p.book.split(' · ')[0]}
@@ -1164,7 +1394,12 @@ export const VirtualClassroom: React.FC = () => {
                     {KITAB_TEXTS[kitabIdx].passages.map((ay, idx) => (
                       <div
                         key={ay.num}
-                        onClick={() => setActivePassage(idx)}
+                        onClick={() => {
+                          setActivePassage(idx);
+                          if (!isStudentUser && !isAdminObserver) {
+                            updateClassroomControls(cls.id, { activePassage: idx });
+                          }
+                        }}
                         className={`p-4 rounded-2xl border cursor-pointer transition ${
                           activePassage === idx
                             ? 'bg-white border-brand-600 shadow-sm'
@@ -1190,10 +1425,18 @@ export const VirtualClassroom: React.FC = () => {
                   </div>
 
                   <div className="flex justify-center gap-2 text-xs">
-                    <Btn size="sm" variant="outline" onClick={() => setMode('Whiteboard')}>
+                    <Btn size="sm" variant="outline" onClick={() => setStageModeSynced('Whiteboard')}>
                       Diagram on Whiteboard
                     </Btn>
-                    <Btn size="sm" onClick={() => addToast('Kitab passage marker synced for all students')}>
+                    <Btn
+                      size="sm"
+                      onClick={() => {
+                        if (!isStudentUser && !isAdminObserver) {
+                          updateClassroomControls(cls.id, { stageMode: 'Kitab Reader', kitabIdx, activePassage });
+                        }
+                        addToast('Kitab passage marker synced for all students');
+                      }}
+                    >
                       Sync Marker
                     </Btn>
                   </div>
@@ -1227,12 +1470,29 @@ export const VirtualClassroom: React.FC = () => {
                       variant="outline"
                       className="!text-white !border-white/25 !bg-white/10 hover:!bg-white/20"
                       disabled={slideIdx === 0}
-                      onClick={() => setSlideIdx((i) => i - 1)}
+                      onClick={() => {
+                        const nextIdx = Math.max(0, slideIdx - 1);
+                        setSlideIdx(nextIdx);
+                        if (!isStudentUser && !isAdminObserver) {
+                          updateClassroomControls(cls.id, { slideIdx: nextIdx });
+                        }
+                      }}
                     >
                       <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
                       Previous
                     </Btn>
-                    <Btn size="sm" variant="gold" disabled={slideIdx === SLIDES.length - 1} onClick={() => setSlideIdx((i) => i + 1)}>
+                    <Btn
+                      size="sm"
+                      variant="gold"
+                      disabled={slideIdx === SLIDES.length - 1}
+                      onClick={() => {
+                        const nextIdx = Math.min(SLIDES.length - 1, slideIdx + 1);
+                        setSlideIdx(nextIdx);
+                        if (!isStudentUser && !isAdminObserver) {
+                          updateClassroomControls(cls.id, { slideIdx: nextIdx });
+                        }
+                      }}
+                    >
                       Next Slide
                       <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
                     </Btn>
@@ -1241,48 +1501,63 @@ export const VirtualClassroom: React.FC = () => {
               )}
 
               {/* 4. SCREEN SHARING STAGE */}
-              {!isStageWhiteboard && !isStageSlides && !isStageKitab && (
-                <div className="flex-1 bg-[#33312E] text-[#ECE6D9] flex flex-col items-center justify-center p-6 text-center space-y-4">
-                  {screenStream ? (
-                    <div className="w-full max-w-3xl rounded-2xl overflow-hidden border border-[#C3C6BF]/30 bg-[#272522]">
-                      <video ref={screenVideoRef} autoPlay muted playsInline className="w-full max-h-[380px] object-contain" />
-                    </div>
-                  ) : (
-                    <div className="w-14 h-14 rounded-2xl bg-brand-600/40 flex items-center justify-center border border-[#BC984E]/45">
-                      {isStageScreen ? (
-                        <Monitor className="w-7 h-7 text-[#E8CF96]" strokeWidth={1.75} />
-                      ) : (
-                        <BookOpen className="w-7 h-7 text-[#E8CF96]" strokeWidth={1.75} />
-                      )}
-                    </div>
-                  )}
-                  <h3 className="text-lg font-bold text-white">{isStageScreen ? `Screen Share: ${activeShareSource || 'Live Window'}` : `${mode} Active`}</h3>
-                  <p className="text-xs text-[#C3C6BF] max-w-md">
-                    Switch cleanly between Whiteboard, Kitab Reader, Slides, or Screen Sharing from the control bar below.
-                  </p>
-                  {(activeShareSource || screenStream) && !isStudentUser && (
-                    <Btn
-                      size="sm"
-                      variant="danger"
-                      onClick={() => {
-                        screenStream?.getTracks().forEach((tr) => tr.stop());
-                        setScreenStream(null);
-                        setActiveShareSource(null);
-                        setMode('Whiteboard');
-                      }}
-                    >
-                      Stop Sharing
-                    </Btn>
-                  )}
-                </div>
-              )}
+              {!isStageWhiteboard && !isStageSlides && !isStageKitab && (() => {
+                const remoteTeacher = participants.find((p) => p.role === 'Teacher' && p.uid && p.uid !== fbUid);
+                const remoteScreenStream =
+                  remoteTeacher?.uid && remoteStreams[remoteTeacher.uid]?.getVideoTracks().length
+                    ? remoteStreams[remoteTeacher.uid]
+                    : null;
+                return (
+                  <div className="flex-1 bg-[#33312E] text-[#ECE6D9] flex flex-col items-center justify-center p-6 text-center space-y-4">
+                    {screenStream ? (
+                      <div className="w-full max-w-3xl rounded-2xl overflow-hidden border border-[#C3C6BF]/30 bg-[#272522]">
+                        <video ref={screenVideoRef} autoPlay muted playsInline className="w-full max-h-[380px] object-contain" />
+                      </div>
+                    ) : isStageScreen && remoteScreenStream ? (
+                      <div className="w-full max-w-3xl rounded-2xl overflow-hidden border border-[#C3C6BF]/30 bg-[#272522] relative aspect-video">
+                        <StreamVideoTile stream={remoteScreenStream} muted className="w-full h-full object-contain" />
+                      </div>
+                    ) : (
+                      <div className="w-14 h-14 rounded-2xl bg-brand-600/40 flex items-center justify-center border border-[#BC984E]/45">
+                        {isStageScreen ? (
+                          <Monitor className="w-7 h-7 text-[#E8CF96]" strokeWidth={1.75} />
+                        ) : (
+                          <BookOpen className="w-7 h-7 text-[#E8CF96]" strokeWidth={1.75} />
+                        )}
+                      </div>
+                    )}
+                    <h3 className="text-lg font-bold text-white">{isStageScreen ? `Screen Share: ${activeShareSource || 'Live Presentation'}` : `${mode} Active`}</h3>
+                    <p className="text-xs text-[#C3C6BF] max-w-md">
+                      Switch cleanly between Whiteboard, Kitab Reader, Slides, or Screen Sharing from the control bar below.
+                    </p>
+                    {(activeShareSource || screenStream) && !isStudentUser && (
+                      <Btn
+                        size="sm"
+                        variant="danger"
+                        onClick={() => {
+                          screenStream?.getTracks().forEach((tr) => tr.stop());
+                          setScreenStream(null);
+                          setActiveShareSource(null);
+                          setStageModeSynced('Whiteboard');
+                        }}
+                      >
+                        Stop Sharing
+                      </Btn>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           )}
 
           {/* Mobile Side Video Strip */}
           {!isFullscreenStage && !isGalleryOnly && showVideoRail && (
-            <div className="md:hidden grid grid-cols-2 gap-2 pt-2 shrink-0">
-              {participants.slice(0, 2).map((p, idx) => renderParticipantTile(p, idx))}
+            <div className="md:hidden flex items-center gap-2 overflow-x-auto pt-2 shrink-0">
+              {participants.map((p, idx) => (
+                <div key={p.id} className="w-36 shrink-0">
+                  {renderParticipantTile(p, idx)}
+                </div>
+              ))}
             </div>
           )}
         </div>
@@ -1372,7 +1647,7 @@ export const VirtualClassroom: React.FC = () => {
           {/* Teaching Stage Tools */}
           <div className="flex items-center gap-1.5">
             <button
-              onClick={() => setMode('Whiteboard')}
+              onClick={() => setStageModeSynced('Whiteboard')}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition ${
                 mode === 'Whiteboard' ? 'bg-brand-600 text-[#FAF8F4]' : 'bg-white/10 hover:bg-white/15 text-[#ECE6D9]'
               }`}
@@ -1382,7 +1657,7 @@ export const VirtualClassroom: React.FC = () => {
             </button>
 
             <button
-              onClick={() => setMode('Kitab Reader')}
+              onClick={() => setStageModeSynced('Kitab Reader')}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition ${
                 mode === 'Kitab Reader' ? 'bg-brand-600 text-[#FAF8F4]' : 'bg-white/10 hover:bg-white/15 text-[#ECE6D9]'
               }`}
@@ -1392,7 +1667,7 @@ export const VirtualClassroom: React.FC = () => {
             </button>
 
             <button
-              onClick={() => setMode('Slide Presentation')}
+              onClick={() => setStageModeSynced('Slide Presentation')}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition ${
                 isStageSlides ? 'bg-brand-600 text-[#FAF8F4]' : 'bg-white/10 hover:bg-white/15 text-[#ECE6D9]'
               }`}
@@ -1452,7 +1727,7 @@ export const VirtualClassroom: React.FC = () => {
                 key={src}
                 onClick={async () => {
                   setActiveShareSource(src);
-                  setMode('Screen Sharing');
+                  setStageModeSynced('Screen Sharing');
                   setScreenShareOpen(false);
                   if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getDisplayMedia) {
                     try {

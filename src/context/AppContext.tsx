@@ -21,6 +21,7 @@ import {
   LiveClass,
   LoginSecurityLog,
   Payment,
+  PortalMessage,
   PortalMode,
   PublicInquiry,
   RoleModuleAccess,
@@ -71,8 +72,9 @@ export interface AppContextValue {
   setIssuedCredentialSlip: React.Dispatch<React.SetStateAction<IssuedCredentialSlip | null>>;
   sessionExpiresAt: number | null;
   authenticateWithAcademyId: (identifier: string, password: string, rememberMe: boolean) => AuthAttemptResult;
-  completeForcedPasswordChange: (accountId: string, newPassword: string) => { ok: boolean; error?: string };
-  changeOwnPassword: (accountId: string, currentPassword: string, newPassword: string) => { ok: boolean; error?: string };
+  signInWithAcademyIdCloud: (identifier: string, password: string, rememberMe: boolean) => Promise<AuthAttemptResult>;
+  completeForcedPasswordChange: (accountId: string, newPassword: string) => Promise<{ ok: boolean; error?: string }>;
+  changeOwnPassword: (accountId: string, currentPassword: string, newPassword: string) => Promise<{ ok: boolean; error?: string }>;
   createAcademyAccount: (input: CreateAccountInput) => { account: AcademyAccount; credentialSlip: IssuedCredentialSlip };
   resetAccountPassword: (accountId: string) => IssuedCredentialSlip | null;
   updateAccountStatus: (accountId: string, status: AccountStatus, detail?: string) => void;
@@ -95,6 +97,11 @@ export interface AppContextValue {
   setRoleAccess: React.Dispatch<React.SetStateAction<Record<'manager' | 'teacher' | 'student', RoleModuleAccess>>>;
   userAccessOverrides: Record<string, Partial<RoleModuleAccess>>;
   setUserAccessOverrides: React.Dispatch<React.SetStateAction<Record<string, Partial<RoleModuleAccess>>>>;
+  managerPortalEnabled: boolean;
+  setManagerPortalEnabled: React.Dispatch<React.SetStateAction<boolean>>;
+  adminCloudUid: string | null;
+  activeAdminEmail: string;
+  transferAdminGmail: (newGmail: string) => Promise<{ ok: boolean; error?: string }>;
   getEffectiveAccess: (role: UserRole, profileId?: string) => RoleModuleAccess;
   route: string;
   navigate: (r: string) => void;
@@ -131,7 +138,19 @@ export interface AppContextValue {
   endLiveClassSession: (sessionId: string) => void;
   updateClassroomControls: (
     sessionId: string,
-    patch: Partial<Pick<LiveClass, 'allowStudentMics' | 'roomLocked' | 'liveActivity'>>
+    patch: Partial<
+      Pick<
+        LiveClass,
+        | 'allowStudentMics'
+        | 'roomLocked'
+        | 'liveActivity'
+        | 'stageMode'
+        | 'kitabIdx'
+        | 'activePassage'
+        | 'slideIdx'
+        | 'studentDrawAllowed'
+      >
+    >
   ) => void;
   assignments: Assignment[];
   setAssignments: React.Dispatch<React.SetStateAction<Assignment[]>>;
@@ -140,6 +159,12 @@ export interface AppContextValue {
   payments: Payment[];
   chats: ChatThread[];
   setChats: React.Dispatch<React.SetStateAction<ChatThread[]>>;
+  portalMessages: PortalMessage[];
+  sendPortalMessage: (input: {
+    recipientUid: string;
+    recipientName: string;
+    text: string;
+  }) => Promise<boolean>;
   blogs: BlogPost[];
   addToast: (msg: string) => void;
   selectedCourseId: string;
@@ -161,6 +186,7 @@ export interface AppContextValue {
   loadCloudAcademyConfig: () => Promise<void>;
   syncAccountToCloud: (acc: AcademyAccount, isNew?: boolean) => void;
   syncStep2FromCloud: () => Promise<void>;
+  provisionPresetAccountsToCloud: () => Promise<void>;
 }
 
 export type SecurityLogEvent = SecurityEventType;

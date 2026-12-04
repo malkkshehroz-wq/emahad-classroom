@@ -23,10 +23,42 @@
         "allowStudentSelfEnrollment": { "type": "boolean" },
         "nextTeacherSeq": { "type": "integer" },
         "nextStudentSeq": { "type": "integer" },
+        "adminUid": { "type": "string", "maxLength": 128 },
+        "adminEmail": { "type": "string", "format": "email", "maxLength": 200 },
         "updatedBy": { "type": "string", "maxLength": 128 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["academyName", "academyDomain", "activeColorTheme", "allowStudentSelfEnrollment", "nextTeacherSeq", "nextStudentSeq", "updatedAt"]
+    },
+    "SiteSettingsDoc": {
+      "title": "SiteSettingsDoc",
+      "description": "Public website branding, contact details, about copy, hero banner, and theme palette.",
+      "type": "object",
+      "properties": {
+        "academyName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "topBannerText": { "type": "string", "maxLength": 300 },
+        "topBannerCta": { "type": "string", "maxLength": 60 },
+        "badgeLine": { "type": "string", "maxLength": 200 },
+        "pillars": { "type": "array" },
+        "contactEmail": { "type": "string", "maxLength": 200 },
+        "contactPhone": { "type": "string", "maxLength": 100 },
+        "whatsappNumber": { "type": "string", "maxLength": 60 },
+        "campusLocation": { "type": "string", "maxLength": 200 },
+        "officeHours": { "type": "string", "maxLength": 120 },
+        "aboutBadge": { "type": "string", "maxLength": 80 },
+        "aboutHeadline": { "type": "string", "maxLength": 200 },
+        "aboutBody": { "type": "string", "maxLength": 2000 },
+        "aboutVision": { "type": "string", "maxLength": 1500 },
+        "footerTagline": { "type": "string", "maxLength": 300 },
+        "stats": { "type": "array" },
+        "heroBannerImageUrl": { "type": "string", "maxLength": 750000 },
+        "heroBannerTitle": { "type": "string", "maxLength": 200 },
+        "heroBannerSubtitle": { "type": "string", "maxLength": 300 },
+        "activeColorTheme": { "type": "string", "enum": ["camel", "pewter-sand", "mauve-pearl", "oxford-brass"] },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["academyName", "topBannerText", "topBannerCta", "badgeLine", "pillars", "contactEmail", "contactPhone", "whatsappNumber", "campusLocation", "officeHours", "aboutBadge", "aboutHeadline", "aboutBody", "aboutVision", "footerTagline", "stats", "heroBannerImageUrl", "heroBannerTitle", "heroBannerSubtitle", "activeColorTheme", "updatedAt"]
     },
     "AcademyAccountPublic": {
       "title": "AcademyAccountPublic",
@@ -124,6 +156,7 @@
         "status": { "type": "string", "enum": ["Active", "Pending", "Suspended", "Deactivated"] },
         "courses": { "type": "array" },
         "assignedTeacherIds": { "type": "array" },
+        "assignedTeacherUids": { "type": "array" },
         "joined": { "type": "string", "maxLength": 40 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -150,6 +183,7 @@
       "properties": {
         "roleAccess": { "type": "object" },
         "userAccessOverrides": { "type": "object" },
+        "managerPortalEnabled": { "type": "boolean" },
         "updatedBy": { "type": "string", "maxLength": 128 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -229,6 +263,11 @@
         "endedAtIso": { "type": "string", "maxLength": 64 },
         "roomLocked": { "type": "boolean" },
         "allowStudentMics": { "type": "boolean" },
+        "stageMode": { "type": "string", "maxLength": 40 },
+        "kitabIdx": { "type": "integer" },
+        "activePassage": { "type": "integer" },
+        "slideIdx": { "type": "integer" },
+        "studentDrawAllowed": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "courseId", "course", "teacherId", "teacherUid", "teacher", "students", "type", "status", "date", "time", "mins", "att", "updatedAt"]
@@ -239,6 +278,7 @@
       "type": "object",
       "properties": {
         "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "senderRole": { "type": "string", "enum": ["super_admin", "admin", "manager", "teacher", "student"] },
         "scope": { "type": "string", "enum": ["Group", "Private (Teacher)"] },
@@ -247,6 +287,66 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["senderUid", "senderName", "senderRole", "scope", "text", "createdAt"]
+    },
+    "RoomParticipant": {
+      "title": "RoomParticipant",
+      "description": "Live classroom active participant presence and audio/video state.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "manager", "teacher", "student"] },
+        "mic": { "type": "boolean" },
+        "cam": { "type": "boolean" },
+        "audioOnly": { "type": "boolean" },
+        "hand": { "type": "boolean" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "lastSeen": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "role", "mic", "cam", "audioOnly", "hand", "joinedAt", "lastSeen"]
+    },
+    "RoomSignal": {
+      "title": "RoomSignal",
+      "description": "Ephemeral WebRTC SDP offer/answer and ICE candidate signaling packet.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["offer", "answer", "ice"] },
+        "payload": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "toUid", "type", "payload", "createdAt"]
+    },
+    "WhiteboardPageDoc": {
+      "title": "WhiteboardPageDoc",
+      "description": "Synchronized interactive classroom whiteboard page state.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pageIndex": { "type": "integer" },
+        "dataUrl": { "type": "string", "maxLength": 600000 },
+        "bg": { "type": "string", "enum": ["blank", "dots", "lined"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "pageIndex", "dataUrl", "bg", "updatedAt"]
+    },
+    "PortalMessageDoc": {
+      "title": "PortalMessageDoc",
+      "description": "Real-time direct message between Teacher, Student, and Admin.",
+      "type": "object",
+      "properties": {
+        "participants": { "type": "array" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "senderRole": { "type": "string", "enum": ["super_admin", "admin", "manager", "teacher", "student"] },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "timeLabel": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participants", "senderUid", "senderName", "senderRole", "recipientUid", "recipientName", "text", "createdAt"]
     },
     "AttendanceRecord": {
       "title": "AttendanceRecord",
@@ -351,6 +451,18 @@
       },
       "required": ["ownerUid", "name", "email", "message", "status", "createdAt"]
     },
+    "LoginLookupDoc": {
+      "title": "LoginLookupDoc",
+      "description": "Zero-PII identifier lookup mapping sanitized lowercase academyId or username to a Firebase Email/Password sign-in email.",
+      "type": "object",
+      "properties": {
+        "loginEmail": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "academyId": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "manager", "teacher", "student"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["loginEmail", "academyId", "role", "updatedAt"]
+    },
     "SecurityLogEntry": {
       "title": "SecurityLogEntry",
       "description": "Immutable authentication and governance audit log entry.",
@@ -379,7 +491,15 @@
     },
     "/academy_config/{configId}": {
       "schema": { "$ref": "#/entities/AcademyConfig" },
-      "description": "Global academy branding, theme palette, and sequence governance."
+      "description": "Global academy domain, theme palette, and sequence governance."
+    },
+    "/site_settings/{docId}": {
+      "schema": { "$ref": "#/entities/SiteSettingsDoc" },
+      "description": "Public website branding, contact details, about copy, stats, pillars, and hero banner."
+    },
+    "/login_lookup/{lookupKey}": {
+      "schema": { "$ref": "#/entities/LoginLookupDoc" },
+      "description": "Zero-PII single-document lookup resolving academyId or username to Firebase loginEmail."
     },
     "/accounts/{accountId}": {
       "schema": { "$ref": "#/entities/AcademyAccountPublic" },
@@ -424,6 +544,22 @@
     "/classes/{classId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/ClassroomMessage" },
       "description": "Chat messages scoped to a specific class session."
+    },
+    "/classes/{classId}/participants/{participantUid}": {
+      "schema": { "$ref": "#/entities/RoomParticipant" },
+      "description": "Active classroom participants and real-time mic/camera/hand status."
+    },
+    "/classes/{classId}/signals/{signalId}": {
+      "schema": { "$ref": "#/entities/RoomSignal" },
+      "description": "WebRTC peer-to-peer offer/answer/ICE signaling queue."
+    },
+    "/classes/{classId}/whiteboard/{pageId}": {
+      "schema": { "$ref": "#/entities/WhiteboardPageDoc" },
+      "description": "Shared whiteboard canvas pages inside a classroom."
+    },
+    "/portal_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/PortalMessageDoc" },
+      "description": "Real-time direct portal messages between teachers, students, and admin."
     },
     "/attendance_records/{recordId}": {
       "schema": { "$ref": "#/entities/AttendanceRecord" },

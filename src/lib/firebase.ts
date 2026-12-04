@@ -1,11 +1,14 @@
-import { initializeApp } from 'firebase/app';
+import { getApps, initializeApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
   User,
+  createUserWithEmailAndPassword,
   getAuth,
   onAuthStateChanged,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
 } from 'firebase/auth';
 import {
   doc,
@@ -22,6 +25,45 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleAuthProvider = new GoogleAuthProvider();
+googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
+
+export const DEFAULT_ADMIN_GMAIL = 'malkkshehroz@gmail.com';
+let configuredAdminGmail = DEFAULT_ADMIN_GMAIL;
+
+export function getConfiguredAdminGmail(): string {
+  return configuredAdminGmail;
+}
+
+export function setConfiguredAdminGmail(email?: string | null): string {
+  const normalized = (email || '').trim().toLowerCase();
+  configuredAdminGmail =
+    normalized && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)
+      ? normalized
+      : DEFAULT_ADMIN_GMAIL;
+  return configuredAdminGmail;
+}
+
+function getProvisioningAuth() {
+  const existing = getApps().find((a) => a.name === 'provisioning-worker');
+  const workerApp = existing || initializeApp(firebaseConfig, 'provisioning-worker');
+  return getAuth(workerApp);
+}
+
+export function isFirebaseAdminUser(user: User | null = auth.currentUser): boolean {
+  return Boolean(
+    user &&
+      user.emailVerified &&
+      (user.email || '').trim().toLowerCase() === configuredAdminGmail
+  );
+}
+
+export function isFirebaseMemberAuthenticated(user: User | null = auth.currentUser): boolean {
+  return Boolean(
+    user &&
+      (user.emailVerified ||
+        user.providerData.some((provider) => provider.providerId === 'password'))
+  );
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -96,6 +138,70 @@ export async function signInWithGooglePopup(): Promise<User> {
   return result.user;
 }
 
+export async function signInWithEmailPasswordFirebase(
+  email: string,
+  password: string
+): Promise<User> {
+  const result = await signInWithEmailAndPassword(
+    auth,
+    email.trim().toLowerCase(),
+    password
+  );
+  return result.user;
+}
+
+export async function provisionMemberFirebaseAuth(
+  email: string,
+  password: string
+): Promise<{
+  ok: boolean;
+  uid?: string;
+  errorCode?: string;
+  errorMessage?: string;
+}> {
+  const workerAuth = getProvisioningAuth();
+  const cleanEmail = email.trim().toLowerCase();
+  try {
+    const cred = await createUserWithEmailAndPassword(
+      workerAuth,
+      cleanEmail,
+      password
+    );
+    const uid = cred.user.uid;
+    await signOut(workerAuth);
+    return { ok: true, uid };
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : undefined;
+    if (code === 'auth/email-already-in-use') {
+      try {
+        const existingCred = await signInWithEmailAndPassword(
+          workerAuth,
+          cleanEmail,
+          password
+        );
+        const uid = existingCred.user.uid;
+        await signOut(workerAuth);
+        return { ok: true, uid };
+      } catch {
+        // Fall through with original error if existing password differs
+      }
+    }
+    await signOut(workerAuth).catch(() => undefined);
+    const msg = err instanceof Error ? err.message : String(err);
+    return { ok: false, errorCode: code, errorMessage: msg };
+  }
+}
+
+export async function updateCurrentUserFirebasePassword(
+  newPassword: string
+): Promise<void> {
+  if (!auth.currentUser) return;
+  await updatePassword(auth.currentUser, newPassword);
+}
+
 export async function signOutFirebase(): Promise<void> {
   await signOut(auth);
 }
@@ -111,6 +217,8 @@ export interface AcademyConfigCloudPayload {
   allowStudentSelfEnrollment: boolean;
   nextTeacherSeq: number;
   nextStudentSeq: number;
+  adminUid?: string;
+  adminEmail?: string;
 }
 
 export async function saveAcademyConfigToFirestore(
@@ -123,6 +231,11 @@ export async function saveAcademyConfigToFirestore(
     if (!cleanName || !cleanDomain) {
       throw new Error('Invalid academy configuration payload.');
     }
+    const adminUidVal = (payload.adminUid || auth.currentUser?.uid || '').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
+    const rawAdminEmail = (payload.adminEmail || configuredAdminGmail || DEFAULT_ADMIN_GMAIL).trim().toLowerCase();
+    const adminEmailVal = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawAdminEmail)
+      ? rawAdminEmail.slice(0, 200)
+      : DEFAULT_ADMIN_GMAIL;
     await setDoc(doc(db, 'academy_config', 'main'), {
       academyName: cleanName,
       academyDomain: cleanDomain,
@@ -130,6 +243,8 @@ export async function saveAcademyConfigToFirestore(
       allowStudentSelfEnrollment: Boolean(payload.allowStudentSelfEnrollment),
       nextTeacherSeq: Math.max(1, Math.min(1000000, Math.floor(payload.nextTeacherSeq))),
       nextStudentSeq: Math.max(1, Math.min(1000000, Math.floor(payload.nextStudentSeq))),
+      ...(adminUidVal ? { adminUid: adminUidVal } : {}),
+      adminEmail: adminEmailVal,
       updatedBy: auth.currentUser?.uid || 'admin',
       updatedAt: serverTimestamp(),
     });
