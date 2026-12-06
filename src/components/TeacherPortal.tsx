@@ -31,6 +31,7 @@ import {
 import { evaluatePasswordStrength, isAdminTierRole } from '../authData';
 import { useApp } from '../context/AppContext';
 import { ACCESS_MODULE_LABELS } from '../data';
+import { resolveAssetUrl } from '../lib/assetUrl';
 import { LiveClass, RoleModuleAccess, Student } from '../types';
 import { Badge, Btn, Modal, StatCard, ThemeColorPicker } from './UI';
 
@@ -161,7 +162,7 @@ export const TeacherPortal: React.FC = () => {
         <div className="p-3.5 mb-2 rounded-2xl bg-white/10 border border-white/10">
           <div className="flex items-center gap-2.5">
             {me.photoUrl ? (
-              <img src={me.photoUrl} alt={me.name} className="w-10 h-10 rounded-xl object-cover border border-white/15 shrink-0" />
+              <img src={resolveAssetUrl(me.photoUrl)} alt={me.name} className="w-10 h-10 rounded-xl object-cover border border-white/15 shrink-0" />
             ) : (
               <div className={`w-10 h-10 rounded-xl ${me.color} text-white font-bold text-xs flex items-center justify-center shrink-0`}>
                 {me.initials}
@@ -337,7 +338,7 @@ export const TeacherPortal: React.FC = () => {
             >
               <div className="flex items-center gap-4">
                 {me.photoUrl ? (
-                  <img src={me.photoUrl} alt={me.name} className="w-16 h-16 rounded-2xl object-cover border border-stone-200 dark:border-stone-700 shrink-0" />
+                  <img src={resolveAssetUrl(me.photoUrl)} alt={me.name} className="w-16 h-16 rounded-2xl object-cover border border-stone-200 dark:border-stone-700 shrink-0" />
                 ) : (
                   <div className={`w-16 h-16 rounded-2xl ${me.color} text-white font-bold text-xl flex items-center justify-center shrink-0`}>
                     {me.initials}

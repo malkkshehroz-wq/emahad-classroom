@@ -28,6 +28,7 @@ import {
 import { evaluatePasswordStrength, isAdminTierRole } from '../authData';
 import { useApp } from '../context/AppContext';
 import { ACCESS_MODULE_LABELS } from '../data';
+import { resolveAssetUrl } from '../lib/assetUrl';
 import { Assignment, Certificate, RoleModuleAccess } from '../types';
 import { Badge, Btn, Modal, StatCard, ThemeColorPicker } from './UI';
 
@@ -450,7 +451,7 @@ export const StudentPortal: React.FC = () => {
                     <div key={teacher.id} className="p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700 space-y-2 text-xs">
                       <div className="flex items-center gap-2.5">
                         {teacher.photoUrl ? (
-                          <img src={teacher.photoUrl} alt={teacher.name} className="w-10 h-10 rounded-xl object-cover border border-stone-200 dark:border-stone-700 shrink-0" />
+                          <img src={resolveAssetUrl(teacher.photoUrl)} alt={teacher.name} className="w-10 h-10 rounded-xl object-cover border border-stone-200 dark:border-stone-700 shrink-0" />
                         ) : (
                           <div className={`w-10 h-10 rounded-xl ${teacher.color} text-white font-bold flex items-center justify-center shrink-0`}>
                             {teacher.initials}
@@ -705,7 +706,7 @@ export const StudentPortal: React.FC = () => {
                     <div key={teacher.id} className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800/80 border border-stone-200 dark:border-stone-700 space-y-1.5">
                       <div className="flex items-center gap-2.5">
                         {teacher.photoUrl ? (
-                          <img src={teacher.photoUrl} alt={teacher.name} className="w-9 h-9 rounded-xl object-cover shrink-0" />
+                          <img src={resolveAssetUrl(teacher.photoUrl)} alt={teacher.name} className="w-9 h-9 rounded-xl object-cover shrink-0" />
                         ) : (
                           <div className={`w-9 h-9 rounded-xl ${teacher.color} text-white font-bold flex items-center justify-center shrink-0`}>
                             {teacher.initials}

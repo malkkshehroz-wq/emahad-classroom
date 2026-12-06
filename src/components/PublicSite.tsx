@@ -30,6 +30,7 @@ import {
 import { isAdminTierRole } from '../authData';
 import { useApp } from '../context/AppContext';
 import { HERO_BANNER_PRESETS, INITIAL_FAQS } from '../data';
+import { resolveAssetUrl } from '../lib/assetUrl';
 import { BlogPost, Course, PublicInquiry, Student, Teacher } from '../types';
 import { AuthPortal } from './AuthPortal';
 import { Badge, Btn, Modal } from './UI';
@@ -47,7 +48,7 @@ const TeacherAvatar: React.FC<{ teacher: Teacher; size?: 'sm' | 'md' | 'lg' | 'x
   if (teacher.photoUrl) {
     return (
       <img
-        src={teacher.photoUrl}
+        src={resolveAssetUrl(teacher.photoUrl)}
         alt={teacher.name}
         className={`${cls} object-cover shrink-0 border border-stone-200 dark:border-stone-700 shadow-sm`}
       />
@@ -827,7 +828,7 @@ export const PublicSite: React.FC = () => {
               <div className="aspect-[4/3] w-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
                 {x.photoUrl ? (
                   <img
-                    src={x.photoUrl}
+                    src={resolveAssetUrl(x.photoUrl)}
                     alt={x.name}
                     className="w-full h-full object-cover object-top group-hover:scale-105 transition duration-300"
                   />
@@ -1059,7 +1060,7 @@ export const PublicSite: React.FC = () => {
           {/* Campus / Academy Banner Image with Styled Fallback */}
           {!heroImgFailed && heroBanner.imageUrl ? (
             <img
-              src={heroBanner.imageUrl}
+              src={resolveAssetUrl(heroBanner.imageUrl)}
               alt="eMahad Campus"
               referrerPolicy="no-referrer"
               onError={() => setHeroImgFailed(true)}
@@ -1148,7 +1149,7 @@ export const PublicSite: React.FC = () => {
       <Modal open={bannerModalOpen} onClose={() => setBannerModalOpen(false)} title="Customize Homepage Banner Photo" maxWidth="max-w-2xl">
         <div className="space-y-5 text-xs">
           <div className="rounded-2xl overflow-hidden border border-[#C3C6BF] dark:border-[#4D4A45] h-44 bg-brand-600 relative">
-            <img src={heroBanner.imageUrl} alt="Banner Preview" className="w-full h-full object-cover" />
+            <img src={resolveAssetUrl(heroBanner.imageUrl)} alt="Banner Preview" className="w-full h-full object-cover" />
           </div>
 
           <div className="grid sm:grid-cols-2 gap-3 items-end">
@@ -1196,7 +1197,7 @@ export const PublicSite: React.FC = () => {
                     heroBanner.imageUrl === pr.url ? 'border-brand-600 ring-2 ring-brand-500/40' : 'border-stone-200 dark:border-stone-700'
                   }`}
                 >
-                  <img src={pr.url} alt={pr.label} className="w-full h-24 object-cover" />
+                  <img src={resolveAssetUrl(pr.url)} alt={pr.label} className="w-full h-24 object-cover" />
                   <div className="p-2 font-bold flex items-center gap-1.5">
                     <ImageIcon className="w-3.5 h-3.5 text-brand-600" />
                     <span className="truncate">{pr.label}</span>
@@ -1280,7 +1281,7 @@ export const PublicSite: React.FC = () => {
               <div className="aspect-[4/3] w-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
                 {x.photoUrl ? (
                   <img
-                    src={x.photoUrl}
+                    src={resolveAssetUrl(x.photoUrl)}
                     alt={x.name}
                     className="w-full h-full object-cover object-top group-hover:scale-105 transition duration-300"
                   />

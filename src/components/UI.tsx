@@ -2,10 +2,11 @@ import React, { useContext } from 'react';
 import { Check, X } from 'lucide-react';
 import { AppCtx } from '../context/AppContext';
 import { COLOR_THEMES } from '../data';
+import { resolveAssetUrl } from '../lib/assetUrl';
 
 export const Logo: React.FC<{ compact?: boolean; dark?: boolean }> = ({ compact = false, dark = false }) => {
-  const lightLogo = '/assets/aistudio/emahad_logo_camel.png';
-  const darkLogo = '/assets/aistudio/emahad_logo_sand.png';
+  const lightLogo = resolveAssetUrl('/assets/aistudio/emahad_logo_camel.png');
+  const darkLogo = resolveAssetUrl('/assets/aistudio/emahad_logo_sand.png');
 
   return (
     <div className="flex items-center gap-2.5 select-none shrink-0">

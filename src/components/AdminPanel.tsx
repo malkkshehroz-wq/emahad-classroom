@@ -12,6 +12,7 @@ import {
   Eye,
   Globe,
   GraduationCap,
+  HelpCircle,
   KeyRound,
   LayoutDashboard,
   LayoutTemplate,
@@ -23,6 +24,7 @@ import {
   Plus,
   Radio,
   Search,
+  Send,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -37,7 +39,8 @@ import {
 } from 'lucide-react';
 import { AUTH_I18N, ROLE_LABELS, buildVirtualAcademyEmail, suggestUniqueUsername } from '../authData';
 import { useApp } from '../context/AppContext';
-import { ACCESS_MODULE_LABELS, ADMIN_30_SETTINGS, HERO_BANNER_PRESETS } from '../data';
+import { ACCESS_MODULE_LABELS, HERO_BANNER_PRESETS } from '../data';
+import { resolveAssetUrl } from '../lib/assetUrl';
 import {
   AcademyAccount,
   AccountRole,
@@ -58,6 +61,70 @@ const SCHOLAR_PORTRAIT_PRESETS = [
   '/src/assets/images/scholar_portrait_3_1796158989917.jpg',
   '/src/assets/images/scholar_portrait_4_1796158991090.jpg',
 ];
+
+const SECURITY_EVENT_META: Record<SecurityEventType, { label: string; hint: string }> = {
+  LOGIN_SUCCESS: {
+    label: 'Signed In Successfully',
+    hint: 'User logged into their portal with a valid ID/Gmail and password.',
+  },
+  LOGIN_FAILED: {
+    label: 'Wrong Password / Failed Login',
+    hint: 'Someone entered an incorrect password or unknown ID during login.',
+  },
+  ACCOUNT_LOCKED: {
+    label: 'Account Auto-Locked',
+    hint: 'Temporarily locked after too many wrong password attempts in a row.',
+  },
+  PASSWORD_CHANGED: {
+    label: 'Password Updated by User',
+    hint: 'User replaced their temporary or old password with a new password.',
+  },
+  PASSWORD_RESET: {
+    label: 'Password Reset by Admin',
+    hint: 'Admin cleared an account password or forced a password reset.',
+  },
+  TEMP_PASSWORD_ISSUED: {
+    label: 'Temporary Password Issued',
+    hint: 'Admin generated a one-time temporary password for a teacher or student.',
+  },
+  ACCOUNT_CREATED: {
+    label: 'New Account Created',
+    hint: 'A new Teacher, Student, or Manager ID was added to the academy.',
+  },
+  STATUS_CHANGED: {
+    label: 'Account Status Changed',
+    hint: 'Admin activated, suspended, unlocked, or deactivated an account.',
+  },
+  LOGOUT: {
+    label: 'Signed Out',
+    hint: 'User manually logged out of their portal session.',
+  },
+  PERMISSION_UPDATED: {
+    label: 'Access or Settings Updated',
+    hint: 'Admin changed portal permissions, manager visibility, or security policy.',
+  },
+};
+
+const SECURITY_OUTCOME_META: Record<'Success' | 'Warning' | 'Blocked', { label: string; hint: string; dot: string; text: string }> = {
+  Success: {
+    label: 'Success (Allowed)',
+    hint: 'Normal action completed safely with valid authorization.',
+    dot: 'bg-[#16A34A]',
+    text: 'text-[#15803D] dark:text-[#86EFAC]',
+  },
+  Warning: {
+    label: 'Warning (Attention)',
+    hint: 'Failed attempt, temporary password state, or restriction that needs review.',
+    dot: 'bg-[#D97706]',
+    text: 'text-[#B45309] dark:text-[#FCD34D]',
+  },
+  Blocked: {
+    label: 'Blocked (Stopped)',
+    hint: 'Access was denied automatically (locked, suspended, or unauthorized account).',
+    dot: 'bg-[#DC2626]',
+    text: 'text-[#B91C1C] dark:text-[#FCA5A5]',
+  },
+};
 
 export const AdminPanel: React.FC = () => {
   const {
@@ -110,6 +177,9 @@ export const AdminPanel: React.FC = () => {
     setSiteConfig,
     inquiries,
     setInquiries,
+    portalMessages,
+    sendPortalMessage,
+    adminCloudUid,
   } = useApp();
 
   const [tab, setTab] = useState('overview');
@@ -126,6 +196,7 @@ export const AdminPanel: React.FC = () => {
   const [customBannerUrl, setCustomBannerUrl] = useState(heroBanner.imageUrl);
   const [attendanceSearch, setAttendanceSearch] = useState('');
   const [attendanceStatusFilter, setAttendanceStatusFilter] = useState<'ALL' | 'In Class' | 'Completed'>('ALL');
+  const [attendanceCourseFilter, setAttendanceCourseFilter] = useState<string>('ALL');
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [scheduleForm, setScheduleForm] = useState({
     courseId: courses[0]?.id || 'c1',
@@ -174,6 +245,7 @@ export const AdminPanel: React.FC = () => {
   const [logSearch, setLogSearch] = useState('');
   const [logEventFilter, setLogEventFilter] = useState<'ALL' | SecurityEventType>('ALL');
   const [logOutcomeFilter, setLogOutcomeFilter] = useState<'ALL' | 'Success' | 'Warning' | 'Blocked'>('ALL');
+  const [showSecurityGuide, setShowSecurityGuide] = useState(false);
   const [teacherGenVirtualEmail, setTeacherGenVirtualEmail] = useState(identityConfig.autoGenerateVirtualEmail);
   const [studentGenVirtualEmail, setStudentGenVirtualEmail] = useState(identityConfig.autoGenerateVirtualEmail);
 
@@ -240,8 +312,16 @@ export const AdminPanel: React.FC = () => {
   const [assignMode, setAssignMode] = useState<'book' | 'lead'>('book');
   const [assignBookTitle, setAssignBookTitle] = useState('');
   const [assignBookSchedule, setAssignBookSchedule] = useState('Tue & Thu · 18:00');
-  const [settingIdx, setSettingIdx] = useState(0);
-  const [settingsSaved, setSettingsSaved] = useState<Record<number, boolean>>({});
+  const [inquiryFilter, setInquiryFilter] = useState<'ALL' | 'New' | 'Replied'>('ALL');
+  const [broadcastTarget, setBroadcastTarget] = useState<'all' | 'teachers' | 'students'>('all');
+  const [broadcastSubject, setBroadcastSubject] = useState('');
+  const [broadcastMessage, setBroadcastMessage] = useState('');
+  const [sendingBroadcast, setSendingBroadcast] = useState(false);
+  const [sentBroadcasts, setSentBroadcasts] = useState<{ id: string; target: string; subject: string; body: string; count: number; time: string }[]>([]);
+  const [commsPeerSearch, setCommsPeerSearch] = useState('');
+  const [selectedCommsPeerUid, setSelectedCommsPeerUid] = useState<string>('');
+  const [directMsgText, setDirectMsgText] = useState('');
+  const [sendingDirectMsg, setSendingDirectMsg] = useState(false);
   const [calView, setCalView] = useState<'daily' | 'weekly' | 'monthly'>('weekly');
 
   const openCreateTeacherModal = () => {
@@ -593,7 +673,7 @@ export const AdminPanel: React.FC = () => {
     { key: 'schedule', label: 'Scheduling', icon: <CalendarRange className="w-4 h-4 shrink-0" /> },
     { key: 'comms', label: `Communications (${inquiries.filter((i) => i.status === 'New').length})`, icon: <MessageSquare className="w-4 h-4 shrink-0" /> },
     { key: 'cms', label: 'Website CMS', icon: <LayoutTemplate className="w-4 h-4 shrink-0" /> },
-    { key: 'settings', label: '30 Settings', icon: <Settings className="w-4 h-4 shrink-0" /> },
+    { key: 'settings', label: 'Academy Settings', icon: <Settings className="w-4 h-4 shrink-0" /> },
   ];
 
   const openCreateCourseModal = () => {
@@ -1639,7 +1719,8 @@ export const AdminPanel: React.FC = () => {
                 l.academyId.toLowerCase().includes(needle) ||
                 l.username.toLowerCase().includes(needle) ||
                 l.actorName.toLowerCase().includes(needle) ||
-                l.detail.toLowerCase().includes(needle)
+                l.detail.toLowerCase().includes(needle) ||
+                (SECURITY_EVENT_META[l.eventType]?.label || '').toLowerCase().includes(needle)
             );
 
           return (
@@ -1648,20 +1729,54 @@ export const AdminPanel: React.FC = () => {
                 <div>
                   <h1 className="text-2xl font-extrabold">{authT.securityLogsTitle}</h1>
                   <p className="text-xs text-stone-500">
-                    Audit trail of all ID logins, lockouts, password changes, temporary password resets, and permission updates.
+                    Plain-language audit trail of logins, failed attempts, lockouts, password updates, and access changes.
                   </p>
                 </div>
-                <Badge variant="camel">
-                  <Activity className="w-3.5 h-3.5" />
-                  {securityLogs.length} Recorded Events
-                </Badge>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Btn size="sm" variant="outline" onClick={() => setShowSecurityGuide((v) => !v)}>
+                    <HelpCircle className="w-3.5 h-3.5" />
+                    {showSecurityGuide ? 'Hide Events Guide' : 'What Do Events & Outcomes Mean?'}
+                  </Btn>
+                  <Badge variant="camel">
+                    <Activity className="w-3.5 h-3.5" />
+                    <span className="tabular-nums">{securityLogs.length}</span> Recorded Events
+                  </Badge>
+                </div>
               </div>
 
-              <div className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-800 flex flex-wrap gap-3 items-center text-xs">
-                <div className="flex-1 min-w-[220px] flex items-center gap-2 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800">
+              {showSecurityGuide && (
+                <div className="bg-white dark:bg-stone-900 p-4 rounded-xl border border-stone-200 dark:border-stone-800 space-y-4 text-xs">
+                  <div className="grid md:grid-cols-3 gap-3">
+                    {(['Success', 'Warning', 'Blocked'] as const).map((outKey) => {
+                      const meta = SECURITY_OUTCOME_META[outKey];
+                      return (
+                        <div key={outKey} className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 space-y-1">
+                          <div className={`inline-flex items-center gap-1.5 font-bold ${meta.text}`}>
+                            <span className={`w-2 h-2 rounded-full ${meta.dot}`} />
+                            {meta.label}
+                          </div>
+                          <p className="text-stone-600 dark:text-stone-300 text-[11px]">{meta.hint}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                    {(Object.keys(SECURITY_EVENT_META) as SecurityEventType[]).map((ev) => (
+                      <div key={ev} className="p-2.5 rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50/60 dark:bg-stone-950/40 space-y-1">
+                        <div className="font-bold text-stone-900 dark:text-stone-100">{SECURITY_EVENT_META[ev].label}</div>
+                        <div className="text-[11px] text-stone-500 dark:text-stone-400">{SECURITY_EVENT_META[ev].hint}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="bg-white dark:bg-stone-900 p-4 rounded-xl border border-stone-200 dark:border-stone-800 flex flex-wrap gap-3 items-center text-xs">
+                <div className="flex-1 min-w-[220px] flex items-center gap-2 px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800">
                   <Search className="w-4 h-4 text-stone-400 shrink-0" />
                   <input
                     aria-label="Filter security logs"
+                    placeholder="Search by user name, ID, event, or detail..."
                     value={logSearch}
                     onChange={(e) => setLogSearch(e.target.value)}
                     className="w-full bg-transparent outline-none"
@@ -1670,83 +1785,82 @@ export const AdminPanel: React.FC = () => {
                 <select
                   value={logEventFilter}
                   onChange={(e) => setLogEventFilter(e.target.value as 'ALL' | SecurityEventType)}
-                  className="px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 font-semibold"
+                  className="px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 font-semibold"
                 >
                   <option value="ALL">All Event Types</option>
-                  {(
-                    [
-                      'LOGIN_SUCCESS',
-                      'LOGIN_FAILED',
-                      'ACCOUNT_LOCKED',
-                      'PASSWORD_CHANGED',
-                      'PASSWORD_RESET',
-                      'TEMP_PASSWORD_ISSUED',
-                      'ACCOUNT_CREATED',
-                      'STATUS_CHANGED',
-                      'LOGOUT',
-                      'PERMISSION_UPDATED',
-                    ] as SecurityEventType[]
-                  ).map((ev) => (
+                  {(Object.keys(SECURITY_EVENT_META) as SecurityEventType[]).map((ev) => (
                     <option key={ev} value={ev}>
-                      {ev}
+                      {SECURITY_EVENT_META[ev].label}
                     </option>
                   ))}
                 </select>
                 <select
                   value={logOutcomeFilter}
                   onChange={(e) => setLogOutcomeFilter(e.target.value as 'ALL' | 'Success' | 'Warning' | 'Blocked')}
-                  className="px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 font-semibold"
+                  className="px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 font-semibold"
                 >
                   <option value="ALL">All Outcomes</option>
-                  <option value="Success">Success</option>
-                  <option value="Warning">Warning</option>
-                  <option value="Blocked">Blocked</option>
+                  <option value="Success">Success (Allowed)</option>
+                  <option value="Warning">Warning (Attention)</option>
+                  <option value="Blocked">Blocked (Stopped)</option>
                 </select>
               </div>
 
-              <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 overflow-x-auto">
+              <div className="bg-white dark:bg-stone-900 rounded-xl border border-stone-200 dark:border-stone-800 overflow-x-auto">
                 <table className="w-full text-xs text-start">
-                  <thead className="bg-stone-50 dark:bg-stone-800 text-stone-500 uppercase">
+                  <thead className="bg-stone-50 dark:bg-stone-800/80 text-stone-500 uppercase text-[11px] tracking-wider">
                     <tr>
-                      <th className="p-3 text-start">Timestamp</th>
-                      <th className="p-3 text-start">ID</th>
-                      <th className="p-3 text-start">Actor & Role</th>
-                      <th className="p-3 text-start">Event</th>
-                      <th className="p-3 text-start">Outcome</th>
-                      <th className="p-3 text-start">IP / Device</th>
-                      <th className="p-3 text-start">Detail</th>
+                      <th className="px-4 py-3 text-start">Timestamp</th>
+                      <th className="px-4 py-3 text-start">ID</th>
+                      <th className="px-4 py-3 text-start">Actor & Role</th>
+                      <th className="px-4 py-3 text-start">What Happened (Event)</th>
+                      <th className="px-4 py-3 text-start">Outcome</th>
+                      <th className="px-4 py-3 text-start">IP / Device</th>
+                      <th className="px-4 py-3 text-start">Detail</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredLogs.map((log) => (
-                      <tr key={log.id} className="border-t border-stone-100 dark:border-stone-800 align-top">
-                        <td className="p-3 font-mono text-[11px] text-stone-500 whitespace-nowrap tabular-nums">{log.timestamp}</td>
-                        <td className="p-3 font-mono font-bold text-brand-700 dark:text-brand-300 whitespace-nowrap">
-                          {log.academyId}
+                    {filteredLogs.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-10 text-center text-stone-500">
+                          No security events match your current search or filter.
                         </td>
-                        <td className="p-3">
-                          <div className="font-bold text-stone-900 dark:text-white">{log.actorName}</div>
-                          <div className="text-[11px] text-stone-500">
-                            @{log.username} · {ROLE_LABELS[log.role][lang]}
-                          </div>
-                        </td>
-                        <td className="p-3 whitespace-nowrap">
-                          <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800 font-bold">
-                            {log.eventType}
-                          </span>
-                        </td>
-                        <td className="p-3 whitespace-nowrap">
-                          <Badge variant={log.status === 'Success' ? 'camel' : log.status === 'Warning' ? 'gold' : 'red'}>
-                            {log.status}
-                          </Badge>
-                        </td>
-                        <td className="p-3 text-[11px] text-stone-500 whitespace-nowrap">
-                          <div className="font-mono">{log.ipAddress}</div>
-                          <div>{log.device}</div>
-                        </td>
-                        <td className="p-3 text-stone-700 dark:text-stone-300 min-w-[220px]">{log.detail}</td>
                       </tr>
-                    ))}
+                    ) : (
+                      filteredLogs.map((log) => {
+                        const evMeta = SECURITY_EVENT_META[log.eventType] || { label: log.eventType, hint: '' };
+                        const outMeta = SECURITY_OUTCOME_META[log.status];
+                        return (
+                          <tr key={log.id} className="border-t border-stone-100 dark:border-stone-800 align-top hover:bg-stone-50/70 dark:hover:bg-stone-800/40">
+                            <td className="px-4 py-3 font-mono text-[11px] text-stone-500 whitespace-nowrap tabular-nums">{log.timestamp}</td>
+                            <td className="px-4 py-3 font-mono font-bold text-brand-700 dark:text-brand-300 whitespace-nowrap">
+                              {log.academyId}
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="font-bold text-stone-900 dark:text-white">{log.actorName}</div>
+                              <div className="text-[11px] text-stone-500">
+                                @{log.username} · {ROLE_LABELS[log.role][lang]}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 min-w-[180px]">
+                              <div className="font-semibold text-stone-900 dark:text-stone-100">{evMeta.label}</div>
+                              <div className="text-[11px] text-stone-500 dark:text-stone-400">{evMeta.hint}</div>
+                            </td>
+                            <td className="px-4 py-3 whitespace-nowrap">
+                              <div className={`inline-flex items-center gap-1.5 font-semibold ${outMeta.text}`}>
+                                <span className={`w-2 h-2 rounded-full ${outMeta.dot}`} />
+                                <span>{outMeta.label}</span>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-[11px] text-stone-500 whitespace-nowrap">
+                              <div className="font-mono">{log.ipAddress}</div>
+                              <div>{log.device}</div>
+                            </td>
+                            <td className="px-4 py-3 text-stone-700 dark:text-stone-300 min-w-[210px]">{log.detail}</td>
+                          </tr>
+                        );
+                      })
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -1788,6 +1902,7 @@ export const AdminPanel: React.FC = () => {
           const needle = attendanceSearch.trim().toLowerCase();
           const filteredAttendance = attendanceRecords.filter((rec) => {
             const matchesStatus = attendanceStatusFilter === 'ALL' || rec.status === attendanceStatusFilter;
+            const matchesCourse = attendanceCourseFilter === 'ALL' || rec.courseId === attendanceCourseFilter;
             const matchesSearch =
               !needle ||
               rec.studentName.toLowerCase().includes(needle) ||
@@ -1796,94 +1911,228 @@ export const AdminPanel: React.FC = () => {
               rec.teacherAcademyId.toLowerCase().includes(needle) ||
               rec.courseTitle.toLowerCase().includes(needle) ||
               rec.sessionId.toLowerCase().includes(needle);
-            return matchesStatus && matchesSearch;
+            return matchesStatus && matchesCourse && matchesSearch;
           });
           const activeInClass = attendanceRecords.filter((r) => r.status === 'In Class').length;
-          const completedLogs = attendanceRecords.filter((r) => r.status === 'Completed').length;
+          const completedRecords = attendanceRecords.filter((r) => r.status === 'Completed');
           const uniqueStudents = new Set(attendanceRecords.map((r) => r.studentId)).size;
+          const durations = completedRecords
+            .map((r) => r.durationSeconds)
+            .filter((n): n is number => typeof n === 'number' && n > 0);
+          const avgDurationMins = durations.length
+            ? Math.round(durations.reduce((acc, s) => acc + s, 0) / durations.length / 60)
+            : null;
+
+          const exportAttendanceCsv = () => {
+            const header = ['Session ID', 'Course', 'Student Name', 'Student ID', 'Teacher Name', 'Teacher ID', 'Join Time', 'Leave Time', 'Duration', 'Mode', 'Status'];
+            const rows = filteredAttendance.map((r) => [
+              r.sessionId,
+              r.courseTitle,
+              r.studentName,
+              r.studentAcademyId,
+              r.teacherName,
+              r.teacherAcademyId,
+              r.joinTime,
+              r.leaveTime || '',
+              r.durationLabel,
+              r.mode || 'Video',
+              r.status,
+            ]);
+            const csv = [header, ...rows]
+              .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+              .join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `emahad-attendance-${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            addToast(`Exported ${filteredAttendance.length} attendance record(s) to CSV`);
+          };
 
           return (
             <div className="space-y-5">
-              <div className="flex flex-wrap justify-between items-center gap-3">
+              {/* Top Bar Contract: Title + Context on Left, Single Action on Right */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h1 className="text-2xl font-extrabold">Classroom Attendance Monitor</h1>
+                  <h1 className="text-2xl font-extrabold tracking-tight">Classroom Attendance Ledger</h1>
                   <p className="text-xs text-stone-500">
-                    Tracks Student ID, Teacher ID, Course ID, Session ID, Join Time, Leave Time, and Attendance Duration (no audio/video recorded).
+                    Verified student join/leave timestamps and session durations across internal academy rooms.
                   </p>
                 </div>
-                <Badge variant="camel">{filteredAttendance.length} Records</Badge>
+                <Btn size="sm" variant="outline" onClick={exportAttendanceCsv} className="whitespace-nowrap shrink-0">
+                  <Download className="w-3.5 h-3.5" />
+                  Export CSV
+                </Btn>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <StatCard label="Currently In Live Class" value={activeInClass} delta="Active attendees logged now" icon={<Radio className="w-5 h-5" />} />
-                <StatCard label="Completed Attendance Logs" value={completedLogs} delta="With leave time & duration" icon={<Clock className="w-5 h-5" />} accent="gold" />
-                <StatCard label="Unique Students Attended" value={uniqueStudents} delta="Verified via Academy ID" icon={<GraduationCap className="w-5 h-5" />} />
-              </div>
-
-              <div className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-800 flex flex-wrap gap-3 items-center justify-between text-xs">
-                <div className="relative flex-1 min-w-[220px]">
-                  <Search className="w-3.5 h-3.5 text-stone-400 absolute start-3 top-2.5" />
-                  <input
-                    value={attendanceSearch}
-                    onChange={(e) => setAttendanceSearch(e.target.value)}
-                    className="w-full ps-8 pe-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                    placeholder="Filter by Student ID, Teacher ID, Course, or Session ID..."
-                  />
+              {/* Single-Elevation Hairline KPI Strip */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 bg-white dark:bg-stone-900 rounded-xl border border-stone-200 dark:border-stone-800 divide-y lg:divide-y-0 lg:divide-x divide-stone-200 dark:divide-stone-800">
+                <div className="p-4 space-y-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
+                    <span className={`w-2 h-2 rounded-full ${activeInClass > 0 ? 'bg-[#16A34A]' : 'bg-stone-300 dark:bg-stone-600'}`} />
+                    In Live Class Now
+                  </div>
+                  <div className="text-2xl font-extrabold tabular-nums text-stone-900 dark:text-white">{activeInClass}</div>
+                  <div className="text-[11px] text-stone-500">Active room attendees</div>
                 </div>
-                <div className="flex gap-1.5">
+                <div className="p-4 space-y-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">Completed Logs</div>
+                  <div className="text-2xl font-extrabold tabular-nums text-stone-900 dark:text-white">{completedRecords.length}</div>
+                  <div className="text-[11px] text-stone-500">With verified leave timestamp</div>
+                </div>
+                <div className="p-4 space-y-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">Unique Students</div>
+                  <div className="text-2xl font-extrabold tabular-nums text-stone-900 dark:text-white">{uniqueStudents}</div>
+                  <div className="text-[11px] text-stone-500">Attended via Academy ID</div>
+                </div>
+                <div className="p-4 space-y-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">Avg Session Length</div>
+                  <div className="text-2xl font-extrabold tabular-nums text-stone-900 dark:text-white">
+                    {avgDurationMins !== null ? `${avgDurationMins}m` : '—'}
+                  </div>
+                  <div className="text-[11px] text-stone-500">Completed classes average</div>
+                </div>
+              </div>
+
+              {/* Filter & Search Toolbar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-stone-900 px-4 py-3 rounded-xl border border-stone-200 dark:border-stone-800 text-xs">
+                <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="w-3.5 h-3.5 text-stone-400 absolute start-3 top-2.5" />
+                    <input
+                      aria-label="Search attendance ledger"
+                      value={attendanceSearch}
+                      onChange={(e) => setAttendanceSearch(e.target.value)}
+                      className="w-full ps-8 pe-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 outline-none focus:border-brand-600"
+                      placeholder="Search student, ID, teacher, or session..."
+                    />
+                  </div>
+                  <select
+                    aria-label="Filter attendance by course"
+                    value={attendanceCourseFilter}
+                    onChange={(e) => setAttendanceCourseFilter(e.target.value)}
+                    className="px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 font-semibold"
+                  >
+                    <option value="ALL">All Courses</option>
+                    {courses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="inline-flex rounded-lg border border-stone-200 dark:border-stone-700 p-0.5 bg-stone-50 dark:bg-stone-800">
                   {(['ALL', 'In Class', 'Completed'] as const).map((st) => (
-                    <Btn
+                    <button
                       key={st}
-                      size="sm"
-                      variant={attendanceStatusFilter === st ? 'primary' : 'outline'}
+                      type="button"
                       onClick={() => setAttendanceStatusFilter(st)}
+                      className={`px-3 py-1.5 rounded-md font-semibold transition whitespace-nowrap ${
+                        attendanceStatusFilter === st
+                          ? 'bg-brand-700 text-white'
+                          : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+                      }`}
                     >
-                      {st}
-                    </Btn>
+                      {st === 'ALL' ? `All (${attendanceRecords.length})` : st}
+                    </button>
                   ))}
                 </div>
               </div>
 
-              <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 overflow-x-auto">
-                <table className="w-full text-xs text-start">
-                  <thead className="bg-stone-50 dark:bg-stone-800 text-stone-500 uppercase">
-                    <tr>
-                      <th className="p-3 text-start">Session / Course</th>
-                      <th className="p-3 text-start">Student (ID)</th>
-                      <th className="p-3 text-start">Teacher (ID)</th>
-                      <th className="p-3 text-start">Join Time</th>
-                      <th className="p-3 text-start">Leave Time</th>
-                      <th className="p-3 text-start">Duration</th>
-                      <th className="p-3 text-start">Mode & Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredAttendance.map((rec) => (
-                      <tr key={rec.id} className="border-t border-stone-100 dark:border-stone-800">
-                        <td className="p-3">
-                          <div className="font-mono font-bold text-brand-700 dark:text-brand-300">{rec.sessionId}</div>
-                          <div className="font-semibold">{rec.courseTitle}</div>
-                          <div className="text-[11px] text-stone-400 font-mono">Course: {rec.courseId}</div>
-                        </td>
-                        <td className="p-3">
-                          <div className="font-bold">{rec.studentName}</div>
-                          <div className="font-mono text-[11px] text-stone-500">{rec.studentAcademyId}</div>
-                        </td>
-                        <td className="p-3">
-                          <div className="font-semibold">{rec.teacherName}</div>
-                          <div className="font-mono text-[11px] text-stone-500">{rec.teacherAcademyId}</div>
-                        </td>
-                        <td className="p-3 font-mono text-[11px] whitespace-nowrap">{rec.joinTime}</td>
-                        <td className="p-3 font-mono text-[11px] whitespace-nowrap">{rec.leaveTime || '—'}</td>
-                        <td className="p-3 font-bold tabular-nums whitespace-nowrap">{rec.durationLabel}</td>
-                        <td className="p-3 space-y-1">
-                          <Badge variant={rec.status === 'In Class' ? 'red' : 'camel'}>{rec.status}</Badge>
-                          {rec.mode && <div className="text-[10px] text-stone-500">{rec.mode}</div>}
-                        </td>
+              {/* High-Density Attendance Ledger Table */}
+              <div className="bg-white dark:bg-stone-900 rounded-xl border border-stone-200 dark:border-stone-800 overflow-x-auto">
+                {filteredAttendance.length === 0 ? (
+                  <div className="py-12 px-6 text-center space-y-2 text-xs">
+                    <div className="font-bold text-sm text-stone-800 dark:text-stone-200">No attendance logs match this view</div>
+                    <p className="text-stone-500 max-w-md mx-auto">
+                      Attendance entries appear automatically whenever a student joins or leaves an active classroom.
+                    </p>
+                    {(attendanceSearch || attendanceStatusFilter !== 'ALL' || attendanceCourseFilter !== 'ALL') && (
+                      <div className="pt-2">
+                        <Btn
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setAttendanceSearch('');
+                            setAttendanceStatusFilter('ALL');
+                            setAttendanceCourseFilter('ALL');
+                          }}
+                        >
+                          Clear Filters
+                        </Btn>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <table className="w-full text-xs text-start">
+                    <thead className="bg-stone-50 dark:bg-stone-800/80 text-stone-500 uppercase text-[11px] tracking-wider">
+                      <tr>
+                        <th className="px-4 py-3 text-start">Student</th>
+                        <th className="px-4 py-3 text-start">Course & Session</th>
+                        <th className="px-4 py-3 text-start">Teacher</th>
+                        <th className="px-4 py-3 text-start">Join</th>
+                        <th className="px-4 py-3 text-start">Leave</th>
+                        <th className="px-4 py-3 text-end">Duration</th>
+                        <th className="px-4 py-3 text-start">Status</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {filteredAttendance.map((rec) => {
+                        const isLive = rec.status === 'In Class';
+                        return (
+                          <tr
+                            key={rec.id}
+                            className="border-t border-stone-100 dark:border-stone-800 hover:bg-stone-50/70 dark:hover:bg-stone-800/40 transition-colors"
+                          >
+                            <td className="px-4 py-3">
+                              <div className="font-bold text-stone-900 dark:text-white">{rec.studentName}</div>
+                              <div className="text-[11px] font-mono text-stone-500 tabular-nums">{rec.studentAcademyId}</div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="font-semibold text-stone-800 dark:text-stone-200">{rec.courseTitle}</div>
+                              <div className="text-[11px] font-mono text-stone-500 tabular-nums">{rec.sessionId}</div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="font-medium text-stone-800 dark:text-stone-200">{rec.teacherName}</div>
+                              <div className="text-[11px] font-mono text-stone-500 tabular-nums">{rec.teacherAcademyId}</div>
+                            </td>
+                            <td className="px-4 py-3 font-mono text-[11px] text-stone-600 dark:text-stone-300 tabular-nums whitespace-nowrap">
+                              {rec.joinTime}
+                            </td>
+                            <td className="px-4 py-3 font-mono text-[11px] text-stone-500 tabular-nums whitespace-nowrap">
+                              {rec.leaveTime || 'Active'}
+                            </td>
+                            <td className="px-4 py-3 text-end font-mono font-bold tabular-nums whitespace-nowrap text-stone-900 dark:text-white">
+                              {rec.durationLabel}
+                            </td>
+                            <td className="px-4 py-3 whitespace-nowrap">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`w-2 h-2 rounded-full shrink-0 ${
+                                    isLive ? 'bg-[#16A34A]' : 'bg-stone-400 dark:bg-stone-500'
+                                  }`}
+                                />
+                                <span
+                                  className={`font-semibold ${
+                                    isLive
+                                      ? 'text-[#15803D] dark:text-[#86EFAC]'
+                                      : 'text-stone-700 dark:text-stone-300'
+                                  }`}
+                                >
+                                  {rec.status}
+                                </span>
+                                <span className="text-[11px] text-stone-400">· {rec.mode || 'Video'}</span>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
               </div>
             </div>
           );
@@ -1984,7 +2233,7 @@ export const AdminPanel: React.FC = () => {
                         <td className="p-3">
                           <div className="flex items-center gap-2.5">
                             {t.photoUrl ? (
-                              <img src={t.photoUrl} alt={t.name} className="w-9 h-9 rounded-xl object-cover shrink-0 border border-stone-200 dark:border-stone-700" />
+                              <img src={resolveAssetUrl(t.photoUrl)} alt={t.name} className="w-9 h-9 rounded-xl object-cover shrink-0 border border-stone-200 dark:border-stone-700" />
                             ) : (
                               <div className={`w-9 h-9 rounded-xl ${t.color} text-white font-bold flex items-center justify-center shrink-0`}>
                                 {t.initials}
@@ -2086,7 +2335,7 @@ export const AdminPanel: React.FC = () => {
               <form onSubmit={handleSaveTeacher} className="space-y-4 text-xs">
                 <div className="flex flex-wrap items-center gap-4 p-3 rounded-2xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700">
                   {teacherForm.photoUrl ? (
-                    <img src={teacherForm.photoUrl} alt="Portrait Preview" className="w-16 h-16 rounded-2xl object-cover border border-brand-400" />
+                    <img src={resolveAssetUrl(teacherForm.photoUrl)} alt="Portrait Preview" className="w-16 h-16 rounded-2xl object-cover border border-brand-400" />
                   ) : (
                     <div className="w-16 h-16 rounded-2xl bg-brand-700 text-white font-bold text-xl flex items-center justify-center">TR</div>
                   )}
@@ -4097,87 +4346,357 @@ export const AdminPanel: React.FC = () => {
           </div>
         )}
 
-        {tab === 'comms' && (
-          <div className="space-y-5">
-            <h1 className="text-2xl font-extrabold">Communications, Public "Ask Me" Inquiries & Support</h1>
+        {tab === 'comms' && (() => {
+          const filteredInquiries = inquiries.filter((i) => inquiryFilter === 'ALL' || i.status === inquiryFilter);
+          const peerSearchNeedle = commsPeerSearch.trim().toLowerCase();
+          const allPeers = [
+            ...teachers.map((t) => ({
+              uid: t.firebaseUid || t.id,
+              name: t.name,
+              role: 'Teacher' as const,
+              cloudReady: Boolean(t.firebaseUid),
+              sub: t.title,
+            })),
+            ...students.map((s) => ({
+              uid: s.firebaseUid || s.id,
+              name: s.name,
+              role: 'Student' as const,
+              cloudReady: Boolean(s.firebaseUid),
+              sub: `${s.city}, ${s.country}`,
+            })),
+          ].filter(
+            (p) =>
+              !peerSearchNeedle ||
+              p.name.toLowerCase().includes(peerSearchNeedle) ||
+              p.role.toLowerCase().includes(peerSearchNeedle)
+          );
+          const activePeer = allPeers.find((p) => p.uid === selectedCommsPeerUid) || allPeers[0];
+          const activeThread = activePeer
+            ? portalMessages.filter(
+                (m) =>
+                  (m.senderUid === activePeer.uid && (m.recipientUid === (adminCloudUid || 'ADMIN') || m.recipientUid === 'ADMIN' || m.senderRole !== 'admin')) ||
+                  (m.recipientUid === activePeer.uid && (m.senderUid === (adminCloudUid || 'ADMIN') || m.senderRole === 'admin'))
+              )
+            : [];
 
-            {/* Viewer "Ask Me" & Contact Inquiries Inbox */}
-            <div className="bg-white dark:bg-stone-900 p-5 rounded-2xl border border-brand-200 dark:border-brand-800 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+          const handleBroadcastSubmit = async (e: React.FormEvent) => {
+            e.preventDefault();
+            const subj = broadcastSubject.trim();
+            const body = broadcastMessage.trim();
+            if (!subj || !body || sendingBroadcast) return;
+            const recipients = [
+              ...(broadcastTarget === 'all' || broadcastTarget === 'teachers'
+                ? teachers.map((t) => ({ uid: t.firebaseUid || t.id, name: t.name }))
+                : []),
+              ...(broadcastTarget === 'all' || broadcastTarget === 'students'
+                ? students.map((s) => ({ uid: s.firebaseUid || s.id, name: s.name }))
+                : []),
+            ];
+            if (recipients.length === 0) {
+              addToast('No recipients found for the selected audience');
+              return;
+            }
+            setSendingBroadcast(true);
+            const fullText = `[Announcement: ${subj}] ${body}`;
+            let delivered = 0;
+            for (const r of recipients) {
+              const ok = await sendPortalMessage({
+                recipientUid: r.uid,
+                recipientName: r.name,
+                text: fullText,
+              });
+              if (ok) delivered += 1;
+            }
+            setSendingBroadcast(false);
+            const nowLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            setSentBroadcasts((prev) => [
+              {
+                id: `bc-${Date.now()}`,
+                target: broadcastTarget === 'all' ? 'All Teachers & Students' : broadcastTarget === 'teachers' ? 'All Teachers' : 'All Students',
+                subject: subj,
+                body,
+                count: delivered,
+                time: nowLabel,
+              },
+              ...prev,
+            ]);
+            setBroadcastSubject('');
+            setBroadcastMessage('');
+            addToast(`Announcement delivered to ${delivered} ${broadcastTarget === 'all' ? 'members' : broadcastTarget}`);
+          };
+
+          return (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="font-bold text-base">Public Website "Ask Me" & Contact Messages ({inquiries.length})</h2>
-                  <p className="text-xs text-stone-500">Questions submitted by visitors to {siteConfig.contactEmail} appear here live.</p>
+                  <h1 className="text-2xl font-extrabold">Communications & Messaging Hub</h1>
+                  <p className="text-xs text-stone-500">
+                    Manage public visitor questions, send academy-wide announcements, and message any teacher or student directly.
+                  </p>
                 </div>
-                <Badge variant="gold">{inquiries.filter((i) => i.status === 'New').length} New</Badge>
+                <div className="flex items-center gap-2 text-xs">
+                  <Badge variant="gold">{inquiries.filter((i) => i.status === 'New').length} New Inquiries</Badge>
+                  <Badge variant="camel">{portalMessages.length} Portal Messages</Badge>
+                </div>
               </div>
-              <div className="space-y-2.5">
-                {inquiries.map((inq) => (
-                  <div key={inq.id} className="p-3.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex flex-wrap justify-between items-start gap-3 text-xs">
-                    <div className="space-y-1 flex-1 min-w-[220px]">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-bold text-sm">{inq.name}</span>
-                        <Badge variant={inq.status === 'New' ? 'red' : 'camel'}>{inq.status}</Badge>
-                        {inq.programInterest && <Badge variant="neutral">{inq.programInterest}</Badge>}
-                      </div>
-                      <div className="text-stone-500 flex flex-wrap gap-3">
-                        <span className="inline-flex items-center gap-1"><Mail className="w-3.5 h-3.5" />{inq.email}</span>
-                        {inq.phone && <span className="inline-flex items-center gap-1"><Phone className="w-3.5 h-3.5" />{inq.phone}</span>}
-                        <span>{inq.date}</span>
-                      </div>
-                      <p className="text-stone-700 dark:text-stone-200 pt-1">{inq.message}</p>
+
+              {/* 1. Public Website "Ask Me" & Contact Inquiries */}
+              <div className="bg-white dark:bg-stone-900 p-5 rounded-xl border border-stone-200 dark:border-stone-800 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-bold text-base">Public Website "Ask Me" & Contact Inbox ({filteredInquiries.length})</h2>
+                    <p className="text-xs text-stone-500">Questions submitted by public visitors on the website appear here automatically.</p>
+                  </div>
+                  <div className="inline-flex rounded-lg border border-stone-200 dark:border-stone-700 p-0.5 bg-stone-50 dark:bg-stone-800 text-xs">
+                    {(['ALL', 'New', 'Replied'] as const).map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setInquiryFilter(f)}
+                        className={`px-3 py-1 rounded-md font-semibold transition ${
+                          inquiryFilter === f ? 'bg-brand-700 text-white' : 'text-stone-600 dark:text-stone-300'
+                        }`}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-2.5">
+                  {filteredInquiries.length === 0 ? (
+                    <div className="p-6 text-center text-xs text-stone-500 border border-dashed border-stone-200 dark:border-stone-700 rounded-xl">
+                      No visitor inquiries in this filter.
                     </div>
-                    <Btn
-                      size="sm"
-                      variant={inq.status === 'New' ? 'primary' : 'outline'}
-                      onClick={() => {
-                        const nextStatus = inq.status === 'New' ? 'Replied' : 'New';
-                        setInquiries((p) => p.map((x) => (x.id === inq.id ? { ...x, status: nextStatus } : x)));
-                        addToast(`Marked inquiry from ${inq.name} as ${nextStatus}`);
-                      }}
-                    >
-                      {inq.status === 'New' ? 'Mark Replied' : 'Reopen'}
+                  ) : (
+                    filteredInquiries.map((inq) => (
+                      <div key={inq.id} className="p-3.5 rounded-xl bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 flex flex-wrap justify-between items-start gap-3 text-xs">
+                        <div className="space-y-1 flex-1 min-w-[220px]">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-sm">{inq.name}</span>
+                            <Badge variant={inq.status === 'New' ? 'red' : 'camel'}>{inq.status}</Badge>
+                            {inq.programInterest && <span className="text-stone-500 font-medium">· {inq.programInterest}</span>}
+                          </div>
+                          <div className="text-stone-500 flex flex-wrap gap-3">
+                            <span className="inline-flex items-center gap-1"><Mail className="w-3.5 h-3.5" />{inq.email}</span>
+                            {inq.phone && <span className="inline-flex items-center gap-1"><Phone className="w-3.5 h-3.5" />{inq.phone}</span>}
+                            <span className="font-mono">{inq.date}</span>
+                          </div>
+                          <p className="text-stone-700 dark:text-stone-200 pt-1">{inq.message}</p>
+                        </div>
+                        <Btn
+                          size="sm"
+                          variant={inq.status === 'New' ? 'primary' : 'outline'}
+                          onClick={() => {
+                            const nextStatus = inq.status === 'New' ? 'Replied' : 'New';
+                            setInquiries((p) => p.map((x) => (x.id === inq.id ? { ...x, status: nextStatus } : x)));
+                            addToast(`Marked inquiry from ${inq.name} as ${nextStatus}`);
+                          }}
+                        >
+                          {inq.status === 'New' ? 'Mark Replied' : 'Reopen'}
+                        </Btn>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {/* 2. Live Broadcast + Direct Portal Inbox */}
+              <div className="grid lg:grid-cols-12 gap-5">
+                <form
+                  onSubmit={handleBroadcastSubmit}
+                  className="lg:col-span-5 bg-white dark:bg-stone-900 p-5 rounded-xl border border-stone-200 dark:border-stone-800 space-y-3 text-xs flex flex-col justify-between"
+                >
+                  <div className="space-y-3">
+                    <div>
+                      <h3 className="font-bold text-sm">Send Live Announcement</h3>
+                      <p className="text-[11px] text-stone-500">
+                        Sends an instant notice directly into Teachers’ and Students’ Portal Messages inbox.
+                      </p>
+                    </div>
+                    <div>
+                      <label className="font-bold block mb-1">Send To</label>
+                      <select
+                        value={broadcastTarget}
+                        onChange={(e) => setBroadcastTarget(e.target.value as 'all' | 'teachers' | 'students')}
+                        className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 font-semibold"
+                      >
+                        <option value="all">All Teachers & Students ({teachers.length + students.length})</option>
+                        <option value="teachers">All Teachers Only ({teachers.length})</option>
+                        <option value="students">All Students Only ({students.length})</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="font-bold block mb-1">Subject</label>
+                      <input
+                        required
+                        placeholder="e.g., Ramadan Class Timing Update"
+                        value={broadcastSubject}
+                        onChange={(e) => setBroadcastSubject(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold block mb-1">Announcement Message</label>
+                      <textarea
+                        required
+                        rows={3}
+                        placeholder="Write the message for teachers and students..."
+                        value={broadcastMessage}
+                        onChange={(e) => setBroadcastMessage(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                      />
+                    </div>
+                    {sentBroadcasts.length > 0 && (
+                      <div className="pt-2 border-t border-stone-100 dark:border-stone-800 space-y-1.5">
+                        <div className="text-[11px] font-bold text-stone-500 uppercase">Sent This Session</div>
+                        {sentBroadcasts.slice(0, 2).map((b) => (
+                          <div key={b.id} className="p-2 rounded-lg bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700">
+                            <div className="flex justify-between font-bold">
+                              <span className="truncate">{b.subject}</span>
+                              <span className="text-stone-400 font-mono">{b.time}</span>
+                            </div>
+                            <div className="text-[11px] text-stone-500">
+                              {b.target} · Delivered to {b.count} inbox(es)
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="pt-2">
+                    <Btn size="sm" type="submit" disabled={sendingBroadcast} className="w-full">
+                      <Send className="w-3.5 h-3.5" />
+                      {sendingBroadcast ? 'Sending...' : 'Send Announcement Now'}
                     </Btn>
                   </div>
-                ))}
-              </div>
-            </div>
+                </form>
 
-            <div className="grid md:grid-cols-2 gap-4">
-              <div className="bg-white dark:bg-stone-900 p-5 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-3 text-xs">
-                <h3 className="font-bold text-sm">Broadcast Announcement</h3>
-                <div>
-                  <label className="font-bold block mb-1">Subject</label>
-                  <input
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold block mb-1">Message</label>
-                  <textarea
-                    rows={3}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                  />
-                </div>
-                <Btn size="sm" onClick={() => addToast('Announcement queued')}>
-                  Send Broadcast
-                </Btn>
-              </div>
-              <div className="bg-white dark:bg-stone-900 p-5 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-2">
-                <h3 className="font-bold text-sm">Support Tickets & Review Moderation</h3>
-                <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800 text-xs flex justify-between items-center">
-                  <span>#TK-204: Timezone shift request (UK → EST)</span>
-                  <Badge variant="gold">Open</Badge>
-                </div>
-                <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-800 text-xs flex justify-between items-center">
-                  <span>#RV-911: 5-Star Parent Review awaiting publish</span>
-                  <Btn size="sm" onClick={() => addToast('Review approved')}>
-                    Approve
-                  </Btn>
+                {/* Direct 1-to-1 Portal Messaging Inbox */}
+                <div className="lg:col-span-7 bg-white dark:bg-stone-900 rounded-xl border border-stone-200 dark:border-stone-800 grid sm:grid-cols-5 min-h-[380px] overflow-hidden text-xs">
+                  <div className="sm:col-span-2 border-b sm:border-b-0 sm:border-e border-stone-200 dark:border-stone-800 p-3 space-y-2 max-h-[420px] overflow-y-auto">
+                    <div className="font-bold text-xs px-1">Direct Portal Messages</div>
+                    <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800">
+                      <Search className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                      <input
+                        placeholder="Search teacher or student..."
+                        value={commsPeerSearch}
+                        onChange={(e) => setCommsPeerSearch(e.target.value)}
+                        className="w-full bg-transparent outline-none text-[11px]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      {allPeers.map((peer) => {
+                        const isSelected = activePeer?.uid === peer.uid;
+                        const threadCount = portalMessages.filter(
+                          (m) => m.senderUid === peer.uid || m.recipientUid === peer.uid
+                        ).length;
+                        return (
+                          <button
+                            key={peer.uid}
+                            type="button"
+                            onClick={() => setSelectedCommsPeerUid(peer.uid)}
+                            className={`w-full text-start p-2.5 rounded-lg transition border ${
+                              isSelected
+                                ? 'bg-brand-50 dark:bg-brand-900/40 border-brand-200 dark:border-brand-700'
+                                : 'border-transparent hover:bg-stone-50 dark:hover:bg-stone-800'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-bold truncate">{peer.name}</span>
+                              <span className="text-[10px] text-stone-500 shrink-0">{peer.role}</span>
+                            </div>
+                            <div className="text-[11px] text-stone-500 truncate">
+                              {threadCount > 0 ? `${threadCount} message(s)` : peer.sub}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="sm:col-span-3 flex flex-col justify-between p-4">
+                    {activePeer ? (
+                      <>
+                        <div className="pb-2.5 mb-2.5 border-b border-stone-100 dark:border-stone-800 flex items-center justify-between gap-2">
+                          <div>
+                            <div className="font-bold text-sm">{activePeer.name}</div>
+                            <div className="text-[11px] text-stone-500">{activePeer.role} · {activePeer.sub}</div>
+                          </div>
+                          {!activePeer.cloudReady && (
+                            <span className="text-[10px] text-amber-700 dark:text-amber-300 font-semibold">
+                              Pending user’s first cloud login
+                            </span>
+                          )}
+                        </div>
+                        <div className="space-y-2 overflow-y-auto flex-1 max-h-60 pe-1">
+                          {activeThread.length === 0 ? (
+                            <div className="py-10 text-center text-stone-500">
+                              No direct messages with {activePeer.name} yet.
+                            </div>
+                          ) : (
+                            activeThread.map((m) => {
+                              const fromAdmin = m.senderUid !== activePeer.uid;
+                              return (
+                                <div
+                                  key={m.id}
+                                  className={`max-w-[85%] p-2.5 rounded-xl space-y-0.5 ${
+                                    fromAdmin
+                                      ? 'ms-auto bg-brand-700 text-white'
+                                      : 'bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200'
+                                  }`}
+                                >
+                                  <div className={`flex justify-between gap-2 text-[10px] ${fromAdmin ? 'text-white/75' : 'text-stone-500'}`}>
+                                    <span className="font-semibold">{fromAdmin ? 'Admin (You)' : m.senderName}</span>
+                                    <span className="font-mono">{m.timeLabel}</span>
+                                  </div>
+                                  <div className="leading-relaxed">{m.text}</div>
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                        <form
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            const clean = directMsgText.trim();
+                            if (!clean || sendingDirectMsg) return;
+                            setSendingDirectMsg(true);
+                            const ok = await sendPortalMessage({
+                              recipientUid: activePeer.uid,
+                              recipientName: activePeer.name,
+                              text: clean,
+                            });
+                            setSendingDirectMsg(false);
+                            if (ok) {
+                              setDirectMsgText('');
+                              addToast(`Message sent to ${activePeer.name}`);
+                            } else {
+                              addToast('Connect Admin Gmail to send live cloud messages.');
+                            }
+                          }}
+                          className="flex gap-2 pt-3 mt-3 border-t border-stone-100 dark:border-stone-800"
+                        >
+                          <input
+                            aria-label="Direct message"
+                            placeholder={`Message ${activePeer.name}...`}
+                            value={directMsgText}
+                            onChange={(e) => setDirectMsgText(e.target.value)}
+                            className="flex-1 px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                          />
+                          <Btn size="sm" type="submit" disabled={sendingDirectMsg}>
+                            <Send className="w-3.5 h-3.5" />
+                            Send
+                          </Btn>
+                        </form>
+                      </>
+                    ) : (
+                      <div className="py-12 text-center text-stone-500">Select a teacher or student to start messaging.</div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {tab === 'cms' && (
           <div className="space-y-6">
@@ -4292,7 +4811,7 @@ export const AdminPanel: React.FC = () => {
 
               <div className="grid md:grid-cols-12 gap-4 items-center">
                 <div className="md:col-span-5 rounded-xl overflow-hidden border border-stone-200 dark:border-stone-700 h-40 bg-brand-950">
-                  <img src={heroBanner.imageUrl} alt="Academy Homepage Banner" className="w-full h-full object-cover" />
+                  <img src={resolveAssetUrl(heroBanner.imageUrl)} alt="Academy Homepage Banner" className="w-full h-full object-cover" />
                 </div>
                 <div className="md:col-span-7 space-y-3 text-xs">
                   <div className="space-y-1">
@@ -4343,8 +4862,10 @@ export const AdminPanel: React.FC = () => {
           <div className="space-y-5">
             <div className="flex flex-wrap justify-between items-center gap-3">
               <div>
-                <h1 className="text-2xl font-extrabold">Advanced Platform Settings (All 30 Modules)</h1>
-                <p className="text-xs text-stone-500">Configure seminary policies, lecture studio defaults, and display mode across portals.</p>
+                <h1 className="text-2xl font-extrabold">Essential Academy Settings</h1>
+                <p className="text-xs text-stone-500">
+                  Core settings required to run eMahad — appearance, Admin Gmail cloud sync, contact defaults, and security rules.
+                </p>
               </div>
               <div className="flex gap-2">
                 <Btn size="sm" variant={theme === 'light' ? 'primary' : 'outline'} onClick={() => setTheme('light')}>
@@ -4356,11 +4877,13 @@ export const AdminPanel: React.FC = () => {
               </div>
             </div>
 
-            <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-4 space-y-4">
+            {/* 1. Theme & Visual Appearance */}
+            <div className="bg-white dark:bg-stone-900 rounded-xl border border-stone-200 dark:border-stone-800 p-5 space-y-4">
               <ThemeColorPicker />
             </div>
 
-            <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+            {/* 2. Single Admin Gmail & Cloud Backup */}
+            <div className="bg-white dark:bg-stone-900 rounded-xl border border-stone-200 dark:border-stone-800 p-5 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="space-y-1">
                 <h3 className="font-extrabold text-sm text-stone-900 dark:text-white flex items-center gap-2">
                   <Globe className="w-4 h-4 text-brand-700 dark:text-brand-300" />
@@ -4369,7 +4892,7 @@ export const AdminPanel: React.FC = () => {
                 <p className="text-stone-500">
                   {firebaseUserEmail
                     ? `Connected single Admin Gmail: ${firebaseUserEmail}`
-                    : `Connect the authorized Admin Gmail (${activeAdminEmail}) to save and load Academy settings directly in Firestore.`}
+                    : `Connect the authorized Admin Gmail (${activeAdminEmail}) to save and restore all academy data in Firestore.`}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -4393,67 +4916,156 @@ export const AdminPanel: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-4 bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-2 max-h-[540px] overflow-y-auto space-y-0.5">
-                {ADMIN_30_SETTINGS.map((s, idx) => (
-                  <button
-                    key={s}
-                    onClick={() => setSettingIdx(idx)}
-                    className={`w-full text-start px-3 py-2 rounded-xl text-xs font-semibold transition flex justify-between items-center ${
-                      settingIdx === idx ? 'bg-brand-700 text-white' : 'hover:bg-stone-100 dark:hover:bg-stone-800'
-                    }`}
-                  >
-                    <span>{s}</span>
-                    {settingsSaved[idx] && <Check className="w-3.5 h-3.5 text-brand-glow" />}
-                  </button>
-                ))}
-              </div>
-              <div className="lg:col-span-8 bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-6 space-y-5">
-                <div className="flex justify-between items-center border-b border-stone-100 dark:border-stone-800 pb-3">
-                  <h2 className="font-bold text-lg">{ADMIN_30_SETTINGS[settingIdx]}</h2>
-                  <Badge variant="camel">Editable Visual Form</Badge>
+            {/* 3. Essential Seminary Identity & Security Controls */}
+            <div className="grid lg:grid-cols-2 gap-5 text-xs">
+              <div className="bg-white dark:bg-stone-900 rounded-xl border border-stone-200 dark:border-stone-800 p-5 space-y-4">
+                <div>
+                  <h2 className="font-bold text-sm text-stone-900 dark:text-white">Academy Details & Admissions</h2>
+                  <p className="text-[11px] text-stone-500">Shown across the public website, contact page, and student portals.</p>
                 </div>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    setSettingsSaved((p) => ({ ...p, [settingIdx]: true }));
-                    addToast(`${ADMIN_30_SETTINGS[settingIdx]} saved`);
-                  }}
-                  className="space-y-4 text-xs"
-                >
-                  <div className="grid sm:grid-cols-2 gap-4">
+                <div className="space-y-3">
+                  <div>
+                    <label className="font-bold block mb-1">Academy Name</label>
+                    <input
+                      value={siteConfig.academyName}
+                      onChange={(e) => setSiteConfig((p) => ({ ...p, academyName: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                    />
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="font-bold block mb-1">Primary Configuration Label</label>
+                      <label className="font-bold block mb-1">Support Contact Email</label>
                       <input
-                        defaultValue={`eMahad — ${ADMIN_30_SETTINGS[settingIdx].split('. ')[1]}`}
-                        className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                        value={siteConfig.contactEmail}
+                        onChange={(e) => setSiteConfig((p) => ({ ...p, contactEmail: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
                       />
                     </div>
                     <div>
-                      <label className="font-bold block mb-1">Execution Mode / Policy</label>
-                      <select className="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800">
-                        <option>Strict Academy Standard</option>
-                        <option>Flexible Global Cohort</option>
-                        <option>Custom Policy</option>
-                      </select>
+                      <label className="font-bold block mb-1">WhatsApp / Contact Number</label>
+                      <input
+                        value={siteConfig.whatsappNumber}
+                        onChange={(e) => setSiteConfig((p) => ({ ...p, whatsappNumber: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                      />
                     </div>
                   </div>
-                  <div className="space-y-2 pt-2">
-                    {[
-                      'Enable automated telemetry & audit logging for this module',
-                      'Apply changes across Web, Teacher & Student Portals immediately',
-                      'Enforce RTL & Multilingual compliance',
-                    ].map((chk, ci) => (
-                      <label key={ci} className="flex items-center justify-between p-3 rounded-xl bg-stone-50 dark:bg-stone-800 cursor-pointer">
-                        <span className="font-medium">{chk}</span>
-                        <input type="checkbox" defaultChecked={ci !== 2} className="w-4 h-4 accent-brand-700" />
-                      </label>
-                    ))}
+                  <div className="space-y-2 pt-1">
+                    <label className="flex items-center justify-between gap-2 p-3 rounded-lg bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 cursor-pointer">
+                      <div>
+                        <div className="font-semibold">Allow Student Self-Registration</div>
+                        <div className="text-[11px] text-stone-500">Let new students apply/register from the website login page</div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={identityConfig.allowStudentSelfEnrollment}
+                        onChange={(e) => setIdentityConfig((p) => ({ ...p, allowStudentSelfEnrollment: e.target.checked }))}
+                        className="w-4 h-4 accent-brand-700"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between gap-2 p-3 rounded-lg bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 cursor-pointer">
+                      <div>
+                        <div className="font-semibold">Show Manager Portal Option</div>
+                        <div className="text-[11px] text-stone-500">Allow Admin-created Manager accounts to sign in & open Manager view</div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={managerPortalEnabled}
+                        onChange={(e) => setManagerPortalEnabled(e.target.checked)}
+                        className="w-4 h-4 accent-brand-700"
+                      />
+                    </label>
                   </div>
-                  <div className="flex justify-end gap-2 pt-2">
-                    <Btn type="submit">Save {ADMIN_30_SETTINGS[settingIdx].split('. ')[1]}</Btn>
+                </div>
+              </div>
+
+              <div className="bg-white dark:bg-stone-900 rounded-xl border border-stone-200 dark:border-stone-800 p-5 space-y-4">
+                <div>
+                  <h2 className="font-bold text-sm text-stone-900 dark:text-white">Login & Security Limits</h2>
+                  <p className="text-[11px] text-stone-500">Protects teacher and student IDs from unauthorized password guessing.</p>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-bold block mb-1">Max Failed Logins</label>
+                    <input
+                      type="number"
+                      min={2}
+                      max={15}
+                      value={identityConfig.maxLoginAttempts}
+                      onChange={(e) => setIdentityConfig((p) => ({ ...p, maxLoginAttempts: Math.max(2, Number(e.target.value)) }))}
+                      className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 tabular-nums"
+                    />
                   </div>
-                </form>
+                  <div>
+                    <label className="font-bold block mb-1">Lockout Duration (Mins)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={240}
+                      value={identityConfig.lockoutMinutes}
+                      onChange={(e) => setIdentityConfig((p) => ({ ...p, lockoutMinutes: Math.max(1, Number(e.target.value)) }))}
+                      className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold block mb-1">Session Timeout (Mins)</label>
+                    <input
+                      type="number"
+                      min={5}
+                      max={480}
+                      value={identityConfig.sessionTimeoutMinutes}
+                      onChange={(e) => setIdentityConfig((p) => ({ ...p, sessionTimeoutMinutes: Math.max(5, Number(e.target.value)) }))}
+                      className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold block mb-1">Min Password Length</label>
+                    <input
+                      type="number"
+                      min={6}
+                      max={32}
+                      value={identityConfig.minPasswordLength}
+                      onChange={(e) => setIdentityConfig((p) => ({ ...p, minPasswordLength: Math.max(6, Number(e.target.value)) }))}
+                      className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 tabular-nums"
+                    />
+                  </div>
+                </div>
+                <label className="flex items-center justify-between gap-2 p-3 rounded-lg bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 cursor-pointer">
+                  <div>
+                    <div className="font-semibold">Force Password Change on First Login</div>
+                    <div className="text-[11px] text-stone-500">New teachers & students must replace temporary passwords immediately</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={identityConfig.requirePasswordChangeOnFirstLogin}
+                    onChange={(e) => setIdentityConfig((p) => ({ ...p, requirePasswordChangeOnFirstLogin: e.target.checked }))}
+                    className="w-4 h-4 accent-brand-700"
+                  />
+                </label>
+                <div className="flex justify-end pt-1">
+                  <Btn
+                    size="sm"
+                    onClick={async () => {
+                      recordSecurityLog({
+                        academyId: currentUser?.academyId || 'ADMIN',
+                        username: currentUser?.username || activeAdminEmail,
+                        actorName: currentUser?.name || 'Admin',
+                        role: 'admin',
+                        eventType: 'PERMISSION_UPDATED',
+                        status: 'Success',
+                        detail: 'Saved essential academy & security settings',
+                      });
+                      if (firebaseUserEmail) {
+                        await saveCloudAcademyConfig();
+                      } else {
+                        addToast('Essential academy settings saved');
+                      }
+                    }}
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    Save Essential Settings
+                  </Btn>
+                </div>
               </div>
             </div>
           </div>

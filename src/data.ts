@@ -644,11 +644,3 @@ export const INITIAL_INQUIRIES: PublicInquiry[] = [
   },
 ];
 
-export const ADMIN_30_SETTINGS = [
-  '1. General Settings', '2. Seminary Information', '3. Logo & Branding', '4. Website Appearance', '5. Display Settings',
-  '6. Language Settings', '7. Time Zone Settings', '8. Currency Settings', '9. Scholar Settings', '10. Student Settings',
-  '11. Course Settings', '12. Enrollment Settings', '13. Lecture Room Settings', '14. Video Settings', '15. Classroom Attendance Settings',
-  '16. Whiteboard Settings', '17. Chat Settings', '18. Payment Settings', '19. Email Settings', '20. Notification Settings',
-  '21. Security Settings', '22. Privacy Settings', '23. Storage Settings', '24. Backup Settings', '25. Integration Settings',
-  '26. SEO Settings', '27. Maintenance Mode', '28. System Logs', '29. Audit Logs', '30. Platform Information',
-];
