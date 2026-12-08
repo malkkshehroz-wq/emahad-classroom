@@ -317,6 +317,7 @@ export async function seedInitialStep5ToFirestore(
     seedClasses: boolean;
     seedAttendance: boolean;
     seedNotifications: boolean;
+    teacherUidByTeacherId?: Record<string, string>;
   }
 ): Promise<void> {
   const actorUid = auth.currentUser?.uid || 'admin';
@@ -328,7 +329,12 @@ export async function seedInitialStep5ToFirestore(
       const classBatch = writeBatch(db);
       for (const cls of classes) {
         const clsId = sanitizeId(cls.id, 'cl');
-        classBatch.set(doc(db, 'classes', clsId), buildLiveClassDoc(cls, actorUid));
+        const resolvedTeacherUid =
+          options.teacherUidByTeacherId?.[cls.teacherId] || actorUid;
+        classBatch.set(
+          doc(db, 'classes', clsId),
+          buildLiveClassDoc(cls, resolvedTeacherUid)
+        );
       }
       await classBatch.commit();
     } catch (err) {
@@ -400,6 +406,28 @@ export async function saveLiveClassToFirestore(
 
   inFlightClassWrites.set(clsId, writePromise);
   await writePromise;
+}
+
+export async function ensureClassTeacherUidsInFirestore(
+  teacherUidByTeacherId: Record<string, string>
+): Promise<void> {
+  if (!auth.currentUser || Object.keys(teacherUidByTeacherId).length === 0) return;
+  try {
+    const snap = await getDocs(collection(db, 'classes'));
+    for (const d of snap.docs) {
+      const data = d.data();
+      const teacherId = String(data.teacherId || '');
+      const targetUid = teacherUidByTeacherId[teacherId];
+      if (targetUid && data.teacherUid !== targetUid) {
+        await updateDoc(d.ref, {
+          teacherUid: sanitizeId(targetUid, 'usr'),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('Class teacherUid sync skipped:', err);
+  }
 }
 
 export async function joinClassRosterInFirestore(
@@ -957,6 +985,14 @@ export function subscribeIncomingWebRTCSignals(
             data.type === 'offer' || data.type === 'answer' ? data.type : 'ice',
           payload: String(data.payload || ''),
         };
+      });
+      const typeRank = (tp: RoomSignal['type']) =>
+        tp === 'offer' ? 0 : tp === 'answer' ? 1 : 2;
+      list.sort((a, b) => {
+        const ta = Number(a.id.split('-')[1] || 0);
+        const tb = Number(b.id.split('-')[1] || 0);
+        if (ta !== tb) return ta - tb;
+        return typeRank(a.type) - typeRank(b.type);
       });
       if (list.length > 0) {
         onSignals(list);

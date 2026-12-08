@@ -10,6 +10,7 @@ import {
   Circle,
   Download,
   Eraser,
+  ExternalLink,
   Eye,
   FileText,
   FolderOpen,
@@ -17,6 +18,7 @@ import {
   Hand,
   Headphones,
   Highlighter,
+  Image as ImageIcon,
   Lock,
   Maximize2,
   MessageSquare,
@@ -38,16 +40,18 @@ import {
   Redo2,
   Send,
   SlidersHorizontal,
-  Sparkles,
   Square,
   Trash2,
   Type,
   Undo2,
   Unlock,
+  Upload,
   Users,
   Video,
   VideoOff,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { auth, isFirebaseAdminUser, isFirebaseMemberAuthenticated } from '../lib/firebase';
@@ -61,14 +65,28 @@ import {
 import { useWebRTCRoom } from '../lib/useWebRTCRoom';
 import { Btn, Logo, Modal } from './UI';
 
-const RemoteAudioPlayer: React.FC<{ stream: MediaStream }> = ({ stream }) => {
+const RemoteAudioPlayer: React.FC<{
+  stream: MediaStream;
+  unlockSignal: number;
+  onAutoplayBlocked: () => void;
+}> = ({ stream, unlockSignal, onAutoplayBlocked }) => {
   const ref = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
     const el = ref.current;
-    if (el && el.srcObject !== stream) {
+    if (!el) return;
+    if (el.srcObject !== stream) {
       el.srcObject = stream;
     }
-  }, [stream]);
+    el.muted = false;
+    el.volume = 1;
+    if (stream.getAudioTracks().length > 0) {
+      void el.play().catch((err) => {
+        if (err && typeof err === 'object' && 'name' in err && err.name === 'NotAllowedError') {
+          onAutoplayBlocked();
+        }
+      });
+    }
+  }, [stream, unlockSignal, onAutoplayBlocked]);
   return <audio ref={ref} autoPlay playsInline className="hidden" />;
 };
 
@@ -80,55 +98,65 @@ const StreamVideoTile: React.FC<{
   const ref = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
     const el = ref.current;
-    if (el && el.srcObject !== stream) {
+    if (!el) return;
+    if (el.srcObject !== stream) {
       el.srcObject = stream;
     }
+    void el.play().catch(() => undefined);
   }, [stream]);
   return <video ref={ref} autoPlay muted={muted} playsInline className={className} />;
 };
 
-const KITAB_TEXTS = [
-  {
-    book: 'Tafsir al-Jalalayn · Surah Al-Mulk (67:1–3)',
-    passages: [
-      {
-        num: '١',
-        ar: 'تَبَارَكَ الَّذِي بِيَدِهِ الْمُلْكُ وَهُوَ عَلَىٰ كُلِّ شَيْءٍ قَدِيرٌ',
-        commentary: 'Al-Jalalayn: تَعَاظَمَ وَتَعَالَى (Exalted & Blessed); بِيَدِهِ الْمُلْكُ signifies absolute sovereignty and disposal.',
-      },
-      {
-        num: '٢',
-        ar: 'الَّذِي خَلَقَ الْمَوْتَ وَالْحَيَاةَ لِيَبْلُوَكُمْ أَيُّكُمْ أَحْسَنُ عَمَلًا ۚ وَهُوَ الْعَزِيزُ الْغَفُورُ',
-        commentary: 'I’rab Note: أَيُّكُمْ introduces a suspended interrogative clause governed by لِيَبْلُوَكُمْ; "أَحْسَنُ عَمَلًا" means most sincere and compliant with Sunnah.',
-      },
-      {
-        num: '٣',
-        ar: 'الَّذِي خَلَقَ سَبْعَ سَمَاوَاتٍ طِبَاقًا ۖ مَّا تَرَىٰ فِي خَلْقِ الرَّحْمَٰنِ مِن تَفَاوُتٍ',
-        commentary: 'Balagha & Syntax: طِبَاقًا (masdar functioning as adjective: مُطَابَقَة); مِن تَفَاوُتٍ carries emphatic negation.',
-      },
-    ],
-  },
-  {
-    book: 'Al-Ajurrumiyyah & Hidayatun Nahw · Bab al-Kalam',
-    passages: [
-      {
-        num: '١',
-        ar: 'الْكَلَامُ هُوَ اللَّفْظُ الْمُرَكَّبُ الْمُفِيدُ بِالْوَضْعِ',
-        commentary: 'Four necessary conditions of valid Kalam in Nahw: Lafz (uttered), Murakkab (compound), Mufid (complete meaning), bil-Wad‘ (Arabic convention).',
-      },
-      {
-        num: '٢',
-        ar: 'وَأَقْسَامُهُ ثَلَاثَةٌ: اسْمٌ وَفِعْلٌ وَحَرْفٌ جَاءَ لِمَعْنًى',
-        commentary: 'Tripartite division of Arabic words: Noun (Ism), Verb (Fi‘l), and Meaningful Particle (Harf) — distinct from meaningless letters.',
-      },
-      {
-        num: '٣',
-        ar: 'فَالِاسْمُ يُعْرَفُ بِالْخَفْضِ وَالتَّنْوِينِ وَدُخُولِ الْأَلِفِ وَاللَّامِ',
-        commentary: 'Diagnostic signs of an Ism: Jar/Khafd, Tanween, prefixing Al-, and acceptance of Huruf al-Jar.',
-      },
-    ],
-  },
-];
+interface ClassroomUploadedItem {
+  id: string;
+  name: string;
+  size: string;
+  kind: 'image' | 'pdf' | 'text' | 'other';
+  url: string;
+  textContent?: string;
+}
+
+const formatFileSizeLabel = (bytes: number): string =>
+  bytes >= 1024 * 1024
+    ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+const classifyUploadedFile = (file: File): ClassroomUploadedItem['kind'] => {
+  const nameLower = file.name.toLowerCase();
+  if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg)$/.test(nameLower)) {
+    return 'image';
+  }
+  if (file.type === 'application/pdf' || nameLower.endsWith('.pdf')) {
+    return 'pdf';
+  }
+  if (file.type.startsWith('text/') || /\.(txt|md|csv)$/.test(nameLower)) {
+    return 'text';
+  }
+  return 'other';
+};
+
+const filesToUploadedItems = async (files: File[]): Promise<ClassroomUploadedItem[]> =>
+  Promise.all(
+    files.map(async (file, idx) => {
+      const kind = classifyUploadedFile(file);
+      let textContent: string | undefined;
+      if (kind === 'text') {
+        try {
+          textContent = await file.text();
+        } catch {
+          textContent = '';
+        }
+      }
+      return {
+        id: `file-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        name: file.name,
+        size: formatFileSizeLabel(file.size),
+        kind,
+        url: URL.createObjectURL(file),
+        textContent,
+      };
+    })
+  );
 
 export const VirtualClassroom: React.FC = () => {
   const {
@@ -187,13 +215,46 @@ export const VirtualClassroom: React.FC = () => {
   const [mobileDrawer, setMobileDrawer] = useState(false);
   const [isFullscreenStage, setIsFullscreenStage] = useState(false);
 
-  const screenVideoRef = useRef<HTMLVideoElement | null>(null);
   const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const [audioUnlockSignal, setAudioUnlockSignal] = useState(0);
+  const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
+  const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([]);
+  const [selectedAudioDeviceId, setSelectedAudioDeviceId] = useState('');
+  const [selectedVideoDeviceId, setSelectedVideoDeviceId] = useState('');
+  const [micRetryToken, setMicRetryToken] = useState(0);
 
   const [kitabIdx, setKitabIdx] = useState(cls.kitabIdx ?? 0);
-  const [activePassage, setActivePassage] = useState(cls.activePassage ?? 0);
+  const [kitabItems, setKitabItems] = useState<ClassroomUploadedItem[]>([]);
+  const [kitabZoom, setKitabZoom] = useState(100);
+  const kitabInputRef = useRef<HTMLInputElement | null>(null);
 
   const [slideIdx, setSlideIdx] = useState(cls.slideIdx ?? 0);
+  const [slideItems, setSlideItems] = useState<ClassroomUploadedItem[]>([]);
+  const [slideZoom, setSlideZoom] = useState(100);
+  const slidesInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [sharedFiles, setSharedFiles] = useState<ClassroomUploadedItem[]>([]);
+  const sharedFileInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingBoardImageUrlRef = useRef<string | null>(null);
+  const allUploadedUrlsRef = useRef<string[]>([]);
+  allUploadedUrlsRef.current = [
+    ...kitabItems.map((i) => i.url),
+    ...slideItems.map((i) => i.url),
+    ...sharedFiles.map((i) => i.url),
+  ];
+
+  useEffect(() => {
+    return () => {
+      allUploadedUrlsRef.current.forEach((url) => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // ignore revoke errors
+        }
+      });
+    };
+  }, []);
 
   const fbUid = auth.currentUser?.uid || null;
   const cloudRoomEnabled = Boolean(fbUid && isFirebaseMemberAuthenticated());
@@ -204,7 +265,7 @@ export const VirtualClassroom: React.FC = () => {
     : 'teacher';
   const myRoomName = activeStudent?.name || currentUser?.name || (isAdminObserver ? 'Admin' : cls.teacher);
 
-  const { roomParticipants, localCamStream, remoteStreams } = useWebRTCRoom({
+  const { roomParticipants, localCamStream, remoteStreams, mediaStatus } = useWebRTCRoom({
     classId: cls.id,
     myUid: fbUid,
     myName: myRoomName,
@@ -216,42 +277,21 @@ export const VirtualClassroom: React.FC = () => {
     audioOnly,
     handRaised,
     screenStream,
+    audioDeviceId: selectedAudioDeviceId || undefined,
+    videoDeviceId: selectedVideoDeviceId || undefined,
+    micRetryToken,
     onForcedMute: () => {
       setMicOn(false);
       addToast('Your microphone was muted by the teacher');
     },
   });
-  const SLIDES = [
-    {
-      title: 'Usul al-Tafsir: Methodology of Exegesis',
-      arabic: 'تَفْسِيرُ الْقُرْآنِ بِالْقُرْآنِ وَبِالسُّنَّةِ وَأَقْوَالِ الصَّحَابَةِ',
-      notes: 'Hierarchy of authoritative Tafsir sources: Quran by Quran, Sunnah, Companions, and Classical Arabic usage.',
-    },
-    {
-      title: 'Nahw & I’rab: Nominal Clause (Al-Jumlah al-Ismiyyah)',
-      arabic: 'الْمُبْتَدَأُ مَرْفُوعٌ  ·  وَالْخَبَرُ مُتِمُّ الْفَائِدَةِ',
-      notes: 'Identifying Mubtada, Khabar, and Nawasikh (Kana, Inna) in classical seminary texts.',
-    },
-    {
-      title: 'Usul al-Fiqh: Primary & Derived Proofs',
-      arabic: 'الْكِتَابُ · السُّنَّةُ · الْإِجْمَاعُ · الْقِيَاسُ',
-      notes: 'Examining Dalalat al-Alfaz (textual indications) and principles of Qiyas in legal reasoning.',
-    },
-  ];
-
-  const [sharedFiles, setSharedFiles] = useState([
-    { name: 'Usul_al_Fiqh_Source_Reader.pdf', size: '1.8 MB', type: 'PDF' },
-    { name: 'Tafsir_Al_Jalalayn_Notes.docx', size: '420 KB', type: 'Word' },
-    { name: 'Hidayatun_Nahw_Lecture_4.pptx', size: '3.2 MB', type: 'PPT' },
-  ]);
 
   const [chatScope, setChatScope] = useState<'Group' | 'Private (Teacher)'>('Group');
   const [chatInput, setChatInput] = useState('');
   const [chatMsgs, setChatMsgs] = useState<
     { id: string | number; sender: string; role: string; text: string; time: string }[]
   >([
-    { id: 1, sender: cls.teacher, role: 'Teacher', text: 'As-salamu alaykum everyone. Please follow along on the board or Kitab Reader.', time: '22:45' },
-    { id: 2, sender: cls.students[0] || 'Student', role: 'Student', text: 'Wa alaykum as-salam Shaykh. Ready to begin.', time: '22:46' },
+    { id: 1, sender: cls.teacher, role: 'Teacher', text: `Welcome to ${cls.title}.`, time: cls.time },
   ]);
 
   const [participants, setParticipants] = useState<
@@ -308,10 +348,9 @@ export const VirtualClassroom: React.FC = () => {
   useEffect(() => {
     if (cls.stageMode) setMode(cls.stageMode);
     if (typeof cls.kitabIdx === 'number') setKitabIdx(cls.kitabIdx);
-    if (typeof cls.activePassage === 'number') setActivePassage(cls.activePassage);
     if (typeof cls.slideIdx === 'number') setSlideIdx(cls.slideIdx);
     if (typeof cls.studentDrawAllowed === 'boolean') setStudentDrawAllowed(cls.studentDrawAllowed);
-  }, [cls.stageMode, cls.kitabIdx, cls.activePassage, cls.slideIdx, cls.studentDrawAllowed]);
+  }, [cls.stageMode, cls.kitabIdx, cls.slideIdx, cls.studentDrawAllowed]);
 
   useEffect(() => {
     const starterMsgs = [
@@ -417,10 +456,17 @@ export const VirtualClassroom: React.FC = () => {
   }, [isStudentUser, allowStudentMics, micOn]);
 
   useEffect(() => {
-    if (screenVideoRef.current && screenStream) {
-      screenVideoRef.current.srcObject = screenStream;
+    if (!deviceModal || typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
+      return;
     }
-  }, [screenStream]);
+    void navigator.mediaDevices
+      .enumerateDevices()
+      .then((devices) => {
+        setAudioDevices(devices.filter((d) => d.kind === 'audioinput'));
+        setVideoDevices(devices.filter((d) => d.kind === 'videoinput'));
+      })
+      .catch(() => undefined);
+  }, [deviceModal]);
 
   // Real-time collaborative Whiteboard subscription
   useEffect(() => {
@@ -434,7 +480,7 @@ export const VirtualClassroom: React.FC = () => {
       });
       setWbPages(merged);
       const curDoc = pages.find((p) => p.pageIndex === wbPageRef.current);
-      if (curDoc) {
+      if (curDoc && !pendingBoardImageUrlRef.current) {
         setWbBg(curDoc.bg);
         paintDataUrlToCanvas(curDoc.dataUrl || null);
       }
@@ -442,9 +488,88 @@ export const VirtualClassroom: React.FC = () => {
     return () => unsub();
   }, [cloudRoomEnabled, cls.id]);
 
+  // Draw chosen Kitab page / Slide image onto collaborative Whiteboard once mounted
+  useEffect(() => {
+    if (mode !== 'Whiteboard' || !pendingBoardImageUrlRef.current) return;
+    const targetUrl = pendingBoardImageUrlRef.current;
+    pendingBoardImageUrlRef.current = null;
+    const c = canvasRef.current;
+    if (!c) return;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+
+    const img = new Image();
+    img.onload = () => {
+      setHistory((h) => [...h.slice(-15), ctx.getImageData(0, 0, c.width, c.height)]);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, c.width, c.height);
+      const scale = Math.min((c.width - 24) / img.width, (c.height - 24) / img.height);
+      const drawW = img.width * scale;
+      const drawH = img.height * scale;
+      const offsetX = (c.width - drawW) / 2;
+      const offsetY = (c.height - drawH) / 2;
+      ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+      let dataUrl = c.toDataURL('image/jpeg', 0.72);
+      if (dataUrl.length > 480000) {
+        dataUrl = c.toDataURL('image/jpeg', 0.45);
+      }
+      if (cloudRoomEnabled && !isAdminObserver) {
+        void saveWhiteboardPageToFirestore(cls.id, {
+          pageIndex: wbPageRef.current,
+          dataUrl,
+          bg: wbBg,
+        });
+      }
+      addToast('Synced page onto live classroom board');
+    };
+    img.src = targetUrl;
+  }, [mode, cloudRoomEnabled, isAdminObserver, cls.id, wbBg]);
+
+  const handleSyncImageToBoard = (imageUrl: string) => {
+    pendingBoardImageUrlRef.current = imageUrl;
+    setStageModeSynced('Whiteboard');
+  };
+
+  const handleKitabFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    const items = await filesToUploadedItems(files);
+    const startIdx = kitabItems.length;
+    setKitabItems((prev) => [...prev, ...items]);
+    setKitabIdx(startIdx);
+    if (!isStudentUser && !isAdminObserver) {
+      updateClassroomControls(cls.id, { stageMode: 'Kitab Reader', kitabIdx: startIdx });
+    }
+    addToast(`Loaded ${items.length} book file(s) from device`);
+    e.target.value = '';
+  };
+
+  const handleSlideFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    const items = await filesToUploadedItems(files);
+    const startIdx = slideItems.length;
+    setSlideItems((prev) => [...prev, ...items]);
+    setSlideIdx(startIdx);
+    if (!isStudentUser && !isAdminObserver) {
+      updateClassroomControls(cls.id, { stageMode: 'Slide Presentation', slideIdx: startIdx });
+    }
+    addToast(`Loaded ${items.length} slide file(s) from device`);
+    e.target.value = '';
+  };
+
+  const handleSharedFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    const items = await filesToUploadedItems(files);
+    setSharedFiles((prev) => [...prev, ...items]);
+    addToast(`Added ${items.length} file(s) from device`);
+    e.target.value = '';
+  };
+
   const setStageModeSynced = (nextMode: string) => {
     setMode(nextMode);
-    if (!isStudentUser && !isAdminObserver) {
+    if (!isStudentUser) {
       updateClassroomControls(cls.id, { stageMode: nextMode });
     }
   };
@@ -710,8 +835,53 @@ export const VirtualClassroom: React.FC = () => {
     <div className="h-screen flex flex-col bg-[#ECE6D9] text-[#33312E] overflow-hidden select-none">
       {/* Persistent Remote WebRTC Audio Streams for all peers in class */}
       {Object.entries(remoteStreams).map(([peerUid, stream]) => (
-        <RemoteAudioPlayer key={peerUid} stream={stream} />
+        <RemoteAudioPlayer
+          key={peerUid}
+          stream={stream}
+          unlockSignal={audioUnlockSignal}
+          onAutoplayBlocked={() => setAudioBlocked(true)}
+        />
       ))}
+
+      {(audioBlocked || (!isAdminObserver && mediaStatus.micError)) && (
+        <div className="bg-[#F3EBDA] border-b border-[#BC984E]/60 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5C461B] shrink-0">
+          <div className="flex items-center gap-2 font-semibold">
+            <Headphones className="w-4 h-4 text-[#9C7835] shrink-0" strokeWidth={1.75} />
+            <span>
+              {audioBlocked
+                ? 'Browser paused incoming call audio — tap to hear live classroom speakers.'
+                : mediaStatus.micError}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {audioBlocked && (
+              <Btn
+                size="sm"
+                variant="gold"
+                onClick={() => {
+                  setAudioBlocked(false);
+                  setAudioUnlockSignal((n) => n + 1);
+                  addToast('Classroom speaker audio enabled');
+                }}
+              >
+                Enable Call Audio
+              </Btn>
+            )}
+            {!isAdminObserver && mediaStatus.micError && (
+              <Btn
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setMicRetryToken((n) => n + 1);
+                  addToast('Retrying microphone permission...');
+                }}
+              >
+                Retry Microphone
+              </Btn>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Admin Supervision Bar (Only shown to Admin / Super Admin Observer) */}
       {isAdminObserver && (
@@ -1152,33 +1322,81 @@ export const VirtualClassroom: React.FC = () => {
 
             {leftTab === 'files' && (
               <div className="flex-1 p-3 space-y-2.5 overflow-y-auto text-xs">
+                <input
+                  ref={sharedFileInputRef}
+                  type="file"
+                  multiple
+                  accept="image/*,.pdf,.txt,.md,.ppt,.pptx,.doc,.docx"
+                  className="hidden"
+                  onChange={handleSharedFilesSelected}
+                />
                 <Btn
                   size="sm"
                   className="w-full"
-                  onClick={() => {
-                    setSharedFiles((f) => [...f, { name: `Handout_${f.length + 1}.pdf`, size: '640 KB', type: 'PDF' }]);
-                    addToast('File shared with classroom');
-                  }}
+                  onClick={() => sharedFileInputRef.current?.click()}
                 >
-                  <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
-                  Share File / PDF
+                  <Upload className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  Choose from Gallery / Computer
                 </Btn>
-                {sharedFiles.map((f) => (
-                  <div key={f.name} className="p-2.5 rounded-xl bg-white border border-[#C3C6BF]/70 flex justify-between items-center gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <FileText className="w-4 h-4 text-brand-600 shrink-0" strokeWidth={1.75} />
-                      <div className="min-w-0">
-                        <div className="font-medium text-[#33312E] truncate">{f.name}</div>
-                        <div className="text-[10px] text-[#66625C]">
-                          {f.type} · {f.size}
+                {sharedFiles.length === 0 ? (
+                  <div className="p-4 rounded-xl bg-white border border-dashed border-[#C3C6BF] text-center text-[#66625C] text-[11px] space-y-1">
+                    <div className="font-semibold text-[#33312E]">No files loaded yet</div>
+                    <div>Choose books, PDFs, or images from your gallery or computer to use in this class.</div>
+                  </div>
+                ) : (
+                  sharedFiles.map((f) => (
+                    <div key={f.id} className="p-2.5 rounded-xl bg-white border border-[#C3C6BF]/70 flex justify-between items-center gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {f.kind === 'image' ? (
+                          <ImageIcon className="w-4 h-4 text-brand-600 shrink-0" strokeWidth={1.75} />
+                        ) : (
+                          <FileText className="w-4 h-4 text-brand-600 shrink-0" strokeWidth={1.75} />
+                        )}
+                        <div className="min-w-0">
+                          <div className="font-medium text-[#33312E] truncate">{f.name}</div>
+                          <div className="text-[10px] text-[#66625C]">
+                            {f.kind.toUpperCase()} · {f.size}
+                          </div>
                         </div>
                       </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cloned: ClassroomUploadedItem = {
+                              ...f,
+                              id: `k-${Date.now()}`,
+                            };
+                            setKitabItems((prev) => {
+                              const exists = prev.findIndex((p) => p.url === f.url);
+                              if (exists >= 0) {
+                                setKitabIdx(exists);
+                                return prev;
+                              }
+                              setKitabIdx(prev.length);
+                              return [...prev, cloned];
+                            });
+                            setStageModeSynced('Kitab Reader');
+                            addToast(`Opened ${f.name} in Kitab Reader`);
+                          }}
+                          className="text-brand-600 hover:underline font-semibold"
+                        >
+                          Open
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSharedFiles((prev) => prev.filter((x) => x.id !== f.id));
+                          }}
+                          aria-label={`Remove ${f.name}`}
+                          className="text-[#B83B3E] hover:underline font-semibold"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        </button>
+                      </div>
                     </div>
-                    <button onClick={() => addToast(`Opened ${f.name}`)} className="text-brand-600 hover:underline font-semibold shrink-0">
-                      Open
-                    </button>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             )}
           </aside>
@@ -1362,160 +1580,443 @@ export const VirtualClassroom: React.FC = () => {
                 </>
               )}
 
-              {/* 2. BUILT-IN KITAB & CLASSICAL TEXT READER STAGE */}
-              {isStageKitab && (
-                <div className="flex-1 flex flex-col bg-[#F7F4ED] text-[#33312E] p-6 overflow-y-auto justify-between">
-                  <div className="flex flex-wrap items-center justify-between gap-2 max-w-3xl mx-auto w-full">
-                    <div>
-                      <div className="text-xs font-bold text-brand-600">{KITAB_TEXTS[kitabIdx].book}</div>
-                      <div className="text-[11px] text-[#66625C]">Select any line to inspect commentary and I’rab</div>
-                    </div>
-                    <div className="flex gap-1.5">
-                      {KITAB_TEXTS.map((p, idx) => (
+              {/* 2. KITAB / BOOK READER STAGE (GALLERY & COMPUTER UPLOAD ONLY) */}
+              {isStageKitab && (() => {
+                const safeKitabIdx = kitabItems.length > 0 ? Math.min(kitabIdx, kitabItems.length - 1) : 0;
+                const activeKitab = kitabItems[safeKitabIdx] || null;
+                return (
+                  <div className="flex-1 flex flex-col bg-[#F7F4ED] text-[#33312E] p-4 md:p-5 overflow-hidden justify-between gap-3">
+                    <input
+                      ref={kitabInputRef}
+                      type="file"
+                      multiple
+                      accept="image/*,.pdf,.txt,.md,.doc,.docx"
+                      className="hidden"
+                      onChange={handleKitabFilesSelected}
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#C3C6BF]/70">
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-brand-600 truncate">
+                          {activeKitab ? activeKitab.name : 'Kitab Reader — Choose Book from Device'}
+                        </div>
+                        <div className="text-[11px] text-[#66625C]">
+                          {activeKitab
+                            ? `Page / File ${safeKitabIdx + 1} of ${kitabItems.length} · ${activeKitab.size}`
+                            : 'Select PDF books, scanned pages from gallery, or text files from your device.'}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {activeKitab?.kind === 'image' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setKitabZoom((z) => Math.max(60, z - 20))}
+                              className="p-1.5 rounded-lg bg-white border border-[#C3C6BF] hover:bg-[#ECE6D9]"
+                              title="Zoom Out"
+                            >
+                              <ZoomOut className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            </button>
+                            <span className="text-[11px] font-mono tabular-nums px-1">{kitabZoom}%</span>
+                            <button
+                              type="button"
+                              onClick={() => setKitabZoom((z) => Math.min(200, z + 20))}
+                              className="p-1.5 rounded-lg bg-white border border-[#C3C6BF] hover:bg-[#ECE6D9]"
+                              title="Zoom In"
+                            >
+                              <ZoomIn className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            </button>
+                            {!isStudentUser && !isAdminObserver && (
+                              <Btn
+                                size="sm"
+                                variant="gold"
+                                onClick={() => handleSyncImageToBoard(activeKitab.url)}
+                              >
+                                <PenTool className="w-3.5 h-3.5" strokeWidth={1.75} />
+                                Sync Page to Live Board
+                              </Btn>
+                            )}
+                          </>
+                        )}
                         <Btn
-                          key={p.book}
                           size="sm"
-                          variant={kitabIdx === idx ? 'primary' : 'outline'}
-                          onClick={() => {
-                            setKitabIdx(idx);
-                            setActivePassage(0);
-                            if (!isStudentUser && !isAdminObserver) {
-                              updateClassroomControls(cls.id, { kitabIdx: idx, activePassage: 0 });
-                            }
-                          }}
+                          variant="primary"
+                          onClick={() => kitabInputRef.current?.click()}
                         >
-                          {p.book.split(' · ')[0]}
+                          <Upload className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          {kitabItems.length > 0 ? 'Add Pages / Book' : 'Choose from Gallery / Computer'}
                         </Btn>
-                      ))}
+                        {kitabItems.length > 0 && (
+                          <Btn
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              kitabItems.forEach((it) => URL.revokeObjectURL(it.url));
+                              setKitabItems([]);
+                              setKitabIdx(0);
+                              setKitabZoom(100);
+                            }}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            Clear
+                          </Btn>
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="my-4 space-y-3 max-w-3xl mx-auto w-full">
-                    {KITAB_TEXTS[kitabIdx].passages.map((ay, idx) => (
-                      <div
-                        key={ay.num}
-                        onClick={() => {
-                          setActivePassage(idx);
-                          if (!isStudentUser && !isAdminObserver) {
-                            updateClassroomControls(cls.id, { activePassage: idx });
-                          }
-                        }}
-                        className={`p-4 rounded-2xl border cursor-pointer transition ${
-                          activePassage === idx
-                            ? 'bg-white border-brand-600 shadow-sm'
-                            : 'bg-white/75 border-[#C3C6BF] hover:bg-white'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-4">
-                          <span className="w-7 h-7 rounded-lg bg-[#ECE6D9] text-brand-600 border border-[#C3C6BF] text-xs font-bold flex items-center justify-center shrink-0">
-                            {ay.num}
-                          </span>
-                          <p dir="rtl" className="font-arabic text-2xl md:text-3xl leading-loose text-end flex-1 text-[#33312E]">
-                            {ay.ar}
+                    {!activeKitab ? (
+                      <div className="flex-1 flex flex-col items-center justify-center text-center p-6 border-2 border-dashed border-[#C3C6BF] rounded-2xl bg-white/70 space-y-4">
+                        <div className="w-14 h-14 rounded-2xl bg-[#ECE6D9] text-brand-600 flex items-center justify-center border border-[#C3C6BF]">
+                          <BookOpenText className="w-7 h-7" strokeWidth={1.75} />
+                        </div>
+                        <div className="space-y-1.5 max-w-md">
+                          <h3 className="text-base font-bold text-[#33312E]">Choose Book from Gallery or Computer</h3>
+                          <p className="text-xs text-[#66625C] leading-relaxed">
+                            No preset books are loaded. Pick scanned Kitab pages from your gallery, a PDF book, or notes from your computer to teach live.
                           </p>
                         </div>
-                        {activePassage === idx && (
-                          <div className="mt-3 pt-2.5 border-t border-[#C3C6BF]/70 text-xs font-medium text-brand-600 flex items-center gap-2">
-                            <Sparkles className="w-4 h-4 text-[#BC984E] shrink-0" strokeWidth={1.75} />
-                            <span>{ay.commentary}</span>
+                        <Btn
+                          variant="gold"
+                          onClick={() => kitabInputRef.current?.click()}
+                        >
+                          <Upload className="w-4 h-4" strokeWidth={1.75} />
+                          Choose Book / Pages from Gallery or Computer
+                        </Btn>
+                      </div>
+                    ) : (
+                      <div className="flex-1 min-h-0 flex flex-col overflow-auto rounded-2xl bg-white border border-[#C3C6BF] p-3">
+                        {activeKitab.kind === 'image' && (
+                          <div className="flex-1 overflow-auto flex items-center justify-center">
+                            <img
+                              src={activeKitab.url}
+                              alt={activeKitab.name}
+                              style={{ width: `${kitabZoom}%`, maxWidth: kitabZoom <= 100 ? '100%' : 'none' }}
+                              className="max-h-full object-contain rounded-lg select-none"
+                            />
+                          </div>
+                        )}
+                        {activeKitab.kind === 'pdf' && (
+                          <div className="flex-1 flex flex-col gap-2 min-h-[360px]">
+                            <iframe
+                              title={activeKitab.name}
+                              src={activeKitab.url}
+                              className="w-full flex-1 min-h-[360px] rounded-xl border border-[#C3C6BF]/70 bg-white"
+                            />
+                            <div className="flex justify-end">
+                              <a
+                                href={activeKitab.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:underline"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.75} />
+                                Open PDF Full View
+                              </a>
+                            </div>
+                          </div>
+                        )}
+                        {activeKitab.kind === 'text' && (
+                          <pre
+                            dir="auto"
+                            className="flex-1 whitespace-pre-wrap font-arabic text-base md:text-lg leading-loose text-[#33312E] p-3 overflow-auto"
+                          >
+                            {activeKitab.textContent || '(Empty text file)'}
+                          </pre>
+                        )}
+                        {activeKitab.kind === 'other' && (
+                          <div className="flex-1 flex flex-col items-center justify-center text-center p-6 space-y-3">
+                            <FileText className="w-10 h-10 text-brand-600" strokeWidth={1.75} />
+                            <div className="text-sm font-bold">{activeKitab.name}</div>
+                            <p className="text-xs text-[#66625C] max-w-sm">
+                              Preview directly supports PDF files, Images from Gallery, and TXT files. Click below to open or download this file on your device.
+                            </p>
+                            <a
+                              href={activeKitab.url}
+                              download={activeKitab.name}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold"
+                            >
+                              <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
+                              Download / Open File
+                            </a>
                           </div>
                         )}
                       </div>
-                    ))}
-                  </div>
+                    )}
 
-                  <div className="flex justify-center gap-2 text-xs">
-                    <Btn size="sm" variant="outline" onClick={() => setStageModeSynced('Whiteboard')}>
-                      Diagram on Whiteboard
-                    </Btn>
-                    <Btn
-                      size="sm"
-                      onClick={() => {
-                        if (!isStudentUser && !isAdminObserver) {
-                          updateClassroomControls(cls.id, { stageMode: 'Kitab Reader', kitabIdx, activePassage });
-                        }
-                        addToast('Kitab passage marker synced for all students');
-                      }}
-                    >
-                      Sync Marker
-                    </Btn>
+                    {kitabItems.length > 0 && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2">
+                          <Btn
+                            size="sm"
+                            variant="outline"
+                            disabled={safeKitabIdx === 0}
+                            onClick={() => {
+                              const nextIdx = Math.max(0, safeKitabIdx - 1);
+                              setKitabIdx(nextIdx);
+                              if (!isStudentUser && !isAdminObserver) {
+                                updateClassroomControls(cls.id, { kitabIdx: nextIdx });
+                              }
+                            }}
+                          >
+                            <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            Previous Page
+                          </Btn>
+                          <Btn
+                            size="sm"
+                            variant="outline"
+                            disabled={safeKitabIdx >= kitabItems.length - 1}
+                            onClick={() => {
+                              const nextIdx = Math.min(kitabItems.length - 1, safeKitabIdx + 1);
+                              setKitabIdx(nextIdx);
+                              if (!isStudentUser && !isAdminObserver) {
+                                updateClassroomControls(cls.id, { kitabIdx: nextIdx });
+                              }
+                            }}
+                          >
+                            Next Page
+                            <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          </Btn>
+                        </div>
+                        <Btn size="sm" variant="outline" onClick={() => setStageModeSynced('Whiteboard')}>
+                          Open Whiteboard
+                        </Btn>
+                      </div>
+                    )}
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
-              {/* 3. SLIDES / PDF PRESENTATION STAGE */}
-              {isStageSlides && (
-                <div className="flex-1 flex flex-col bg-brand-600 text-[#ECE6D9] p-6 justify-between">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-[#ECE6D9]/85 font-medium tabular-nums">
-                      {mode} · Slide {slideIdx + 1} of {SLIDES.length}
-                    </span>
-                    <button
-                      onClick={() => addToast('Presentation uploaded')}
-                      className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/15 text-xs font-medium text-white transition"
-                    >
-                      Upload PDF / Slides
-                    </button>
-                  </div>
-                  <div className="my-auto text-center space-y-5 max-w-2xl mx-auto">
-                    <h2 className="text-xl md:text-2xl font-bold text-white">{SLIDES[slideIdx].title}</h2>
-                    <div dir="rtl" className="font-arabic text-3xl md:text-4xl p-6 rounded-2xl bg-white/10 border border-white/15 text-[#E8CF96]">
-                      {SLIDES[slideIdx].arabic}
+              {/* 3. SLIDES / PDF PRESENTATION STAGE (GALLERY & COMPUTER UPLOAD ONLY) */}
+              {isStageSlides && (() => {
+                const safeSlideIdx = slideItems.length > 0 ? Math.min(slideIdx, slideItems.length - 1) : 0;
+                const activeSlide = slideItems[safeSlideIdx] || null;
+                return (
+                  <div className="flex-1 flex flex-col bg-brand-600 text-[#ECE6D9] p-4 md:p-5 justify-between gap-3 overflow-hidden">
+                    <input
+                      ref={slidesInputRef}
+                      type="file"
+                      multiple
+                      accept="image/*,.pdf,.ppt,.pptx"
+                      className="hidden"
+                      onChange={handleSlideFilesSelected}
+                    />
+                    <div className="flex flex-wrap justify-between items-center gap-2 text-xs">
+                      <span className="text-[#ECE6D9] font-semibold tabular-nums truncate">
+                        {activeSlide
+                          ? `${activeSlide.name} · Slide ${safeSlideIdx + 1} of ${slideItems.length}`
+                          : `${mode} — No Slides Selected`}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {activeSlide?.kind === 'image' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setSlideZoom((z) => Math.max(60, z - 20))}
+                              className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/15 text-white"
+                              title="Zoom Out"
+                            >
+                              <ZoomOut className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            </button>
+                            <span className="text-[11px] font-mono tabular-nums px-1 text-white">{slideZoom}%</span>
+                            <button
+                              type="button"
+                              onClick={() => setSlideZoom((z) => Math.min(200, z + 20))}
+                              className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/15 text-white"
+                              title="Zoom In"
+                            >
+                              <ZoomIn className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            </button>
+                            {!isStudentUser && !isAdminObserver && (
+                              <button
+                                type="button"
+                                onClick={() => handleSyncImageToBoard(activeSlide.url)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#BC984E] hover:bg-[#a6833e] text-white text-xs font-semibold transition"
+                              >
+                                <PenTool className="w-3.5 h-3.5" strokeWidth={1.75} />
+                                Sync Slide to Live Board
+                              </button>
+                            )}
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => slidesInputRef.current?.click()}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/15 text-xs font-medium text-white transition"
+                        >
+                          <Upload className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          {slideItems.length > 0 ? 'Add Slides / PDF' : 'Choose from Gallery / Computer'}
+                        </button>
+                        {slideItems.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              slideItems.forEach((it) => URL.revokeObjectURL(it.url));
+                              setSlideItems([]);
+                              setSlideIdx(0);
+                              setSlideZoom(100);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-medium text-white transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            Clear
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <p className="text-sm text-[#ECE6D9] leading-relaxed">{SLIDES[slideIdx].notes}</p>
+
+                    {!activeSlide ? (
+                      <div className="my-auto flex flex-col items-center justify-center text-center space-y-4 max-w-lg mx-auto p-6 rounded-2xl bg-white/10 border border-dashed border-white/30">
+                        <div className="w-14 h-14 rounded-2xl bg-white/15 flex items-center justify-center border border-white/20">
+                          <Presentation className="w-7 h-7 text-[#E8CF96]" strokeWidth={1.75} />
+                        </div>
+                        <div className="space-y-1.5">
+                          <h2 className="text-lg md:text-xl font-bold text-white">Choose Slides or PDF from Gallery / Computer</h2>
+                          <p className="text-xs text-[#ECE6D9]/85 leading-relaxed">
+                            No preset slides are loaded. Select slide images from your gallery or upload a PDF presentation from your computer.
+                          </p>
+                        </div>
+                        <Btn
+                          variant="gold"
+                          onClick={() => slidesInputRef.current?.click()}
+                        >
+                          <Upload className="w-4 h-4" strokeWidth={1.75} />
+                          Choose Slides / PDF from Gallery or Computer
+                        </Btn>
+                      </div>
+                    ) : (
+                      <div className="flex-1 min-h-0 flex flex-col overflow-auto rounded-2xl bg-[#2B2926]/60 border border-white/15 p-3">
+                        {activeSlide.kind === 'image' && (
+                          <div className="flex-1 overflow-auto flex items-center justify-center">
+                            <img
+                              src={activeSlide.url}
+                              alt={activeSlide.name}
+                              style={{ width: `${slideZoom}%`, maxWidth: slideZoom <= 100 ? '100%' : 'none' }}
+                              className="max-h-full object-contain rounded-xl select-none"
+                            />
+                          </div>
+                        )}
+                        {activeSlide.kind === 'pdf' && (
+                          <div className="flex-1 flex flex-col gap-2 min-h-[360px]">
+                            <iframe
+                              title={activeSlide.name}
+                              src={activeSlide.url}
+                              className="w-full flex-1 min-h-[360px] rounded-xl border border-white/20 bg-white"
+                            />
+                            <div className="flex justify-end">
+                              <a
+                                href={activeSlide.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#E8CF96] hover:underline"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.75} />
+                                Open PDF Full View
+                              </a>
+                            </div>
+                          </div>
+                        )}
+                        {activeSlide.kind !== 'image' && activeSlide.kind !== 'pdf' && (
+                          <div className="flex-1 flex flex-col items-center justify-center text-center p-6 space-y-3">
+                            <FileText className="w-10 h-10 text-[#E8CF96]" strokeWidth={1.75} />
+                            <div className="text-sm font-bold text-white">{activeSlide.name}</div>
+                            <p className="text-xs text-[#ECE6D9]/80 max-w-sm">
+                              For instant slide viewing inside the browser stage, select slide images (JPG/PNG) or export your deck as PDF.
+                            </p>
+                            <a
+                              href={activeSlide.url}
+                              download={activeSlide.name}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#BC984E] text-white text-xs font-semibold"
+                            >
+                              <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
+                              Download / Open File
+                            </a>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {slideItems.length > 0 && (
+                      <div className="flex justify-center gap-2.5">
+                        <Btn
+                          size="sm"
+                          variant="outline"
+                          className="!text-white !border-white/25 !bg-white/10 hover:!bg-white/20"
+                          disabled={safeSlideIdx === 0}
+                          onClick={() => {
+                            const nextIdx = Math.max(0, safeSlideIdx - 1);
+                            setSlideIdx(nextIdx);
+                            if (!isStudentUser && !isAdminObserver) {
+                              updateClassroomControls(cls.id, { slideIdx: nextIdx });
+                            }
+                          }}
+                        >
+                          <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          Previous
+                        </Btn>
+                        <Btn
+                          size="sm"
+                          variant="gold"
+                          disabled={safeSlideIdx >= slideItems.length - 1}
+                          onClick={() => {
+                            const nextIdx = Math.min(slideItems.length - 1, safeSlideIdx + 1);
+                            setSlideIdx(nextIdx);
+                            if (!isStudentUser && !isAdminObserver) {
+                              updateClassroomControls(cls.id, { slideIdx: nextIdx });
+                            }
+                          }}
+                        >
+                          Next Slide
+                          <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        </Btn>
+                      </div>
+                    )}
                   </div>
-                  <div className="flex justify-center gap-2.5">
-                    <Btn
-                      size="sm"
-                      variant="outline"
-                      className="!text-white !border-white/25 !bg-white/10 hover:!bg-white/20"
-                      disabled={slideIdx === 0}
-                      onClick={() => {
-                        const nextIdx = Math.max(0, slideIdx - 1);
-                        setSlideIdx(nextIdx);
-                        if (!isStudentUser && !isAdminObserver) {
-                          updateClassroomControls(cls.id, { slideIdx: nextIdx });
-                        }
-                      }}
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
-                      Previous
-                    </Btn>
-                    <Btn
-                      size="sm"
-                      variant="gold"
-                      disabled={slideIdx === SLIDES.length - 1}
-                      onClick={() => {
-                        const nextIdx = Math.min(SLIDES.length - 1, slideIdx + 1);
-                        setSlideIdx(nextIdx);
-                        if (!isStudentUser && !isAdminObserver) {
-                          updateClassroomControls(cls.id, { slideIdx: nextIdx });
-                        }
-                      }}
-                    >
-                      Next Slide
-                      <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    </Btn>
-                  </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* 4. SCREEN SHARING STAGE */}
               {!isStageWhiteboard && !isStageSlides && !isStageKitab && (() => {
-                const remoteTeacher = participants.find((p) => p.role === 'Teacher' && p.uid && p.uid !== fbUid);
+                const remotePresenter =
+                  participants.find(
+                    (p) =>
+                      p.role === 'Teacher' &&
+                      p.uid &&
+                      p.uid !== fbUid &&
+                      Boolean(remoteStreams[p.uid]?.getVideoTracks().length)
+                  ) ||
+                  participants.find(
+                    (p) =>
+                      p.role !== 'Student' &&
+                      p.uid &&
+                      p.uid !== fbUid &&
+                      Boolean(remoteStreams[p.uid]?.getVideoTracks().length)
+                  ) ||
+                  participants.find(
+                    (p) =>
+                      p.uid &&
+                      p.uid !== fbUid &&
+                      Boolean(remoteStreams[p.uid]?.getVideoTracks().length)
+                  );
                 const remoteScreenStream =
-                  remoteTeacher?.uid && remoteStreams[remoteTeacher.uid]?.getVideoTracks().length
-                    ? remoteStreams[remoteTeacher.uid]
+                  remotePresenter?.uid && remoteStreams[remotePresenter.uid]?.getVideoTracks().length
+                    ? remoteStreams[remotePresenter.uid]
                     : null;
                 return (
                   <div className="flex-1 bg-[#33312E] text-[#ECE6D9] flex flex-col items-center justify-center p-6 text-center space-y-4">
                     {screenStream ? (
-                      <div className="w-full max-w-3xl rounded-2xl overflow-hidden border border-[#C3C6BF]/30 bg-[#272522]">
-                        <video ref={screenVideoRef} autoPlay muted playsInline className="w-full max-h-[380px] object-contain" />
+                      <div className="w-full max-w-4xl rounded-2xl overflow-hidden border border-[#C3C6BF]/30 bg-[#272522] aspect-video">
+                        <StreamVideoTile
+                          stream={screenStream}
+                          muted
+                          className="w-full h-full object-contain"
+                        />
                       </div>
                     ) : isStageScreen && remoteScreenStream ? (
-                      <div className="w-full max-w-3xl rounded-2xl overflow-hidden border border-[#C3C6BF]/30 bg-[#272522] relative aspect-video">
-                        <StreamVideoTile stream={remoteScreenStream} muted className="w-full h-full object-contain" />
+                      <div className="w-full max-w-4xl rounded-2xl overflow-hidden border border-[#C3C6BF]/30 bg-[#272522] relative aspect-video">
+                        <StreamVideoTile
+                          stream={remoteScreenStream}
+                          muted
+                          className="w-full h-full object-contain"
+                        />
                       </div>
                     ) : (
                       <div className="w-14 h-14 rounded-2xl bg-brand-600/40 flex items-center justify-center border border-[#BC984E]/45">
@@ -1526,9 +2027,18 @@ export const VirtualClassroom: React.FC = () => {
                         )}
                       </div>
                     )}
-                    <h3 className="text-lg font-bold text-white">{isStageScreen ? `Screen Share: ${activeShareSource || 'Live Presentation'}` : `${mode} Active`}</h3>
+                    <h3 className="text-lg font-bold text-white">
+                      {isStageScreen
+                        ? `Screen Share: ${
+                            activeShareSource ||
+                            (remotePresenter ? `${remotePresenter.name}'s Screen` : 'Live Presentation')
+                          }`
+                        : `${mode} Active`}
+                    </h3>
                     <p className="text-xs text-[#C3C6BF] max-w-md">
-                      Switch cleanly between Whiteboard, Kitab Reader, Slides, or Screen Sharing from the control bar below.
+                      {isStageScreen && !screenStream && !remoteScreenStream
+                        ? 'Waiting for presenter screen stream to connect...'
+                        : 'Switch cleanly between Whiteboard, Kitab Reader, Slides, or Screen Sharing from the control bar below.'}
                     </p>
                     {(activeShareSource || screenStream) && !isStudentUser && (
                       <Btn
@@ -1726,18 +2236,48 @@ export const VirtualClassroom: React.FC = () => {
               <button
                 key={src}
                 onClick={async () => {
-                  setActiveShareSource(src);
-                  setStageModeSynced('Screen Sharing');
                   setScreenShareOpen(false);
-                  if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getDisplayMedia) {
-                    try {
-                      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-                      setScreenStream(stream);
-                    } catch {
-                      // Fallback to preview mode
-                    }
+                  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getDisplayMedia) {
+                    addToast('Screen sharing is not supported in this browser.');
+                    return;
                   }
-                  addToast(`Screen sharing started: ${src}`);
+                  try {
+                    const stream = await navigator.mediaDevices.getDisplayMedia({
+                      video: {
+                        width: { ideal: 1920 },
+                        height: { ideal: 1080 },
+                        frameRate: { ideal: 24 },
+                      },
+                      audio: false,
+                    });
+                    screenStream?.getTracks().forEach((tr) => tr.stop());
+                    const videoTrack = stream.getVideoTracks()[0];
+                    if (videoTrack) {
+                      videoTrack.onended = () => {
+                        setScreenStream((cur) => {
+                          if (cur === stream) {
+                            setActiveShareSource(null);
+                            setStageModeSynced('Whiteboard');
+                            return null;
+                          }
+                          return cur;
+                        });
+                      };
+                    }
+                    setScreenStream(stream);
+                    setActiveShareSource(src);
+                    setStageModeSynced('Screen Sharing');
+                    addToast(`Screen sharing started: ${src}`);
+                  } catch (err) {
+                    const blocked =
+                      err instanceof Error &&
+                      (err.name === 'NotAllowedError' || err.name === 'SecurityError');
+                    addToast(
+                      blocked
+                        ? 'Screen share was cancelled or blocked by browser permissions.'
+                        : 'Unable to start screen capture right now.'
+                    );
+                  }
                 }}
                 className="p-4 rounded-xl border border-[#C3C6BF] dark:border-[#4D4A45] hover:border-brand-600 font-semibold space-y-2 flex flex-col items-center transition"
               >
@@ -1753,24 +2293,58 @@ export const VirtualClassroom: React.FC = () => {
         <div className="space-y-4 text-xs">
           <div>
             <label className="font-bold block mb-1">Microphone</label>
-            <select className="w-full p-2.5 rounded-xl border border-[#C3C6BF] dark:bg-[#3D3A36] dark:border-[#524E49]">
-              <option>Studio USB Mic (Default)</option>
-              <option>Built-in Array Mic</option>
+            <select
+              value={selectedAudioDeviceId}
+              onChange={(e) => setSelectedAudioDeviceId(e.target.value)}
+              className="w-full p-2.5 rounded-xl border border-[#C3C6BF] dark:bg-[#3D3A36] dark:border-[#524E49]"
+            >
+              <option value="">System Default Microphone</option>
+              {audioDevices.map((d, idx) => (
+                <option key={d.deviceId || idx} value={d.deviceId}>
+                  {d.label || `Microphone ${idx + 1}`}
+                </option>
+              ))}
             </select>
           </div>
           <div>
             <label className="font-bold block mb-1">Camera</label>
-            <select className="w-full p-2.5 rounded-xl border border-[#C3C6BF] dark:bg-[#3D3A36] dark:border-[#524E49]">
-              <option>HD Webcam (1080p)</option>
+            <select
+              value={selectedVideoDeviceId}
+              onChange={(e) => setSelectedVideoDeviceId(e.target.value)}
+              className="w-full p-2.5 rounded-xl border border-[#C3C6BF] dark:bg-[#3D3A36] dark:border-[#524E49]"
+            >
+              <option value="">System Default Camera</option>
+              {videoDevices.map((d, idx) => (
+                <option key={d.deviceId || idx} value={d.deviceId}>
+                  {d.label || `Camera ${idx + 1}`}
+                </option>
+              ))}
             </select>
           </div>
-          <div>
-            <label className="font-bold block mb-1">Speaker</label>
-            <select className="w-full p-2.5 rounded-xl border border-[#C3C6BF] dark:bg-[#3D3A36] dark:border-[#524E49]">
-              <option>Headphones (Echo Cancellation)</option>
-            </select>
+          <div className="p-2.5 rounded-xl bg-[#F5F2EB] dark:bg-[#3D3A36] border border-[#C3C6BF]/70 dark:border-[#524E49] text-[11px] flex items-center justify-between">
+            <span>
+              Mic: <strong>{mediaStatus.micReady ? 'Connected' : mediaStatus.micError || 'Initializing...'}</strong> · Peers Connected: <strong>{mediaStatus.connectedPeerCount}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setMicRetryToken((n) => n + 1);
+                setAudioUnlockSignal((n) => n + 1);
+                setAudioBlocked(false);
+              }}
+              className="text-brand-700 dark:text-[#E7CF9B] font-bold hover:underline"
+            >
+              Reconnect Audio
+            </button>
           </div>
-          <Btn className="w-full" onClick={() => setDeviceModal(false)}>
+          <Btn
+            className="w-full"
+            onClick={() => {
+              setAudioUnlockSignal((n) => n + 1);
+              setAudioBlocked(false);
+              setDeviceModal(false);
+            }}
+          >
             Apply Device Settings
           </Btn>
         </div>

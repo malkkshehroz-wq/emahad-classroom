@@ -71,7 +71,8 @@ export const TeacherPortal: React.FC = () => {
   const [selectedPeerUid, setSelectedPeerUid] = useState<string>('');
   const [msgText, setMsgText] = useState('');
   const [sendingMsg, setSendingMsg] = useState(false);
-  const [materials, setMaterials] = useState(['Tafsir_Al_Jalalayn_Notes.pdf', 'Hidayatun_Nahw_Irab_Slides.pptx']);
+  const [materials, setMaterials] = useState<{ id: string; name: string; size: string; type: string; url: string }[]>([]);
+  const materialInputRef = React.useRef<HTMLInputElement | null>(null);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [gradeDrafts, setGradeDrafts] = useState<Record<string, { score: string; feedback: string }>>({});
   const [profileForm, setProfileForm] = useState({ name: me.name, tz: me.tz, city: me.city, country: me.country, bio: me.bio });
@@ -547,28 +548,72 @@ export const TeacherPortal: React.FC = () => {
               )}
             </div>
             <div className="bg-white dark:bg-stone-900 p-5 rounded-2xl border border-stone-200 dark:border-stone-800 space-y-3">
-              <div className="flex justify-between items-center">
-                <h3 className="font-bold text-sm">Uploaded Lesson PDFs & Slides</h3>
-                <Btn
-                  size="sm"
-                  onClick={() => {
-                    setMaterials((p) => [...p, `Alimiyyah_Kitab_Handout_${p.length + 1}.pdf`]);
-                    addToast('Material uploaded');
+              <div className="flex flex-wrap justify-between items-center gap-2">
+                <div>
+                  <h3 className="font-bold text-sm">Course Books & Lesson Files</h3>
+                  <p className="text-[11px] text-stone-500">Choose PDFs, images, or slides from your gallery or computer.</p>
+                </div>
+                <input
+                  ref={materialInputRef}
+                  type="file"
+                  multiple
+                  accept="image/*,.pdf,.ppt,.pptx,.doc,.docx,.txt"
+                  className="hidden"
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files || []);
+                    if (files.length === 0) return;
+                    const added = files.map((file, idx) => ({
+                      id: `mat-${Date.now()}-${idx}`,
+                      name: file.name,
+                      size: file.size >= 1024 * 1024 ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`,
+                      type: file.type.includes('pdf') ? 'PDF' : file.type.startsWith('image/') ? 'Image' : 'Document',
+                      url: URL.createObjectURL(file),
+                    }));
+                    setMaterials((prev) => [...prev, ...added]);
+                    addToast(`Added ${added.length} file(s) from device`);
+                    e.target.value = '';
                   }}
-                >
+                />
+                <Btn size="sm" onClick={() => materialInputRef.current?.click()}>
                   <Plus className="w-3.5 h-3.5" />
-                  Upload Material
+                  Choose from Gallery / Computer
                 </Btn>
               </div>
-              {materials.map((m) => (
-                <div key={m} className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 text-xs flex justify-between items-center">
-                  <span className="inline-flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-brand-700 dark:text-brand-300" />
-                    {m}
-                  </span>
-                  <Badge variant="camel">Synced to Classroom</Badge>
+              {materials.length === 0 ? (
+                <div className="p-4 rounded-xl bg-stone-50 dark:bg-stone-800/70 border border-dashed border-stone-300 dark:border-stone-700 text-xs text-stone-500 text-center">
+                  No files selected yet. Upload books or slides from your gallery or computer when preparing a lesson.
                 </div>
-              ))}
+              ) : (
+                materials.map((m) => (
+                  <div key={m.id} className="p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 text-xs flex justify-between items-center gap-2">
+                    <span className="inline-flex items-center gap-2 min-w-0">
+                      <FileText className="w-4 h-4 text-brand-700 dark:text-brand-300 shrink-0" />
+                      <span className="truncate font-medium">{m.name}</span>
+                      <span className="text-[10px] text-stone-500 shrink-0">({m.type} · {m.size})</span>
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <a
+                        href={m.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-brand-700 dark:text-brand-300 font-semibold hover:underline"
+                      >
+                        Open
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          URL.revokeObjectURL(m.url);
+                          setMaterials((prev) => prev.filter((x) => x.id !== m.id));
+                        }}
+                        className="text-[#B83B3E] hover:underline font-semibold"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         )}

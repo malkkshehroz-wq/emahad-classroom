@@ -165,8 +165,8 @@ export const INITIAL_IDENTITY_CONFIG: IdentityGovernanceConfig = {
   },
   idDigitPadding: 4,
   nextSequenceByPrefix: {
-    TCH: 11,
-    STU: 21,
+    TCH: 2,
+    STU: 2,
   },
   maxLoginAttempts: 5,
   lockoutMinutes: 15,
@@ -192,11 +192,8 @@ export const INITIAL_MEMBER_CLOUD_SEEDS: {
   username: string;
   initialPass: string;
 }[] = [
-  { role: 'manager', academyId: 'mgr.hassan', username: 'mgr.hassan', initialPass: 'Manager@2026!' },
-  { role: 'manager', academyId: 'mgr.nadia', username: 'mgr.nadia', initialPass: 'Manager@2026!' },
-  { role: 'teacher', academyId: 'TCH-0001', username: 'abdullah.mansoor', initialPass: 'Scholar@2026!' },
-  { role: 'teacher', academyId: 'TCH-0006', username: 'hamza.sindi', initialPass: 'Temp#Hamza6' },
-  { role: 'student', academyId: 'STU-0001', username: 'zayd.omar', initialPass: 'Student@2026!' },
+  { role: 'teacher', academyId: 'TCH-0001', username: 'ahsan', initialPass: 'Scholar@2026!' },
+  { role: 'student', academyId: 'STU-0001', username: 'bilal.ahmed', initialPass: 'Student@2026!' },
 ];
 
 export function getPresetInitialPassword(
@@ -213,79 +210,26 @@ export function getPresetInitialPassword(
   );
   if (explicitSeed) return explicitSeed.initialPass;
 
-  if (acc.role === 'manager' && (idLower === 'acc-mgr-1' || idLower === 'acc-mgr-2')) {
-    return 'Manager@2026!';
+  if (acc.role === 'teacher' && (idLower === 'acc-t1' || academyUpper === 'TCH-0001' || userLower === 'ahsan')) {
+    return 'Scholar@2026!';
   }
-  if (acc.role === 'teacher') {
-    if (idLower === 'acc-t6' || academyUpper === 'TCH-0006' || userLower === 'hamza.sindi') {
-      return 'Temp#Hamza6';
-    }
-    if (/^acc-t([1-9]|10)$/.test(idLower) || /^TCH-00(0[1-9]|10)$/.test(academyUpper)) {
-      return 'Scholar@2026!';
-    }
-  }
-  if (acc.role === 'student') {
-    if (/^acc-s([1-9]|1\d|20)$/.test(idLower) || /^STU-00(0[1-9]|1\d|20)$/.test(academyUpper)) {
-      return 'Student@2026!';
-    }
+  if (acc.role === 'student' && (idLower === 'acc-s1' || academyUpper === 'STU-0001' || userLower === 'bilal.ahmed')) {
+    return 'Student@2026!';
   }
   return null;
 }
 
 export function buildInitialAccounts(teachers: Teacher[], students: Student[]): AcademyAccount[] {
-  const coreAccounts: AcademyAccount[] = [
-    {
-      id: 'acc-mgr-1',
-      academyId: 'Manager-1',
-      username: 'mgr.hassan',
-      virtualEmail: 'mgr.hassan@emahad.edu',
-      role: 'manager',
-      name: 'Hassan Raza (Manager)',
-      phone: '+92 300 412 9001',
-      status: 'Active',
-      mustChangePassword: false,
-      ...seedCredential('mgr1', 'Manager@2026!'),
-      failedAttempts: 0,
-      lastLoginAt: '2026-12-01 19:22 UTC',
-      lastLoginIp: '39.48.101.45',
-      createdAt: '2026-01-15',
-    },
-    {
-      id: 'acc-mgr-2',
-      academyId: 'Manager-2',
-      username: 'mgr.nadia',
-      virtualEmail: 'mgr.nadia@emahad.edu',
-      role: 'manager',
-      name: 'Nadia Siddiqa (Manager)',
-      phone: '+44 7700 900321',
-      status: 'Active',
-      mustChangePassword: false,
-      ...seedCredential('mgr2', 'Manager@2026!'),
-      failedAttempts: 0,
-      lastLoginAt: '2026-12-01 14:10 UTC',
-      lastLoginIp: '82.14.90.18',
-      createdAt: '2026-02-02',
-    },
-  ];
-
-  const teacherUsernames = [
-    'abdullah.mansoor',
-    'maryam.yusuf',
-    'tariq.harbi',
-    'bilal.qureshi',
-    'fatima.zahra',
-    'hamza.sindi',
-    'aisha.siddiqui',
-    'yusuf.ghazali',
-    'usman.farooq',
-    'khadijah.noor',
-  ];
-
   const teacherAccounts: AcademyAccount[] = teachers.map((t, i) => {
     const seq = i + 1;
-    const uname = teacherUsernames[i] || `teacher.${seq}`;
-    const isFirstLoginDemo = t.id === 't6';
-    const demoPass = isFirstLoginDemo ? 'Temp#Hamza6' : 'Scholar@2026!';
+    const uname =
+      t.id === 't1'
+        ? 'ahsan'
+        : t.name
+            .toLowerCase()
+            .replace(/[^a-z\s]/g, '')
+            .trim()
+            .replace(/\s+/g, '.') || `teacher.${seq}`;
     return {
       id: `acc-${t.id}`,
       academyId: formatAcademyId('TCH', seq, 4),
@@ -296,31 +240,30 @@ export function buildInitialAccounts(teachers: Teacher[], students: Student[]): 
       name: t.name,
       phone: t.phone,
       profileId: t.id,
-      status: t.status === 'Suspended' ? 'Suspended' : isFirstLoginDemo ? 'Pending Activation' : 'Active',
-      mustChangePassword: isFirstLoginDemo,
-      ...seedCredential(`t${seq}`, demoPass),
+      status: t.status === 'Suspended' ? 'Suspended' : 'Active',
+      mustChangePassword: false,
+      ...seedCredential(`t${seq}`, 'Scholar@2026!'),
       failedAttempts: 0,
-      lastLoginAt: isFirstLoginDemo ? undefined : '2026-12-02 07:50 UTC',
-      lastLoginIp: isFirstLoginDemo ? undefined : `172.16.${10 + i}.${24 + i}`,
-      createdAt: '2026-02-01',
+      createdAt: '2026-12-01',
     };
   });
 
   const studentAccounts: AcademyAccount[] = students.map((s, i) => {
     const seq = i + 1;
     const uname =
-      i === 0
-        ? 'zayd.omar'
+      s.id === 's1'
+        ? 'bilal.ahmed'
         : s.name
             .toLowerCase()
             .replace(/[^a-z\s]/g, '')
             .trim()
-            .replace(/\s+/g, '.');
+            .replace(/\s+/g, '.') || `student.${seq}`;
     return {
       id: `acc-${s.id}`,
       academyId: formatAcademyId('STU', seq, 4),
       username: uname,
       virtualEmail: `${uname}@emahad.edu`,
+      personalEmail: s.email,
       role: 'student',
       name: s.name,
       phone: s.phone,
@@ -329,13 +272,11 @@ export function buildInitialAccounts(teachers: Teacher[], students: Student[]): 
       mustChangePassword: false,
       ...seedCredential(`s${seq}`, 'Student@2026!'),
       failedAttempts: 0,
-      lastLoginAt: i < 6 ? '2026-12-02 10:05 UTC' : '2026-11-30 16:40 UTC',
-      lastLoginIp: `104.22.${12 + i}.${50 + i}`,
       createdAt: s.joined,
     };
   });
 
-  return [...coreAccounts, ...teacherAccounts, ...studentAccounts];
+  return [...teacherAccounts, ...studentAccounts];
 }
 
 export const INITIAL_SECURITY_LOGS: LoginSecurityLog[] = [
@@ -347,62 +288,10 @@ export const INITIAL_SECURITY_LOGS: LoginSecurityLog[] = [
     role: 'admin',
     eventType: 'LOGIN_SUCCESS',
     status: 'Success',
-    detail: 'Authenticated via connected Admin Gmail',
-    ipAddress: '185.44.12.91',
-    device: 'Chrome 131 · Desktop',
-    timestamp: '2026-12-02 09:40:12 UTC',
-  },
-  {
-    id: 'log-2',
-    academyId: 'TCH-0006',
-    username: 'hamza.sindi',
-    actorName: 'Shaykh Hamza Al-Sindi',
-    role: 'teacher',
-    eventType: 'TEMP_PASSWORD_ISSUED',
-    status: 'Warning',
-    detail: 'Temporary password issued by Admin; first-login reset enforced',
-    ipAddress: '185.44.12.91',
-    device: 'Admin Console',
-    timestamp: '2026-12-02 09:12:44 UTC',
-  },
-  {
-    id: 'log-3',
-    academyId: 'TCH-0001',
-    username: 'abdullah.mansoor',
-    actorName: 'Shaykh Dr. Abdullah Al-Mansoor',
-    role: 'teacher',
-    eventType: 'LOGIN_SUCCESS',
-    status: 'Success',
-    detail: 'Authenticated via Username (abdullah.mansoor)',
-    ipAddress: '172.16.10.24',
-    device: 'Safari · macOS',
-    timestamp: '2026-12-02 07:50:08 UTC',
-  },
-  {
-    id: 'log-4',
-    academyId: 'STU-0013',
-    username: 'daniyal.raza',
-    actorName: 'Daniyal Raza',
-    role: 'student',
-    eventType: 'LOGIN_FAILED',
-    status: 'Blocked',
-    detail: 'Blocked login attempt — account status is Suspended',
-    ipAddress: '104.22.24.62',
-    device: 'Mobile Safari · iOS',
-    timestamp: '2026-12-01 21:18:30 UTC',
-  },
-  {
-    id: 'log-5',
-    academyId: 'STU-0001',
-    username: 'zayd.omar',
-    actorName: 'Zayd Ibn Omar',
-    role: 'student',
-    eventType: 'PASSWORD_CHANGED',
-    status: 'Success',
-    detail: 'User updated account password successfully',
-    ipAddress: '104.22.12.50',
-    device: 'Edge · Windows',
-    timestamp: '2026-12-01 18:04:19 UTC',
+    detail: 'Initialized clean starter setup with Teacher Ahsan',
+    ipAddress: '127.0.0.1',
+    device: 'Web Console',
+    timestamp: '2026-12-08 09:00:00 UTC',
   },
 ];
 

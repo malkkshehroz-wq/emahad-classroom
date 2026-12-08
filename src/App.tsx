@@ -61,6 +61,7 @@ import {
 } from './lib/firebaseCatalogSync';
 import {
   deleteLiveNotificationFromFirestore,
+  ensureClassTeacherUidsInFirestore,
   joinClassRosterInFirestore,
   loadStep5ClassroomFromFirestore,
   saveAttendanceRecordToFirestore,
@@ -86,6 +87,10 @@ import {
   loadPublicSiteSettingsFromFirestore,
   savePublicSiteSettingsToFirestore,
 } from './lib/firebaseSiteSync';
+import {
+  cleanupDemoSeedDataInFirestore,
+  hasSeededDemoDataInCloud,
+} from './lib/firebaseDemoCleanup';
 import { AdminPanel } from './components/AdminPanel';
 import { CredentialSlipModal, REMEMBERED_ID_KEY } from './components/AuthPortal';
 import { PublicSite } from './components/PublicSite';
@@ -214,7 +219,7 @@ export default function App() {
   const [siteConfig, setSiteConfig] = useState(INITIAL_SITE_CONFIG);
   const [inquiries, setInquiries] = useState(INITIAL_INQUIRIES);
   const [enrollDrawerOpen, setEnrollDrawerOpen] = useState(false);
-  const [enrollProgramId, setEnrollProgramId] = useState(INITIAL_PROGRAMS[0]?.id || 'prog-alim');
+  const [enrollProgramId, setEnrollProgramId] = useState(INITIAL_PROGRAMS[0]?.id || 'prog-1');
   const [assignments, setAssignments] = useState(INITIAL_ASSIGNMENTS);
   const [certificates, setCertificates] = useState<Certificate[]>(INITIAL_CERTIFICATES);
   const [payments] = useState(INITIAL_PAYMENTS);
@@ -223,7 +228,7 @@ export default function App() {
   const [selectedTeacherId, setSelectedTeacherId] = useState('t1');
   const [activeClassId, setActiveClassId] = useState('cl1');
   const [classroomReturnPortal, setClassroomReturnPortal] = useState<PortalMode>('student');
-  const [enrolledIds, setEnrolledIds] = useState(['c1', 'c3']);
+  const [enrolledIds, setEnrolledIds] = useState(['c1']);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
@@ -645,7 +650,157 @@ export default function App() {
 
   const syncStep2FromCloud = async () => {
     if (!isCloudAdminActive()) return;
-    const cloud = await loadStep2AuthStateFromFirestore();
+    const [cloud, profilesCloud, catalogCloud] = await Promise.all([
+      loadStep2AuthStateFromFirestore(),
+      loadStep3ProfilesFromFirestore(true),
+      loadStep4CatalogFromFirestore(true),
+    ]);
+
+    if (
+      hasSeededDemoDataInCloud(
+        cloud.accounts,
+        profilesCloud.teachers,
+        profilesCloud.students,
+        catalogCloud.courses
+      )
+    ) {
+      const [classroomCloud, academicsCloud, publicSiteCloud] = await Promise.all([
+        loadStep5ClassroomFromFirestore(true),
+        loadStep6AcademicsFromFirestore(true),
+        loadPublicSiteSettingsFromFirestore(),
+      ]);
+      const freshAccounts = buildInitialAccounts(INITIAL_TEACHERS, INITIAL_STUDENTS);
+      const cleanupRes = await cleanupDemoSeedDataInFirestore({
+        existingAccounts: cloud.accounts,
+        existingTeachers: profilesCloud.teachers,
+        existingStudents: profilesCloud.students,
+        existingCourses: catalogCloud.courses,
+        existingClasses: classroomCloud.classes,
+        existingPrograms: catalogCloud.programs,
+        existingInquiries: catalogCloud.inquiries,
+        existingAssignments: academicsCloud.assignments,
+        existingCertificates: academicsCloud.certificates,
+        existingAttendanceRecords: classroomCloud.attendanceRecords,
+        existingLiveNotifications: classroomCloud.liveNotifications,
+        starterTeacher: INITIAL_TEACHERS[0],
+        starterStudent: INITIAL_STUDENTS[0],
+        starterCourse: INITIAL_COURSES[0],
+        starterClass: INITIAL_CLASSES[0],
+        starterProgram: INITIAL_PROGRAMS[0],
+        starterAccounts: freshAccounts,
+      });
+
+      const resolvedSiteConfig = publicSiteCloud?.siteConfig || INITIAL_SITE_CONFIG;
+      const resolvedHeroBanner = publicSiteCloud?.heroBanner || heroBannerRef.current;
+      const resolvedColorTheme = publicSiteCloud?.activeColorTheme || colorThemeRef.current;
+
+      await Promise.all([
+        saveAcademyConfigToFirestore({
+          academyName: resolvedSiteConfig.academyName,
+          academyDomain: INITIAL_IDENTITY_CONFIG.academyDomain,
+          activeColorTheme: resolvedColorTheme,
+          allowStudentSelfEnrollment: INITIAL_IDENTITY_CONFIG.allowStudentSelfEnrollment,
+          nextTeacherSeq: cleanupRes.nextTeacherSeq,
+          nextStudentSeq: cleanupRes.nextStudentSeq,
+          adminUid: auth.currentUser?.uid,
+          adminEmail: getConfiguredAdminGmail(),
+        }),
+        ...(publicSiteCloud
+          ? []
+          : [
+              savePublicSiteSettingsToFirestore(
+                resolvedSiteConfig,
+                resolvedHeroBanner,
+                resolvedColorTheme
+              ),
+            ]),
+      ]);
+
+      accountsRef.current = cleanupRes.accounts;
+      setAccounts(cleanupRes.accounts);
+      teachersRef.current = cleanupRes.teachers;
+      setTeachers(cleanupRes.teachers);
+      studentsRef.current = cleanupRes.students;
+      setStudents(cleanupRes.students);
+      coursesRef.current = cleanupRes.courses;
+      setCourses(cleanupRes.courses);
+      classesRef.current = cleanupRes.classes;
+      setClasses(cleanupRes.classes);
+      programsRef.current = cleanupRes.programs;
+      setPrograms(cleanupRes.programs);
+      attendanceRecordsRef.current = cleanupRes.attendanceRecords;
+      setAttendanceRecords(cleanupRes.attendanceRecords);
+      liveNotificationsRef.current = cleanupRes.liveNotifications;
+      setLiveNotifications(cleanupRes.liveNotifications);
+      assignmentsRef.current = cleanupRes.assignments;
+      setAssignments(cleanupRes.assignments);
+      certificatesRef.current = cleanupRes.certificates;
+      setCertificates(cleanupRes.certificates);
+      inquiriesRef.current = cleanupRes.inquiries;
+      setInquiries(cleanupRes.inquiries);
+      siteConfigRef.current = resolvedSiteConfig;
+      setSiteConfig(resolvedSiteConfig);
+      heroBannerRef.current = resolvedHeroBanner;
+      setHeroBanner(resolvedHeroBanner);
+      colorThemeRef.current = resolvedColorTheme;
+      setColorTheme(resolvedColorTheme);
+      if (profilesCloud.roleAccess) {
+        roleAccessRef.current = profilesCloud.roleAccess;
+        setRoleAccess(profilesCloud.roleAccess);
+      }
+      if (profilesCloud.userAccessOverrides) {
+        userAccessOverridesRef.current = profilesCloud.userAccessOverrides;
+        setUserAccessOverrides(profilesCloud.userAccessOverrides);
+      }
+      if (typeof profilesCloud.managerPortalEnabled === 'boolean') {
+        managerPortalEnabledRef.current = profilesCloud.managerPortalEnabled;
+        setManagerPortalEnabled(profilesCloud.managerPortalEnabled);
+      }
+      if (cloud.securityLogs.length > 0) {
+        setSecurityLogs(cloud.securityLogs);
+      }
+      setIdentityConfig((prev) => ({
+        ...prev,
+        nextSequenceByPrefix: {
+          ...prev.nextSequenceByPrefix,
+          TCH: cleanupRes.nextTeacherSeq,
+          STU: cleanupRes.nextStudentSeq,
+        },
+      }));
+      if (auth.currentUser?.uid) setAdminCloudUid(auth.currentUser.uid);
+
+      const keptMsg =
+        cleanupRes.preservedStudentsCount > 0
+          ? `Demo data removed — kept Teacher Ahsan and ${cleanupRes.preservedStudentsCount} real student(s).`
+          : 'Demo data removed — clean Teacher Ahsan starter setup saved.';
+      addToast(keptMsg);
+
+      if (!presetAutoSyncRunningRef.current && isCloudAdminActive()) {
+        const unlinkedPresets = cleanupRes.accountsToProvision.filter((acc) =>
+          Boolean(getPresetInitialPassword(acc))
+        );
+        if (unlinkedPresets.length > 0) {
+          presetAutoSyncRunningRef.current = true;
+          void (async () => {
+            try {
+              for (const acc of unlinkedPresets) {
+                if (!isCloudAdminActive()) break;
+                const presetPass = getPresetInitialPassword(acc);
+                if (!presetPass) continue;
+                const res = await provisionAccountAuthAndLink(acc, presetPass, false, true);
+                if (!res.ok && res.errorCode === 'auth/operation-not-allowed') {
+                  break;
+                }
+              }
+            } finally {
+              presetAutoSyncRunningRef.current = false;
+            }
+          })();
+        }
+      }
+      return;
+    }
+
     if (cloud.empty) {
       await seedInitialStep2ToFirestore(accountsRef.current, securityLogs);
       await saveAcademyConfigToFirestore({
@@ -653,8 +808,8 @@ export default function App() {
         academyDomain: identityConfig.academyDomain,
         activeColorTheme: colorTheme,
         allowStudentSelfEnrollment: identityConfig.allowStudentSelfEnrollment,
-        nextTeacherSeq: identityConfig.nextSequenceByPrefix.TCH || 11,
-        nextStudentSeq: identityConfig.nextSequenceByPrefix.STU || 21,
+        nextTeacherSeq: identityConfig.nextSequenceByPrefix.TCH || 2,
+        nextStudentSeq: identityConfig.nextSequenceByPrefix.STU || 2,
         adminUid: auth.currentUser?.uid,
         adminEmail: getConfiguredAdminGmail(),
       });
@@ -708,8 +863,8 @@ export default function App() {
               typeof cfg?.allowStudentSelfEnrollment === 'boolean'
                 ? cfg.allowStudentSelfEnrollment
                 : identityConfig.allowStudentSelfEnrollment,
-            nextTeacherSeq: cfg?.nextTeacherSeq || identityConfig.nextSequenceByPrefix.TCH || 11,
-            nextStudentSeq: cfg?.nextStudentSeq || identityConfig.nextSequenceByPrefix.STU || 21,
+            nextTeacherSeq: cfg?.nextTeacherSeq || identityConfig.nextSequenceByPrefix.TCH || 2,
+            nextStudentSeq: cfg?.nextStudentSeq || identityConfig.nextSequenceByPrefix.STU || 2,
             adminUid: auth.currentUser.uid,
             adminEmail: cfg?.adminEmail || getConfiguredAdminGmail(),
           });
@@ -717,7 +872,6 @@ export default function App() {
       }
     }
 
-    const profilesCloud = await loadStep3ProfilesFromFirestore(true);
     if (profilesCloud.empty) {
       await seedInitialStep3ToFirestore(
         teachersRef.current,
@@ -749,7 +903,6 @@ export default function App() {
       }
     }
 
-    const catalogCloud = await loadStep4CatalogFromFirestore(true);
     if (catalogCloud.programsEmpty || catalogCloud.coursesEmpty || catalogCloud.inquiriesEmpty) {
       await seedInitialStep4ToFirestore(
         programsRef.current,
@@ -775,6 +928,13 @@ export default function App() {
       setInquiries(catalogCloud.inquiries);
     }
 
+    const teacherUidMap: Record<string, string> = {};
+    teachersRef.current.forEach((tr) => {
+      if (tr.firebaseUid) {
+        teacherUidMap[tr.id] = tr.firebaseUid;
+      }
+    });
+
     const classroomCloud = await loadStep5ClassroomFromFirestore(true);
     if (classroomCloud.classesEmpty) {
       await seedInitialStep5ToFirestore(
@@ -785,11 +945,13 @@ export default function App() {
           seedClasses: classroomCloud.classesEmpty,
           seedAttendance: classroomCloud.attendanceEmpty,
           seedNotifications: classroomCloud.notificationsEmpty,
+          teacherUidByTeacherId: teacherUidMap,
         }
       );
     } else {
       classesRef.current = classroomCloud.classes;
       setClasses(classroomCloud.classes);
+      void ensureClassTeacherUidsInFirestore(teacherUidMap);
       if (!classroomCloud.attendanceEmpty) {
         attendanceRecordsRef.current = classroomCloud.attendanceRecords;
         setAttendanceRecords(classroomCloud.attendanceRecords);
@@ -1397,7 +1559,7 @@ export default function App() {
           }
         }
       }
-      if (oldUid && oldUid !== res.uid) {
+      if (res.uid && oldUid !== res.uid) {
         for (const cls of classesRef.current) {
           if (cls.teacherId === linkedAcc.profileId) {
             await saveLiveClassToFirestore(cls, res.uid);
@@ -1424,7 +1586,7 @@ export default function App() {
         setStudents((prev) => prev.map((st) => (st.id === updatedStudent.id ? updatedStudent : st)));
         await saveStudentToFirestore(updatedStudent);
       }
-      if (oldUid && oldUid !== res.uid) {
+      if (res.uid && oldUid !== res.uid) {
         for (const asg of assignmentsRef.current) {
           if (asg.studentId === linkedAcc.profileId) {
             await saveAssignmentToFirestore(asg, { studentUid: res.uid });
@@ -2076,9 +2238,9 @@ export default function App() {
 
     if (usesSequentialId) {
       const nextTeacherSeq =
-        prefix === 'TCH' ? seq + 1 : identityConfig.nextSequenceByPrefix.TCH || 11;
+        prefix === 'TCH' ? seq + 1 : identityConfig.nextSequenceByPrefix.TCH || 2;
       const nextStudentSeq =
-        prefix === 'STU' ? seq + 1 : identityConfig.nextSequenceByPrefix.STU || 21;
+        prefix === 'STU' ? seq + 1 : identityConfig.nextSequenceByPrefix.STU || 2;
       setIdentityConfig((prev) => ({
         ...prev,
         nextSequenceByPrefix: {
@@ -2772,8 +2934,8 @@ export default function App() {
           academyDomain: identityConfigRef.current.academyDomain,
           activeColorTheme: colorThemeRef.current,
           allowStudentSelfEnrollment: identityConfigRef.current.allowStudentSelfEnrollment,
-          nextTeacherSeq: identityConfigRef.current.nextSequenceByPrefix.TCH || 11,
-          nextStudentSeq: identityConfigRef.current.nextSequenceByPrefix.STU || 21,
+          nextTeacherSeq: identityConfigRef.current.nextSequenceByPrefix.TCH || 2,
+          nextStudentSeq: identityConfigRef.current.nextSequenceByPrefix.STU || 2,
           adminUid: auth.currentUser?.uid,
           adminEmail: normalized,
         });
@@ -2931,8 +3093,8 @@ export default function App() {
           academyDomain: identityConfig.academyDomain,
           activeColorTheme: colorThemeRef.current,
           allowStudentSelfEnrollment: identityConfig.allowStudentSelfEnrollment,
-          nextTeacherSeq: identityConfig.nextSequenceByPrefix.TCH || 11,
-          nextStudentSeq: identityConfig.nextSequenceByPrefix.STU || 21,
+          nextTeacherSeq: identityConfig.nextSequenceByPrefix.TCH || 2,
+          nextStudentSeq: identityConfig.nextSequenceByPrefix.STU || 2,
           adminEmail: getConfiguredAdminGmail(),
         }),
         savePublicSiteSettingsToFirestore(

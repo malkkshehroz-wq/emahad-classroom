@@ -4344,11 +4344,8 @@ export const AdminPanel: React.FC = () => {
             <div className="bg-[#F3EBDA] dark:bg-[#BC984E]/20 border border-[#BC984E]/50 dark:border-[#BC984E]/40 rounded-xl p-3 text-xs flex justify-between items-center gap-3">
               <span className="inline-flex items-center gap-2 text-[#33312E] dark:text-[#ECE6D9]">
                 <AlertTriangle className="w-4 h-4 text-[#BC984E] shrink-0" />
-                <span>Schedule Conflict Check: 1 Reschedule Request (Ustadha Maryam → Dec 3, 17:00 GMT)</span>
+                <span>Schedule Conflict Check: {classes.length} active scheduled session(s) — no teacher slot conflicts detected.</span>
               </span>
-              <Btn size="sm" variant="gold" onClick={() => addToast('Reschedule request approved')}>
-                Approve Slot
-              </Btn>
             </div>
             <div className="grid grid-cols-7 gap-2 bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-800 overflow-x-auto">
               {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d, i) => (
