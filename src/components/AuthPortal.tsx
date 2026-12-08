@@ -218,6 +218,8 @@ export const AuthPortal: React.FC = () => {
   const [signingIn, setSigningIn] = useState(false);
 
   // Forced First-Login Password Change state
+  const [forcedCurrentTempPass, setForcedCurrentTempPass] = useState('');
+  const [needTempReauth, setNeedTempReauth] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNewPass, setShowNewPass] = useState(false);
@@ -238,6 +240,8 @@ export const AuthPortal: React.FC = () => {
     if (pendingPasswordAccountId) {
       setMode('force_change');
       setForceError(null);
+      setNeedTempReauth(false);
+      setForcedCurrentTempPass('');
       setNewPassword('');
       setConfirmPassword('');
     }
@@ -305,10 +309,23 @@ export const AuthPortal: React.FC = () => {
       return;
     }
 
+    if (needTempReauth && !forcedCurrentTempPass) {
+      setForceError('Please enter your current temporary password.');
+      return;
+    }
+
     setSavingForcedPw(true);
     try {
-      const out = await completeForcedPasswordChange(pendingAccount.id, newPassword);
+      const secretToVerify = forcedCurrentTempPass || password || undefined;
+      const out = await completeForcedPasswordChange(
+        pendingAccount.id,
+        newPassword,
+        secretToVerify
+      );
       if (!out.ok) {
+        if (out.requiresRecentLogin) {
+          setNeedTempReauth(true);
+        }
         setForceError(out.error || 'Could not update password.');
       }
     } finally {
@@ -615,6 +632,22 @@ export const AuthPortal: React.FC = () => {
               {forceError && (
                 <div className="p-3 rounded-xl bg-[#FDECEC] dark:bg-[#4A2626] border border-[#F4C4C4] dark:border-[#6E3838] text-[#B83B3E] dark:text-[#F5B7B7] font-semibold">
                   {forceError}
+                </div>
+              )}
+
+              {needTempReauth && (
+                <div>
+                  <label className="font-bold block mb-1.5 text-stone-700 dark:text-stone-200">
+                    Current Temporary Password
+                  </label>
+                  <input
+                    type={showNewPass ? 'text' : 'password'}
+                    required
+                    value={forcedCurrentTempPass}
+                    onChange={(e) => setForcedCurrentTempPass(e.target.value)}
+                    placeholder="Re-enter your temporary password"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm outline-none focus:border-brand-600"
+                  />
                 </div>
               )}
 

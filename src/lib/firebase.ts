@@ -1,10 +1,12 @@
 import { getApps, initializeApp } from 'firebase/app';
 import {
+  EmailAuthProvider,
   GoogleAuthProvider,
   User,
   createUserWithEmailAndPassword,
   getAuth,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -193,6 +195,19 @@ export async function provisionMemberFirebaseAuth(
     const msg = err instanceof Error ? err.message : String(err);
     return { ok: false, errorCode: code, errorMessage: msg };
   }
+}
+
+export async function reauthenticateMemberWithPassword(
+  email: string,
+  password: string
+): Promise<void> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (auth.currentUser) {
+    const credential = EmailAuthProvider.credential(cleanEmail, password);
+    await reauthenticateWithCredential(auth.currentUser, credential);
+    return;
+  }
+  await signInWithEmailAndPassword(auth, cleanEmail, password);
 }
 
 export async function updateCurrentUserFirebasePassword(

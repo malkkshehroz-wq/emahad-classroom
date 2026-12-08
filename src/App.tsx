@@ -23,6 +23,7 @@ import {
   isFirebaseAdminUser,
   isFirebaseMemberAuthenticated,
   provisionMemberFirebaseAuth,
+  reauthenticateMemberWithPassword,
   saveAcademyConfigToFirestore,
   setConfiguredAdminGmail,
   signInWithEmailPasswordFirebase,
@@ -251,6 +252,7 @@ export default function App() {
   const identityConfigRef = useRef<IdentityGovernanceConfig>(identityConfig);
   const currentUserRef = useRef<AuthUser | null>(currentUser);
   const signingInRef = useRef(false);
+  const lastVerifiedTempPasswordRef = useRef<string | null>(null);
   const teachersRef = useRef<Teacher[]>(teachers);
   const studentsRef = useRef<Student[]>(students);
   const programsRef = useRef<AcademicProgram[]>(programs);
@@ -1098,6 +1100,7 @@ export default function App() {
     setPortalMessages([]);
     setSessionExpiresAt(null);
     setPendingPasswordAccountId(null);
+    lastVerifiedTempPasswordRef.current = null;
     setPortal('public');
     setRoute('/');
     setNotifOpen(false);
@@ -1586,6 +1589,7 @@ export default function App() {
     signingInRef.current = true;
     try {
       const fbUser = await signInWithEmailPasswordFirebase(candidateEmail, password);
+      lastVerifiedTempPasswordRef.current = password;
       const res = await hydrateMemberSessionFromCloud(fbUser, {
         autoLogin: true,
         hintAccountId: hintedAccountId,
@@ -1687,21 +1691,67 @@ export default function App() {
 
   const completeForcedPasswordChange = async (
     accountId: string,
-    newPassword: string
-  ): Promise<{ ok: boolean; error?: string }> => {
+    newPassword: string,
+    currentPassword?: string
+  ): Promise<{ ok: boolean; error?: string; requiresRecentLogin?: boolean }> => {
     const acc = accountsRef.current.find((a) => a.id === accountId);
     if (!acc) return { ok: false, error: 'Account not found.' };
     if (verifyPasswordDemo(acc.passwordSalt, acc.passwordHash, newPassword)) {
       return { ok: false, error: 'New password cannot be identical to your temporary password.' };
     }
     if (isCloudMemberActive() && !isCloudAdminActive()) {
+      const loginEmail =
+        auth.currentUser?.email ||
+        resolveAccountLoginEmail(acc, identityConfigRef.current.academyDomain);
       try {
         await updateCurrentUserFirebasePassword(newPassword);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Unable to update cloud password.';
-        return { ok: false, error: msg };
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code?: unknown }).code)
+            : '';
+        if (code === 'auth/requires-recent-login') {
+          const verifySecret =
+            (currentPassword && currentPassword.length > 0 ? currentPassword : null) ||
+            lastVerifiedTempPasswordRef.current;
+          if (!verifySecret) {
+            return {
+              ok: false,
+              requiresRecentLogin: true,
+              error: 'For security, please enter your current temporary password below to confirm.',
+            };
+          }
+          try {
+            await reauthenticateMemberWithPassword(loginEmail, verifySecret);
+            await updateCurrentUserFirebasePassword(newPassword);
+          } catch (reauthErr) {
+            const reauthCode =
+              typeof reauthErr === 'object' && reauthErr !== null && 'code' in reauthErr
+                ? String((reauthErr as { code?: unknown }).code)
+                : '';
+            if (
+              reauthCode === 'auth/wrong-password' ||
+              reauthCode === 'auth/invalid-credential'
+            ) {
+              return {
+                ok: false,
+                requiresRecentLogin: true,
+                error: 'Current temporary password is incorrect. Please check and try again.',
+              };
+            }
+            const msg =
+              reauthErr instanceof Error
+                ? reauthErr.message
+                : 'Unable to verify current temporary password.';
+            return { ok: false, requiresRecentLogin: true, error: msg };
+          }
+        } else {
+          const msg = err instanceof Error ? err.message : 'Unable to update cloud password.';
+          return { ok: false, error: msg };
+        }
       }
     }
+    lastVerifiedTempPasswordRef.current = null;
 
     const newSalt = generateSaltDemo(acc.academyId);
     const newHash = hashPasswordDemo(newSalt, newPassword);
@@ -1767,7 +1817,9 @@ export default function App() {
     }
 
     if (isCloudMemberActive() && !isCloudAdminActive()) {
-      const loginEmail = resolveAccountLoginEmail(acc, identityConfigRef.current.academyDomain);
+      const loginEmail =
+        auth.currentUser?.email ||
+        resolveAccountLoginEmail(acc, identityConfigRef.current.academyDomain);
       try {
         await updateCurrentUserFirebasePassword(newPassword);
       } catch (err) {
@@ -1777,7 +1829,7 @@ export default function App() {
             : '';
         if (code === 'auth/requires-recent-login') {
           try {
-            await signInWithEmailPasswordFirebase(loginEmail, currentPassword);
+            await reauthenticateMemberWithPassword(loginEmail, currentPassword);
             await updateCurrentUserFirebasePassword(newPassword);
           } catch (reauthErr) {
             const msg =

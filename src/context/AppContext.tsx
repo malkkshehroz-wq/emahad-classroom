@@ -73,7 +73,11 @@ export interface AppContextValue {
   sessionExpiresAt: number | null;
   authenticateWithAcademyId: (identifier: string, password: string, rememberMe: boolean) => AuthAttemptResult;
   signInWithAcademyIdCloud: (identifier: string, password: string, rememberMe: boolean) => Promise<AuthAttemptResult>;
-  completeForcedPasswordChange: (accountId: string, newPassword: string) => Promise<{ ok: boolean; error?: string }>;
+  completeForcedPasswordChange: (
+    accountId: string,
+    newPassword: string,
+    currentPassword?: string
+  ) => Promise<{ ok: boolean; error?: string; requiresRecentLogin?: boolean }>;
   changeOwnPassword: (accountId: string, currentPassword: string, newPassword: string) => Promise<{ ok: boolean; error?: string }>;
   createAcademyAccount: (input: CreateAccountInput) => { account: AcademyAccount; credentialSlip: IssuedCredentialSlip };
   resetAccountPassword: (accountId: string) => IssuedCredentialSlip | null;
