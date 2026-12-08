@@ -367,6 +367,10 @@ export const AuthPortal: React.FC = () => {
       setRecoveryErr('The last 4 phone digits did not match our record. You can request an Admin Reset below.');
       return;
     }
+    if (recoveryAccount.firebaseUid) {
+      setRecoveryErr('Cloud-synced accounts must be reset by Administration. Please click Request Admin Reset below.');
+      return;
+    }
     setRecoveryStep('reset');
   };
 

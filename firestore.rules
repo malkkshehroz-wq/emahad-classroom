@@ -143,11 +143,12 @@ service cloud.firestore {
 
     function isValidAccountPublic(data) {
       return data.keys().hasAll(['ownerUid', 'academyId', 'username', 'role', 'name', 'status', 'mustChangePassword', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['ownerUid', 'academyId', 'username', 'virtualEmail', 'role', 'name', 'status', 'mustChangePassword', 'profileId', 'lastLoginAt', 'lastLoginIp', 'createdAtLabel', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerUid', 'academyId', 'username', 'virtualEmail', 'cloudLoginEmail', 'role', 'name', 'status', 'mustChangePassword', 'profileId', 'lastLoginAt', 'lastLoginIp', 'createdAtLabel', 'createdAt', 'updatedAt']) &&
         isValidId(data.ownerUid) &&
         isValidId(data.academyId) &&
         data.username is string && data.username.size() >= 2 && data.username.size() <= 64 &&
         (!('virtualEmail' in data) || (data.virtualEmail is string && data.virtualEmail.size() <= 200)) &&
+        (!('cloudLoginEmail' in data) || (data.cloudLoginEmail is string && data.cloudLoginEmail.size() <= 200)) &&
         data.role in ['super_admin', 'admin', 'manager', 'teacher', 'student'] &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
         data.status in ['Active', 'Pending Activation', 'Suspended', 'Deactivated', 'Locked'] &&
@@ -957,7 +958,6 @@ service cloud.firestore {
       allow list: if isAdmin() || (isAuthenticatedMember() && resource.data.studentUid == request.auth.uid);
       allow create: if isValidId(certificateId) && isAdmin() && isValidCertificate(incoming()) && incoming().updatedAt == request.time;
       allow update: if isValidId(certificateId) && isAdmin() && isValidCertificate(incoming()) &&
-        incoming().studentUid == existing().studentUid &&
         incoming().updatedAt == request.time;
       allow delete: if isValidId(certificateId) && isAdmin();
     }

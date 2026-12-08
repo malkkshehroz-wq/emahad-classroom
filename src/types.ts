@@ -37,6 +37,7 @@ export interface AcademyAccount {
   academyId: string;
   username: string;
   virtualEmail?: string;
+  cloudLoginEmail?: string;
   personalEmail?: string;
   role: AccountRole;
   name: string;

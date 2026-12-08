@@ -31,9 +31,12 @@ export function makeLoginLookupDocId(rawIdentifier: string): string {
 }
 
 export function resolveAccountLoginEmail(
-  acc: Pick<AcademyAccount, 'virtualEmail' | 'username'>,
+  acc: Pick<AcademyAccount, 'cloudLoginEmail' | 'virtualEmail' | 'username'>,
   fallbackDomain = 'emahad.edu'
 ): string {
+  if (acc.cloudLoginEmail && acc.cloudLoginEmail.includes('@')) {
+    return acc.cloudLoginEmail.trim().toLowerCase();
+  }
   if (acc.virtualEmail && acc.virtualEmail.includes('@')) {
     return acc.virtualEmail.trim().toLowerCase();
   }
@@ -74,6 +77,7 @@ function buildPublicPayload(acc: AcademyAccount, includeCreatedAt: boolean) {
     payload.createdAt = serverTimestamp();
   }
   if (acc.virtualEmail) payload.virtualEmail = acc.virtualEmail.slice(0, 200);
+  if (acc.cloudLoginEmail) payload.cloudLoginEmail = acc.cloudLoginEmail.slice(0, 200);
   if (acc.profileId) payload.profileId = acc.profileId;
   if (acc.lastLoginAt) payload.lastLoginAt = acc.lastLoginAt.slice(0, 64);
   if (acc.lastLoginIp) payload.lastLoginIp = acc.lastLoginIp.slice(0, 64);
@@ -110,6 +114,7 @@ function parseAccountDocs(
     academyId: String(pub.academyId || id),
     username: String(pub.username || ''),
     virtualEmail: typeof pub.virtualEmail === 'string' ? pub.virtualEmail : undefined,
+    cloudLoginEmail: typeof pub.cloudLoginEmail === 'string' ? pub.cloudLoginEmail : undefined,
     personalEmail: typeof priv.personalEmail === 'string' ? priv.personalEmail : undefined,
     role: pub.role as AccountRole,
     name: String(pub.name || ''),

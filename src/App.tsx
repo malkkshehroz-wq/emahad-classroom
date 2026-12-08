@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bell, CheckCircle2, Clock, LogIn, LogOut, Menu, Moon, Sparkles, Sun, UserCheck, Video, X } from 'lucide-react';
 import {
-  INITIAL_MEMBER_CLOUD_SEEDS,
   buildInitialAccounts,
   buildVirtualAcademyEmail,
   formatAcademyId,
   generateSaltDemo,
   generateSecureTempPassword,
+  getPresetInitialPassword,
   hashPasswordDemo,
   INITIAL_IDENTITY_CONFIG,
   INITIAL_SECURITY_LOGS,
@@ -252,6 +252,7 @@ export default function App() {
   const identityConfigRef = useRef<IdentityGovernanceConfig>(identityConfig);
   const currentUserRef = useRef<AuthUser | null>(currentUser);
   const signingInRef = useRef(false);
+  const presetAutoSyncRunningRef = useRef(false);
   const lastVerifiedTempPasswordRef = useRef<string | null>(null);
   const teachersRef = useRef<Teacher[]>(teachers);
   const studentsRef = useRef<Student[]>(students);
@@ -839,6 +840,32 @@ export default function App() {
       colorThemeRef.current = publicSiteCloud.activeColorTheme;
       setColorTheme(publicSiteCloud.activeColorTheme);
     }
+
+    if (!presetAutoSyncRunningRef.current && isCloudAdminActive()) {
+      const unlinkedPresets = accountsRef.current.filter((acc) => {
+        if (acc.role === 'super_admin' || acc.role === 'admin' || acc.firebaseUid) return false;
+        const presetPass = getPresetInitialPassword(acc);
+        return Boolean(presetPass && verifyPasswordDemo(acc.passwordSalt, acc.passwordHash, presetPass));
+      });
+      if (unlinkedPresets.length > 0) {
+        presetAutoSyncRunningRef.current = true;
+        void (async () => {
+          try {
+            for (const acc of unlinkedPresets) {
+              if (!isCloudAdminActive()) break;
+              const presetPass = getPresetInitialPassword(acc);
+              if (!presetPass) continue;
+              const res = await provisionAccountAuthAndLink(acc, presetPass, false, true);
+              if (!res.ok && res.errorCode === 'auth/operation-not-allowed') {
+                break;
+              }
+            }
+          } finally {
+            presetAutoSyncRunningRef.current = false;
+          }
+        })();
+      }
+    }
   };
 
   useEffect(() => {
@@ -1110,8 +1137,13 @@ export default function App() {
 
   const authenticateWithAcademyId = (identifier: string, password: string, rememberMe: boolean): AuthAttemptResult => {
     const needle = identifier.trim().toLowerCase();
-    const matched = accounts.find(
-      (a) => a.academyId.toLowerCase() === needle || a.username.toLowerCase() === needle
+    const matched = accountsRef.current.find(
+      (a) =>
+        a.academyId.toLowerCase() === needle ||
+        a.username.toLowerCase() === needle ||
+        (a.virtualEmail || '').toLowerCase() === needle ||
+        (a.cloudLoginEmail || '').toLowerCase() === needle ||
+        (a.personalEmail || '').toLowerCase() === needle
     );
 
     if (!matched) {
@@ -1294,13 +1326,35 @@ export default function App() {
     return { ok: true, account: matched };
   };
 
+  const buildResetAliasEmail = (
+    acc: Pick<AcademyAccount, 'username' | 'academyId'>,
+    fallbackDomain: string
+  ): string => {
+    const cleanUser =
+      acc.username.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '') ||
+      acc.academyId.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '') ||
+      'member';
+    const cleanDomain =
+      (fallbackDomain || 'emahad.edu').trim().toLowerCase().replace(/[^a-z0-9.-]/g, '') ||
+      'emahad.edu';
+    const tag = `${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 5)}`;
+    return `${cleanUser}.r${tag}@${cleanDomain}`;
+  };
+
   const provisionAccountAuthAndLink = async (
     targetAcc: AcademyAccount,
     plainPassword: string,
-    notifyIfDisabled = false
+    notifyIfDisabled = false,
+    forceAliasOnConflict = false
   ): Promise<{ ok: boolean; errorCode?: string; account?: AcademyAccount }> => {
-    const loginEmail = resolveAccountLoginEmail(targetAcc, identityConfigRef.current.academyDomain);
-    const res = await provisionMemberFirebaseAuth(loginEmail, plainPassword);
+    const oldUid = targetAcc.firebaseUid;
+    const domain = identityConfigRef.current.academyDomain;
+    let loginEmail = resolveAccountLoginEmail(targetAcc, domain);
+    let res = await provisionMemberFirebaseAuth(loginEmail, plainPassword);
+    if (!res.ok && res.errorCode === 'auth/email-already-in-use' && forceAliasOnConflict) {
+      loginEmail = buildResetAliasEmail(targetAcc, domain);
+      res = await provisionMemberFirebaseAuth(loginEmail, plainPassword);
+    }
     if (!res.ok || !res.uid) {
       if (notifyIfDisabled && res.errorCode === 'auth/operation-not-allowed') {
         addToast('Enable Email/Password sign-in in Firebase Console Authentication to sync multi-device logins.');
@@ -1308,7 +1362,16 @@ export default function App() {
       return { ok: false, errorCode: res.errorCode };
     }
 
-    const linkedAcc: AcademyAccount = { ...targetAcc, firebaseUid: res.uid };
+    const defaultEmail = (
+      targetAcc.virtualEmail || buildVirtualAcademyEmail(targetAcc.username, domain)
+    )
+      .trim()
+      .toLowerCase();
+    const linkedAcc: AcademyAccount = {
+      ...targetAcc,
+      firebaseUid: res.uid,
+      cloudLoginEmail: loginEmail !== defaultEmail ? loginEmail : targetAcc.cloudLoginEmail,
+    };
     accountsRef.current = accountsRef.current.map((a) =>
       a.id === linkedAcc.id ? linkedAcc : a
     );
@@ -1334,6 +1397,18 @@ export default function App() {
           }
         }
       }
+      if (oldUid && oldUid !== res.uid) {
+        for (const cls of classesRef.current) {
+          if (cls.teacherId === linkedAcc.profileId) {
+            await saveLiveClassToFirestore(cls, res.uid);
+          }
+        }
+        for (const asg of assignmentsRef.current) {
+          if (asg.teacherId === linkedAcc.profileId) {
+            await saveAssignmentToFirestore(asg, { teacherUid: res.uid });
+          }
+        }
+      }
     }
 
     if (linkedAcc.profileId && linkedAcc.role === 'student') {
@@ -1348,6 +1423,18 @@ export default function App() {
         );
         setStudents((prev) => prev.map((st) => (st.id === updatedStudent.id ? updatedStudent : st)));
         await saveStudentToFirestore(updatedStudent);
+      }
+      if (oldUid && oldUid !== res.uid) {
+        for (const asg of assignmentsRef.current) {
+          if (asg.studentId === linkedAcc.profileId) {
+            await saveAssignmentToFirestore(asg, { studentUid: res.uid });
+          }
+        }
+        for (const cert of certificatesRef.current) {
+          if (cert.studentId === linkedAcc.profileId) {
+            await saveCertificateToFirestore(cert, res.uid);
+          }
+        }
       }
     }
 
@@ -1547,7 +1634,9 @@ export default function App() {
       (a) =>
         a.academyId.toLowerCase() === needle ||
         a.username.toLowerCase() === needle ||
-        (a.virtualEmail || '').toLowerCase() === needle
+        (a.virtualEmail || '').toLowerCase() === needle ||
+        (a.cloudLoginEmail || '').toLowerCase() === needle ||
+        (a.personalEmail || '').toLowerCase() === needle
     );
 
     if (localMatch && (localMatch.role === 'super_admin' || localMatch.role === 'admin')) {
@@ -1557,10 +1646,34 @@ export default function App() {
       };
     }
 
-    let candidateEmail: string | null = null;
+    const candidateEmails: string[] = [];
+    const pushEmail = (email?: string | null) => {
+      const clean = (email || '').trim().toLowerCase();
+      if (clean && clean.includes('@') && !candidateEmails.includes(clean)) {
+        candidateEmails.push(clean);
+      }
+    };
+
     let hintedAccountId: string | undefined = localMatch?.id;
     if (trimmedId.includes('@')) {
-      candidateEmail = needle;
+      if (localMatch) {
+        pushEmail(resolveAccountLoginEmail(localMatch, identityConfigRef.current.academyDomain));
+      }
+      pushEmail(needle);
+      const emailPrefix = trimmedId.split('@')[0]?.trim();
+      if (emailPrefix) {
+        const prefixLookup = await resolveLoginLookupFromFirestore(emailPrefix);
+        if (prefixLookup?.role === 'super_admin' || prefixLookup?.role === 'admin') {
+          return {
+            ok: false,
+            reason: 'Admin connects strictly via the single authorized Admin Gmail button.',
+          };
+        }
+        if (prefixLookup?.accountId && !hintedAccountId) {
+          hintedAccountId = prefixLookup.accountId;
+        }
+        pushEmail(prefixLookup?.loginEmail);
+      }
     } else {
       const lookup = await resolveLoginLookupFromFirestore(trimmedId);
       if (lookup?.role === 'super_admin' || lookup?.role === 'admin') {
@@ -1572,24 +1685,83 @@ export default function App() {
       if (lookup?.accountId) {
         hintedAccountId = lookup.accountId;
       }
-      if (lookup?.loginEmail) {
-        candidateEmail = lookup.loginEmail;
-      } else if (localMatch) {
-        candidateEmail = resolveAccountLoginEmail(
-          localMatch,
-          identityConfigRef.current.academyDomain
-        );
+      pushEmail(lookup?.loginEmail);
+      if (localMatch) {
+        pushEmail(resolveAccountLoginEmail(localMatch, identityConfigRef.current.academyDomain));
       }
     }
 
-    if (!candidateEmail) {
+    if (candidateEmails.length === 0) {
       return authenticateWithAcademyId(identifier, password, rememberMe);
     }
 
+    const passwordVariants =
+      password.trim() && password.trim() !== password ? [password, password.trim()] : [password];
+
     signingInRef.current = true;
     try {
-      const fbUser = await signInWithEmailPasswordFirebase(candidateEmail, password);
-      lastVerifiedTempPasswordRef.current = password;
+      let fbUser: NonNullable<typeof auth.currentUser> | null = null;
+      let usedPassword = password;
+      let lastErrorCode = '';
+
+      for (const emailCandidate of candidateEmails) {
+        for (const pwdCandidate of passwordVariants) {
+          try {
+            fbUser = await signInWithEmailPasswordFirebase(emailCandidate, pwdCandidate);
+            usedPassword = pwdCandidate;
+            break;
+          } catch (attemptErr) {
+            lastErrorCode =
+              typeof attemptErr === 'object' && attemptErr !== null && 'code' in attemptErr
+                ? String((attemptErr as { code?: unknown }).code)
+                : '';
+            if (
+              lastErrorCode === 'auth/too-many-requests' ||
+              lastErrorCode === 'auth/operation-not-allowed'
+            ) {
+              break;
+            }
+          }
+        }
+        if (
+          fbUser ||
+          lastErrorCode === 'auth/too-many-requests' ||
+          lastErrorCode === 'auth/operation-not-allowed'
+        ) {
+          break;
+        }
+      }
+
+      if (!fbUser) {
+        if (lastErrorCode === 'auth/too-many-requests') {
+          return {
+            ok: false,
+            reason: 'Too many failed sign-in attempts. Please wait a few minutes and try again.',
+          };
+        }
+        if (lastErrorCode === 'auth/operation-not-allowed') {
+          if (localMatch && !localMatch.firebaseUid) {
+            return authenticateWithAcademyId(identifier, password, rememberMe);
+          }
+          return {
+            ok: false,
+            reason: 'Email/Password authentication is not enabled yet in Firebase Console.',
+          };
+        }
+        if (
+          (lastErrorCode === 'auth/user-not-found' || lastErrorCode === 'auth/invalid-credential') &&
+          localMatch &&
+          !localMatch.firebaseUid
+        ) {
+          return authenticateWithAcademyId(identifier, password, rememberMe);
+        }
+        return {
+          ok: false,
+          reason: 'Invalid ID / Username or Password.',
+        };
+      }
+
+      lastVerifiedTempPasswordRef.current = usedPassword;
       const res = await hydrateMemberSessionFromCloud(fbUser, {
         autoLogin: true,
         hintAccountId: hintedAccountId,
@@ -1624,37 +1796,6 @@ export default function App() {
         });
       }
       return res;
-    } catch (err) {
-      const code =
-        typeof err === 'object' && err !== null && 'code' in err
-          ? String((err as { code?: unknown }).code)
-          : '';
-      if (code === 'auth/too-many-requests') {
-        return {
-          ok: false,
-          reason: 'Too many failed sign-in attempts. Please wait a few minutes and try again.',
-        };
-      }
-      if (code === 'auth/operation-not-allowed') {
-        if (localMatch && !localMatch.firebaseUid) {
-          return authenticateWithAcademyId(identifier, password, rememberMe);
-        }
-        return {
-          ok: false,
-          reason: 'Email/Password authentication is not enabled yet in Firebase Console.',
-        };
-      }
-      if (
-        (code === 'auth/user-not-found' || code === 'auth/invalid-credential') &&
-        localMatch &&
-        !localMatch.firebaseUid
-      ) {
-        return authenticateWithAcademyId(identifier, password, rememberMe);
-      }
-      return {
-        ok: false,
-        reason: 'Invalid ID / Username or Password.',
-      };
     } finally {
       signingInRef.current = false;
     }
@@ -1666,27 +1807,46 @@ export default function App() {
       return;
     }
     let linkedCount = 0;
+    let refreshedCount = 0;
+    let needsResetCount = 0;
     let disabledByConsole = false;
-    for (const preset of INITIAL_MEMBER_CLOUD_SEEDS) {
-      const matched = accountsRef.current.find(
-        (a) =>
-          a.academyId.toLowerCase() === preset.academyId.toLowerCase() ||
-          a.username.toLowerCase() === preset.username.toLowerCase()
-      );
-      if (!matched) continue;
-      const res = await provisionAccountAuthAndLink(matched, preset.initialPass, false);
-      if (res.ok) {
-        linkedCount += 1;
-      } else if (res.errorCode === 'auth/operation-not-allowed') {
-        disabledByConsole = true;
-        break;
+
+    for (const acc of accountsRef.current) {
+      if (acc.role === 'super_admin' || acc.role === 'admin') continue;
+      if (acc.firebaseUid) {
+        await saveAccountToFirestore(acc, false, true);
+        refreshedCount += 1;
+        continue;
+      }
+      const presetPass = getPresetInitialPassword(acc);
+      if (presetPass && verifyPasswordDemo(acc.passwordSalt, acc.passwordHash, presetPass)) {
+        const res = await provisionAccountAuthAndLink(acc, presetPass, false, true);
+        if (res.ok) {
+          linkedCount += 1;
+        } else if (res.errorCode === 'auth/operation-not-allowed') {
+          disabledByConsole = true;
+          break;
+        } else {
+          needsResetCount += 1;
+        }
+      } else {
+        await saveAccountToFirestore(acc, false, true);
+        needsResetCount += 1;
       }
     }
+
     if (disabledByConsole) {
       addToast('Enable Email/Password in Firebase Console Authentication -> Sign-in method first.');
       return;
     }
-    addToast(`Synced ${linkedCount} member account(s) for multi-device ID/Username sign-in.`);
+    const totalSynced = linkedCount + refreshedCount;
+    if (needsResetCount > 0) {
+      addToast(
+        `Synced ${totalSynced} account(s). ${needsResetCount} custom account(s) need "Reset Pass" once to enable multi-device sign-in.`
+      );
+      return;
+    }
+    addToast(`Synced all ${totalSynced} member account(s) for multi-device ID/Username sign-in.`);
   };
 
   const completeForcedPasswordChange = async (
@@ -1937,6 +2097,7 @@ export default function App() {
         });
       }
     }
+    accountsRef.current = [newAccount, ...accountsRef.current];
     setAccounts((prev) => [newAccount, ...prev]);
     if (
       isCloudAdminActive() &&
@@ -1944,7 +2105,7 @@ export default function App() {
       newAccount.role !== 'admin'
     ) {
       void saveAccountToFirestore(newAccount, true, true)
-        .then(() => provisionAccountAuthAndLink(newAccount, tempPassword, true))
+        .then(() => provisionAccountAuthAndLink(newAccount, tempPassword, true, true))
         .catch(() => undefined);
     } else {
       syncAccountToCloud(newAccount, true);
@@ -1986,11 +2147,15 @@ export default function App() {
   };
 
   const resetAccountPassword = (accountId: string): IssuedCredentialSlip | null => {
-    const target = accounts.find((a) => a.id === accountId);
+    const target = accountsRef.current.find((a) => a.id === accountId);
     if (!target) return null;
     const tempPassword = generateSecureTempPassword(Math.max(10, identityConfig.minPasswordLength));
     const salt = generateSaltDemo(target.academyId);
     const hash = hashPasswordDemo(salt, tempPassword);
+    const isCloudReset =
+      isCloudAdminActive() &&
+      target.role !== 'super_admin' &&
+      target.role !== 'admin';
 
     const resetUpdated: AcademyAccount = {
       ...target,
@@ -2000,23 +2165,35 @@ export default function App() {
       failedAttempts: 0,
       lockedUntil: undefined,
       status: target.status === 'Locked' ? 'Pending Activation' : target.status,
+      ...(isCloudReset && target.firebaseUid
+        ? {
+            cloudLoginEmail: buildResetAliasEmail(
+              target,
+              identityConfigRef.current.academyDomain
+            ),
+          }
+        : {}),
     };
 
+    accountsRef.current = accountsRef.current.map((a) =>
+      a.id === accountId ? resetUpdated : a
+    );
     setAccounts((prev) => prev.map((a) => (a.id === accountId ? resetUpdated : a)));
-    if (
-      isCloudAdminActive() &&
-      !target.firebaseUid &&
-      target.role !== 'super_admin' &&
-      target.role !== 'admin'
-    ) {
+    if (isCloudReset) {
       void saveAccountToFirestore(resetUpdated, false, true)
-        .then(() => provisionAccountAuthAndLink(resetUpdated, tempPassword, false))
-        .catch(() => undefined);
+        .then(() => provisionAccountAuthAndLink(resetUpdated, tempPassword, true, true))
+        .then((res) => {
+          if (res.ok) {
+            addToast(`Cloud password reset & synced for ${target.academyId}.`);
+          } else if (res.errorCode && res.errorCode !== 'auth/operation-not-allowed') {
+            addToast(`Cloud password sync failed for ${target.academyId}. Please try Reset Pass again.`);
+          }
+        })
+        .catch(() => {
+          addToast(`Unable to sync cloud password for ${target.academyId}.`);
+        });
     } else {
       syncAccountToCloud(resetUpdated, false);
-      if (isCloudAdminActive() && target.firebaseUid) {
-        addToast('Updated locally. Cloud-linked users change their Firebase password from their portal.');
-      }
     }
 
     recordSecurityLog({

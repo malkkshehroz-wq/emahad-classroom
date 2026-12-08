@@ -199,6 +199,39 @@ export const INITIAL_MEMBER_CLOUD_SEEDS: {
   { role: 'student', academyId: 'STU-0001', username: 'zayd.omar', initialPass: 'Student@2026!' },
 ];
 
+export function getPresetInitialPassword(
+  acc: Pick<AcademyAccount, 'id' | 'academyId' | 'username' | 'role'>
+): string | null {
+  const idLower = (acc.id || '').toLowerCase();
+  const academyUpper = (acc.academyId || '').toUpperCase();
+  const userLower = (acc.username || '').toLowerCase();
+
+  const explicitSeed = INITIAL_MEMBER_CLOUD_SEEDS.find(
+    (s) =>
+      s.academyId.toLowerCase() === acc.academyId.toLowerCase() ||
+      s.username.toLowerCase() === userLower
+  );
+  if (explicitSeed) return explicitSeed.initialPass;
+
+  if (acc.role === 'manager' && (idLower === 'acc-mgr-1' || idLower === 'acc-mgr-2')) {
+    return 'Manager@2026!';
+  }
+  if (acc.role === 'teacher') {
+    if (idLower === 'acc-t6' || academyUpper === 'TCH-0006' || userLower === 'hamza.sindi') {
+      return 'Temp#Hamza6';
+    }
+    if (/^acc-t([1-9]|10)$/.test(idLower) || /^TCH-00(0[1-9]|10)$/.test(academyUpper)) {
+      return 'Scholar@2026!';
+    }
+  }
+  if (acc.role === 'student') {
+    if (/^acc-s([1-9]|1\d|20)$/.test(idLower) || /^STU-00(0[1-9]|1\d|20)$/.test(academyUpper)) {
+      return 'Student@2026!';
+    }
+  }
+  return null;
+}
+
 export function buildInitialAccounts(teachers: Teacher[], students: Student[]): AcademyAccount[] {
   const coreAccounts: AcademyAccount[] = [
     {

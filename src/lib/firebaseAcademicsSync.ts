@@ -249,8 +249,8 @@ export async function saveAssignmentToFirestore(
       ref,
       buildAssignmentDoc(
         a,
-        String(existingData.teacherUid || uidOverrides?.teacherUid || actorUid),
-        String(existingData.studentUid || uidOverrides?.studentUid || actorUid)
+        String(uidOverrides?.teacherUid || existingData.teacherUid || actorUid),
+        String(uidOverrides?.studentUid || existingData.studentUid || actorUid)
       )
     );
   } catch (err) {
@@ -271,7 +271,7 @@ export async function saveCertificateToFirestore(
     const ref = doc(db, 'certificates', certId);
     const existing = await getDoc(ref);
     const studentUid = existing.exists()
-      ? String(existing.data().studentUid || studentUidOverride || actorUid)
+      ? String(studentUidOverride || existing.data().studentUid || actorUid)
       : studentUidOverride || actorUid;
     await setDoc(ref, buildCertificateDoc(cert, studentUid));
   } catch (err) {
