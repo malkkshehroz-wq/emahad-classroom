@@ -3,7 +3,7 @@
 ## 1. Data Invariants
 1. Default-deny catch-all at root (`match /{document=**} { allow read, write: if false; }`) blocks all unlisted paths.
 2. Admin access is never derived from client-supplied claims; `isAdmin()` checks verified email (`request.auth.token.email_verified == true && request.auth.token.email == 'malkkshehroz@gmail.com'`) or existence in `/admins/{request.auth.uid}`.
-3. PII (`phone`, `personalEmail`) is isolated in `/accounts/{accountId}/private/{docId}` and readable/writable only by the account owner (`ownerUid == request.auth.uid`) or Admin.
+3. PII (`phone`, `personalEmail`) is isolated in `/accounts/{accountId}/private/{docId}` (and `/teachers/{id}/private/*`, `/students/{id}/private/*`) and readable/writable only by the verified owner (`ownerUid == request.auth.uid` on the private or parent document) or Admin (who may also link `ownerUid` to the member's Firebase UID).
 4. No self-assigned privilege escalation: non-admins cannot create or mutate `/admins/{uid}`, `/academy_config/{configId}`, or escalate `role` on `/accounts/{accountId}`.
 5. Every document write validates exact required/allowed keys (`hasAll` + `hasOnly`), string `.size()` bounds, ID regex (`^[a-zA-Z0-9_\\-]+$`), immutable fields (`ownerUid`, `createdAt`), and server timestamps (`request.time`).
 6. Every `allow list` rule evaluates `resource.data` directly (zero `get()`/`exists()` inside `allow list` to prevent O(n) read amplification) and never uses blanket `allow read: if isSignedIn();`.
@@ -11,7 +11,7 @@
 8. Terminal states (`classes.status == 'Completed'`, `assignments.status == 'Graded'`) lock further non-admin mutations.
 9. Public catalog reads on `/programs` and `/courses` are strictly scoped to `visible == true` and `status == 'Published'` so draft/pending courses remain private to Admin.
 10. Course creation verifies relational integrity (`exists(/databases/$(database)/documents/teachers/$(incoming().teacherId))`) and bounds all nested book/curriculum/highlight arrays (`<= 20..30` items).
-11. Inquiries contain PII (`email`, `phone`) and are never publicly readable; only Admin or the verified creator (`ownerUid == request.auth.uid`) can read their own inquiry.
+11. Inquiries & student enrollment requests contain PII (`email`, `phone`) and are never publicly readable (`get`/`list`/`update`/`delete` restricted strictly to Admin or verified creator); unauthenticated public visitors may submit write-only initial `status == 'New'` requests with strict field/size validation and `ownerUid == 'public_visitor'`.
 12. Live classes (`/classes/{classId}`) require an existing `/courses/{courseId}` on creation and bound participant `students` arrays to `<= 100` strings.
 13. Classroom attendance logs (`/attendance_records/{recordId}`) verify `/classes/{sessionId}` existence on creation, restrict reads to `isAdmin()` or `ownerUid == request.auth.uid`, and lock non-admin mutations once `status == 'Completed'`.
 14. Live classroom notifications (`/live_notifications/{notifId}`) verify `/classes/{sessionId}` existence on creation and limit mutations to `isAdmin()` or the owning class teacher (`classes/{sessionId}.teacherUid == request.auth.uid`).

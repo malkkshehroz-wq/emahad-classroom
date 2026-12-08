@@ -133,9 +133,10 @@ service cloud.firestore {
 
     function isValidLoginLookup(data) {
       return data.keys().hasAll(['loginEmail', 'academyId', 'role', 'updatedAt']) &&
-        data.keys().hasOnly(['loginEmail', 'academyId', 'role', 'updatedAt']) &&
+        data.keys().hasOnly(['loginEmail', 'academyId', 'accountId', 'role', 'updatedAt']) &&
         data.loginEmail is string && data.loginEmail.size() >= 3 && data.loginEmail.size() <= 200 &&
         data.academyId is string && data.academyId.size() >= 2 && data.academyId.size() <= 40 &&
+        (!('accountId' in data) || isValidId(data.accountId)) &&
         data.role in ['super_admin', 'admin', 'manager', 'teacher', 'student'] &&
         data.updatedAt is timestamp;
     }
@@ -491,16 +492,25 @@ service cloud.firestore {
     }
 
     function isValidInquiry(data) {
-      return data.keys().hasAll(['ownerUid', 'name', 'email', 'message', 'status', 'createdAt']) &&
-        data.keys().hasOnly(['ownerUid', 'name', 'email', 'phone', 'programInterest', 'message', 'date', 'status', 'createdAt']) &&
+      return data.keys().hasAll(['ownerUid', 'name', 'message', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['ownerUid', 'requestType', 'name', 'email', 'phone', 'country', 'city', 'lang', 'courseIds', 'courseTitles', 'programInterest', 'message', 'date', 'status', 'issuedAcademyId', 'issuedStudentId', 'createdAt']) &&
         isValidId(data.ownerUid) &&
+        (!('requestType' in data) || data.requestType in ['Enrollment', 'Contact', 'Trial']) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
-        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        ('email' in data || 'phone' in data) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
         (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
-        (!('programInterest' in data) || (data.programInterest is string && data.programInterest.size() <= 150)) &&
+        (!('country' in data) || (data.country is string && data.country.size() <= 80)) &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 80)) &&
+        (!('lang' in data) || (data.lang is string && data.lang.size() <= 10)) &&
+        (!('courseIds' in data) || isValidStringList(data.courseIds, 25)) &&
+        (!('courseTitles' in data) || isValidStringList(data.courseTitles, 25)) &&
+        (!('programInterest' in data) || (data.programInterest is string && data.programInterest.size() <= 300)) &&
         data.message is string && data.message.size() >= 1 && data.message.size() <= 2000 &&
         (!('date' in data) || (data.date is string && data.date.size() <= 40)) &&
-        data.status in ['New', 'Replied'] &&
+        data.status in ['New', 'Approved', 'Replied', 'Declined'] &&
+        (!('issuedAcademyId' in data) || (data.issuedAcademyId is string && data.issuedAcademyId.size() <= 40)) &&
+        (!('issuedStudentId' in data) || isValidId(data.issuedStudentId)) &&
         data.createdAt is timestamp;
     }
 
@@ -586,7 +596,12 @@ service cloud.firestore {
       match /private/{docId} {
         allow get: if isValidId(accountId) && isValidId(docId) && (
           isAdmin() ||
-          (isAuthenticatedMember() && existing().ownerUid == request.auth.uid)
+          (isAuthenticatedMember() && (
+            (exists(/databases/$(database)/documents/accounts/$(accountId)) &&
+              get(/databases/$(database)/documents/accounts/$(accountId)).data.ownerUid == request.auth.uid) ||
+            (exists(/databases/$(database)/documents/accounts/$(accountId)/private/$(docId)) &&
+              existing().ownerUid == request.auth.uid)
+          ))
         );
         allow list: if isAdmin() || (isAuthenticatedMember() && resource.data.ownerUid == request.auth.uid);
         allow create: if isValidId(accountId) && isValidId(docId) &&
@@ -596,11 +611,14 @@ service cloud.firestore {
           (isAdmin() || (isAuthenticatedMember() && incoming().ownerUid == request.auth.uid));
         allow update: if isValidId(accountId) && isValidId(docId) &&
           isValidAccountPrivate(incoming()) &&
-          incoming().ownerUid == existing().ownerUid &&
           incoming().updatedAt == request.time && (
             isAdmin() ||
-            (isAuthenticatedMember() && existing().ownerUid == request.auth.uid &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'personalEmail', 'passwordSalt', 'passwordHash', 'failedAttempts', 'lockedUntil', 'updatedAt']))
+            (isAuthenticatedMember() &&
+              (existing().ownerUid == request.auth.uid ||
+                (exists(/databases/$(database)/documents/accounts/$(accountId)) &&
+                  get(/databases/$(database)/documents/accounts/$(accountId)).data.ownerUid == request.auth.uid)) &&
+              incoming().ownerUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['ownerUid', 'phone', 'personalEmail', 'passwordSalt', 'passwordHash', 'failedAttempts', 'lockedUntil', 'updatedAt']))
           );
         allow delete: if isValidId(accountId) && isValidId(docId) && isAdmin();
       }
@@ -626,7 +644,12 @@ service cloud.firestore {
       match /private/{docId} {
         allow get: if isValidId(teacherId) && isValidId(docId) && (
           isAdmin() ||
-          (isAuthenticatedMember() && existing().ownerUid == request.auth.uid)
+          (isAuthenticatedMember() && (
+            (exists(/databases/$(database)/documents/teachers/$(teacherId)) &&
+              get(/databases/$(database)/documents/teachers/$(teacherId)).data.ownerUid == request.auth.uid) ||
+            (exists(/databases/$(database)/documents/teachers/$(teacherId)/private/$(docId)) &&
+              existing().ownerUid == request.auth.uid)
+          ))
         );
         allow list: if isAdmin() || (isAuthenticatedMember() && resource.data.ownerUid == request.auth.uid);
         allow create: if isValidId(teacherId) && isValidId(docId) &&
@@ -636,7 +659,6 @@ service cloud.firestore {
           isAdmin();
         allow update: if isValidId(teacherId) && isValidId(docId) &&
           isValidTeacherPrivate(incoming()) &&
-          incoming().ownerUid == existing().ownerUid &&
           incoming().updatedAt == request.time &&
           isAdmin();
         allow delete: if isValidId(teacherId) && isValidId(docId) && isAdmin();
@@ -671,7 +693,12 @@ service cloud.firestore {
       match /private/{docId} {
         allow get: if isValidId(studentId) && isValidId(docId) && (
           isAdmin() ||
-          (isAuthenticatedMember() && existing().ownerUid == request.auth.uid)
+          (isAuthenticatedMember() && (
+            (exists(/databases/$(database)/documents/students/$(studentId)) &&
+              get(/databases/$(database)/documents/students/$(studentId)).data.ownerUid == request.auth.uid) ||
+            (exists(/databases/$(database)/documents/students/$(studentId)/private/$(docId)) &&
+              existing().ownerUid == request.auth.uid)
+          ))
         );
         allow list: if isAdmin() || (isAuthenticatedMember() && resource.data.ownerUid == request.auth.uid);
         allow create: if isValidId(studentId) && isValidId(docId) &&
@@ -681,11 +708,14 @@ service cloud.firestore {
           isAdmin();
         allow update: if isValidId(studentId) && isValidId(docId) &&
           isValidStudentPrivate(incoming()) &&
-          incoming().ownerUid == existing().ownerUid &&
           incoming().updatedAt == request.time && (
             isAdmin() ||
-            (isAuthenticatedMember() && existing().ownerUid == request.auth.uid &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'email', 'guardian', 'updatedAt']))
+            (isAuthenticatedMember() &&
+              (existing().ownerUid == request.auth.uid ||
+                (exists(/databases/$(database)/documents/students/$(studentId)) &&
+                  get(/databases/$(database)/documents/students/$(studentId)).data.ownerUid == request.auth.uid)) &&
+              incoming().ownerUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['ownerUid', 'phone', 'email', 'guardian', 'updatedAt']))
           );
         allow delete: if isValidId(studentId) && isValidId(docId) && isAdmin();
       }
@@ -938,10 +968,13 @@ service cloud.firestore {
         (isAuthenticatedMember() && existing().ownerUid == request.auth.uid)
       );
       allow list: if isAdmin() || (isAuthenticatedMember() && resource.data.ownerUid == request.auth.uid);
-      allow create: if isValidId(inquiryId) && isAuthenticatedMember() && isValidInquiry(incoming()) &&
-        incoming().ownerUid == request.auth.uid &&
-        (isAdmin() || incoming().status == 'New') &&
-        incoming().createdAt == request.time;
+      allow create: if isValidId(inquiryId) &&
+        isValidInquiry(incoming()) &&
+        incoming().createdAt == request.time && (
+          isAdmin() ||
+          (isAuthenticatedMember() && incoming().ownerUid == request.auth.uid && incoming().status == 'New') ||
+          (!isSignedIn() && incoming().ownerUid == 'public_visitor' && incoming().status == 'New')
+        );
       allow update: if isValidId(inquiryId) && isAdmin() && isValidInquiry(incoming()) &&
         incoming().ownerUid == existing().ownerUid &&
         incoming().createdAt == existing().createdAt;

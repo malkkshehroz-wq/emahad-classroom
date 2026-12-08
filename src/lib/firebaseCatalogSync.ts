@@ -1,8 +1,12 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -97,19 +101,80 @@ function buildCourseDoc(c: Course) {
   };
 }
 
+function normalizeInquiryStatus(status: unknown): 'New' | 'Approved' | 'Replied' | 'Declined' {
+  if (status === 'Approved' || status === 'Replied' || status === 'Declined') {
+    return status;
+  }
+  return 'New';
+}
+
+function normalizeRequestType(raw: unknown): 'Enrollment' | 'Contact' | 'Trial' {
+  if (raw === 'Enrollment' || raw === 'Trial') return raw;
+  return 'Contact';
+}
+
 function buildInquiryDoc(inq: PublicInquiry, ownerUid: string, includeCreatedAt: boolean) {
+  const cleanEmail = (inq.email || '').trim().slice(0, 200);
+  const cleanPhone = (inq.phone || '').trim().slice(0, 40);
   const payload: Record<string, unknown> = {
-    ownerUid: sanitizeId(ownerUid, 'user'),
-    name: (inq.name || 'Visitor').slice(0, 120),
-    email: (inq.email || 'visitor@emahad.edu').slice(0, 200),
-    message: (inq.message || 'Inquiry').slice(0, 2000),
+    ownerUid: sanitizeId(ownerUid, 'public_visitor'),
+    requestType: normalizeRequestType(inq.requestType),
+    name: (inq.name || 'Visitor').trim().slice(0, 120) || 'Visitor',
+    message: (inq.message || 'Inquiry').trim().slice(0, 2000) || 'Inquiry',
     date: (inq.date || new Date().toISOString().slice(0, 10)).slice(0, 40),
-    status: inq.status === 'Replied' ? 'Replied' : 'New',
+    status: normalizeInquiryStatus(inq.status),
   };
-  if (inq.phone) payload.phone = String(inq.phone).slice(0, 40);
-  if (inq.programInterest) payload.programInterest = String(inq.programInterest).slice(0, 150);
+  if (cleanEmail) {
+    payload.email = cleanEmail;
+  }
+  if (cleanPhone) {
+    payload.phone = cleanPhone;
+  }
+  if (!cleanEmail && !cleanPhone) {
+    payload.phone = 'Not provided';
+  }
+  if (inq.country) payload.country = String(inq.country).trim().slice(0, 80);
+  if (inq.city) payload.city = String(inq.city).trim().slice(0, 80);
+  if (inq.lang) payload.lang = String(inq.lang).trim().slice(0, 10);
+  if (Array.isArray(inq.courseIds) && inq.courseIds.length > 0) {
+    payload.courseIds = inq.courseIds.slice(0, 25).map((id) => sanitizeId(id, 'c'));
+  }
+  if (Array.isArray(inq.courseTitles) && inq.courseTitles.length > 0) {
+    payload.courseTitles = inq.courseTitles.slice(0, 25).map((t) => String(t).slice(0, 150));
+  }
+  if (inq.programInterest) payload.programInterest = String(inq.programInterest).slice(0, 300);
+  if (inq.issuedAcademyId) payload.issuedAcademyId = String(inq.issuedAcademyId).slice(0, 40);
+  if (inq.issuedStudentId) payload.issuedStudentId = sanitizeId(inq.issuedStudentId, 's');
   if (includeCreatedAt) payload.createdAt = serverTimestamp();
   return payload;
+}
+
+function parseInquiryDoc(id: string, data: Record<string, unknown>): PublicInquiry {
+  const courseIds = Array.isArray(data.courseIds) ? data.courseIds.map((x) => String(x)) : undefined;
+  const inferredType: 'Enrollment' | 'Contact' | 'Trial' =
+    data.requestType === 'Enrollment' || (courseIds && courseIds.length > 0)
+      ? 'Enrollment'
+      : data.requestType === 'Trial'
+      ? 'Trial'
+      : 'Contact';
+  return {
+    id,
+    requestType: inferredType,
+    name: String(data.name || ''),
+    email: typeof data.email === 'string' ? data.email : '',
+    phone: typeof data.phone === 'string' ? data.phone : undefined,
+    country: typeof data.country === 'string' ? data.country : undefined,
+    city: typeof data.city === 'string' ? data.city : undefined,
+    lang: typeof data.lang === 'string' ? data.lang : undefined,
+    courseIds,
+    courseTitles: Array.isArray(data.courseTitles) ? data.courseTitles.map((x) => String(x)) : undefined,
+    programInterest: typeof data.programInterest === 'string' ? data.programInterest : undefined,
+    message: String(data.message || ''),
+    date: String(data.date || ''),
+    status: normalizeInquiryStatus(data.status),
+    issuedAcademyId: typeof data.issuedAcademyId === 'string' ? data.issuedAcademyId : undefined,
+    issuedStudentId: typeof data.issuedStudentId === 'string' ? data.issuedStudentId : undefined,
+  };
 }
 
 export async function loadStep4CatalogFromFirestore(isAdminUser: boolean): Promise<{
@@ -209,22 +274,12 @@ export async function loadStep4CatalogFromFirestore(isAdminUser: boolean): Promi
   if (isAdminUser || isFirebaseMemberAuthenticated()) {
     try {
       const iQuery = isAdminUser
-        ? collection(db, inquiriesPath)
-        : query(collection(db, inquiriesPath), where('ownerUid', '==', auth.currentUser!.uid));
+        ? query(collection(db, inquiriesPath), orderBy('createdAt', 'desc'), limit(100))
+        : query(collection(db, inquiriesPath), where('ownerUid', '==', auth.currentUser!.uid), limit(50));
       const iSnap = await getDocs(iQuery);
-      inquiries = iSnap.docs.map((d) => {
-        const data = d.data();
-        return {
-          id: d.id,
-          name: String(data.name || ''),
-          email: String(data.email || ''),
-          phone: typeof data.phone === 'string' ? data.phone : undefined,
-          programInterest: typeof data.programInterest === 'string' ? data.programInterest : undefined,
-          message: String(data.message || ''),
-          date: String(data.date || ''),
-          status: data.status === 'Replied' ? 'Replied' : 'New',
-        };
-      });
+      inquiries = iSnap.docs.map((d) =>
+        parseInquiryDoc(d.id, d.data() as Record<string, unknown>)
+      );
     } catch (err) {
       handleFirestoreError(err, OperationType.LIST, inquiriesPath);
     }
@@ -294,6 +349,24 @@ export async function saveCourseToFirestore(course: Course): Promise<void> {
   }
 }
 
+export async function submitPublicInquiryToFirestore(inquiry: PublicInquiry): Promise<void> {
+  const inqId = sanitizeId(inquiry.id, 'enr');
+  const path = `inquiries/${inqId}`;
+  const actorUid =
+    auth.currentUser && (auth.currentUser.emailVerified || isFirebaseMemberAuthenticated())
+      ? auth.currentUser.uid
+      : 'public_visitor';
+  const initialInquiry: PublicInquiry = {
+    ...inquiry,
+    status: 'New',
+  };
+  try {
+    await setDoc(doc(db, 'inquiries', inqId), buildInquiryDoc(initialInquiry, actorUid, true));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
 export async function saveInquiryToFirestore(inquiry: PublicInquiry): Promise<void> {
   const inqId = sanitizeId(inquiry.id, 'inq');
   const path = `inquiries/${inqId}`;
@@ -314,4 +387,38 @@ export async function saveInquiryToFirestore(inquiry: PublicInquiry): Promise<vo
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
+}
+
+export async function deleteInquiryFromFirestore(inquiryId: string): Promise<void> {
+  const inqId = sanitizeId(inquiryId, 'inq');
+  const path = `inquiries/${inqId}`;
+  if (!auth.currentUser) return;
+  try {
+    await deleteDoc(doc(db, 'inquiries', inqId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export function subscribeInquiriesRealtime(
+  isAdminUser: boolean,
+  onInquiries: (list: PublicInquiry[]) => void
+): () => void {
+  if (!isAdminUser || !auth.currentUser) {
+    return () => {};
+  }
+  const path = 'inquiries';
+  const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) =>
+        parseInquiryDoc(d.id, d.data() as Record<string, unknown>)
+      );
+      onInquiries(items);
+    },
+    (err) => {
+      handleFirestoreError(err, OperationType.LIST, path);
+    }
+  );
 }

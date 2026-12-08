@@ -6,12 +6,12 @@ import {
   BookOpen,
   Camera,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Compass,
   Globe,
   GraduationCap,
-  HelpCircle,
   Image as ImageIcon,
   LayoutGrid,
   List,
@@ -31,7 +31,7 @@ import { isAdminTierRole } from '../authData';
 import { useApp } from '../context/AppContext';
 import { HERO_BANNER_PRESETS, INITIAL_FAQS } from '../data';
 import { resolveAssetUrl } from '../lib/assetUrl';
-import { BlogPost, Course, PublicInquiry, Student, Teacher } from '../types';
+import { BlogPost, Course, PublicInquiry, Teacher } from '../types';
 import { AuthPortal } from './AuthPortal';
 import { Badge, Btn, Modal } from './UI';
 
@@ -67,16 +67,11 @@ export const PublicSite: React.FC = () => {
     navigate,
     t,
     teachers,
-    students,
-    setStudents,
     courses,
-    setClasses,
     siteConfig,
-    setInquiries,
+    submitPublicInquiry,
     enrollDrawerOpen,
     setEnrollDrawerOpen,
-    askMeOpen,
-    setAskMeOpen,
     blogs,
     addToast,
     setSelectedCourseId,
@@ -84,14 +79,11 @@ export const PublicSite: React.FC = () => {
     selectedCourseId,
     selectedTeacherId,
     currentUser,
-    loginUser,
     heroBanner,
     setHeroBanner,
     openTrialModal,
     enrolledIds,
     toggleEnroll,
-    identityConfig,
-    createAcademyAccount,
   } = useApp();
 
   const [searchQ, setSearchQ] = useState('');
@@ -122,16 +114,17 @@ export const PublicSite: React.FC = () => {
   });
   const [enrollCourseIds, setEnrollCourseIds] = useState<string[]>([]);
   const [enrollCourseListOpen, setEnrollCourseListOpen] = useState(false);
+  const [enrollSubmitting, setEnrollSubmitting] = useState(false);
+  const [enrollSubmittedInfo, setEnrollSubmittedInfo] = useState<{
+    name: string;
+    courses: string[];
+    phone: string;
+    cloudSynced: boolean;
+  } | null>(null);
 
-  // Ask Me & Contact Inquiry Form State
-  const [askForm, setAskForm] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    programInterest: courses[0]?.title || 'General Inquiry',
-    message: '',
-  });
+  // Contact Inquiry Form State
   const [contactForm, setContactForm] = useState({ name: '', email: '', phone: '', message: '' });
+  const [contactSubmitting, setContactSubmitting] = useState(false);
 
   const openEnrollDrawer = (preselectedCourseIds?: string[]) => {
     if (preselectedCourseIds && preselectedCourseIds.length > 0) {
@@ -139,113 +132,61 @@ export const PublicSite: React.FC = () => {
     } else {
       setEnrollCourseIds([]);
     }
+    setEnrollSubmittedInfo(null);
     setEnrollCourseListOpen(false);
     setEnrollDrawerOpen(true);
   };
 
-  const handleEnrollSubmit = (e: React.FormEvent) => {
+  const handleEnrollSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!identityConfig.allowStudentSelfEnrollment) {
-      addToast('Public self-enrollment is currently managed by Admissions. Please use Ask Me.');
-      return;
-    }
     const cleanName = enrollForm.name.trim();
     const cleanEmail = enrollForm.email.trim();
-    if (!cleanName) return;
+    const cleanPhone = enrollForm.phone.trim();
+    if (!cleanName || !cleanPhone) return;
     if (enrollCourseIds.length === 0) {
       addToast('Please choose at least one course to enroll');
       return;
     }
-    const chosenCourses = enrollCourseIds;
-    const derivedTeacherIds = Array.from(
-      new Set(
-        courses
-          .filter((c) => chosenCourses.includes(c.id))
-          .flatMap((c) => [c.teacherId, ...(c.books || []).map((b) => b.teacherId)])
-      )
-    );
-    const initials =
-      cleanName
-        .split(' ')
-        .slice(0, 2)
-        .map((w) => w[0]?.toUpperCase() || '')
-        .join('') || 'ST';
-    const newId = `s${Date.now()}`;
-    const cleanPhone = enrollForm.phone.trim() || '+1 555 0100';
-    const { account: issuedAccount } = createAcademyAccount({
-      role: 'student',
-      name: cleanName,
-      phone: cleanPhone,
-      personalEmail: cleanEmail || undefined,
-      mustChangePassword: false,
-      profileId: newId,
-      status: 'Active',
-    });
-    const resolvedEmail =
-      cleanEmail || issuedAccount.virtualEmail || `${issuedAccount.username}@${identityConfig.academyDomain}`;
-    const newStudent: Student = {
-      id: newId,
-      name: cleanName,
-      email: resolvedEmail,
-      phone: cleanPhone,
-      country: enrollForm.country.trim() || 'International',
-      city: enrollForm.city.trim() || 'Online',
-      guardian: 'Enrolled Online Student',
-      initials,
-      color: 'bg-brand-700',
-      lang: enrollForm.lang || 'en',
-      attendance: 100,
-      progress: 0,
-      status: 'Active',
-      payStatus: 'Pending',
-      courses: chosenCourses,
-      assignedTeacherIds: derivedTeacherIds,
-      joined: new Date().toISOString().slice(0, 10),
-    };
-    setStudents((prev) => [newStudent, ...prev]);
-    setClasses((prev) =>
-      prev.map((cl) =>
-        chosenCourses.includes(cl.courseId) && !cl.students.includes(cleanName)
-          ? { ...cl, students: [...cl.students, cleanName] }
-          : cl
-      )
-    );
-    setEnrollDrawerOpen(false);
-    setEnrollForm({ name: '', email: '', phone: '', country: 'United Kingdom', city: 'London', lang: 'en' });
-    addToast(`Enrolled in ${chosenCourses.length} course(s)! ID ${issuedAccount.academyId} issued.`);
-    loginUser(
-      {
-        id: issuedAccount.id,
-        academyId: issuedAccount.academyId,
-        username: issuedAccount.username,
-        role: 'student',
-        name: cleanName,
-        email: resolvedEmail,
-        virtualEmail: issuedAccount.virtualEmail,
-        profileId: newId,
-        mustChangePassword: issuedAccount.mustChangePassword,
-      },
-      'student'
-    );
-  };
+    if (enrollSubmitting) return;
+    setEnrollSubmitting(true);
 
-  const handleAskMeSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!askForm.name.trim() || !askForm.email.trim() || !askForm.message.trim()) return;
-    const newInq: PublicInquiry = {
-      id: `inq-${Date.now()}`,
-      name: askForm.name.trim(),
-      email: askForm.email.trim(),
-      phone: askForm.phone.trim() || undefined,
-      programInterest: askForm.programInterest,
-      message: askForm.message.trim(),
+    const chosenCourseTitles = courses
+      .filter((c) => enrollCourseIds.includes(c.id))
+      .map((c) => c.title);
+    const cleanCountry = enrollForm.country.trim() || 'International';
+    const cleanCity = enrollForm.city.trim() || 'Online';
+
+    const newRequest: PublicInquiry = {
+      id: `enr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      requestType: 'Enrollment',
+      name: cleanName,
+      email: cleanEmail,
+      phone: cleanPhone,
+      country: cleanCountry,
+      city: cleanCity,
+      lang: enrollForm.lang || 'en',
+      courseIds: enrollCourseIds,
+      courseTitles: chosenCourseTitles,
+      programInterest: chosenCourseTitles.join(', '),
+      message: `Enrollment Request — Courses: ${chosenCourseTitles.join(', ')} | Location: ${cleanCity}, ${cleanCountry}`,
       date: new Date().toISOString().slice(0, 10),
       status: 'New',
     };
-    setInquiries((prev) => [newInq, ...prev]);
-    setAskForm((p) => ({ ...p, name: '', email: '', phone: '', message: '' }));
-    setAskMeOpen(false);
-    addToast(`Your question has been sent to ${siteConfig.contactEmail}!`);
+
+    const cloudSynced = await submitPublicInquiry(newRequest);
+    setEnrollSubmitting(false);
+    setEnrollSubmittedInfo({
+      name: cleanName,
+      courses: chosenCourseTitles,
+      phone: cleanPhone,
+      cloudSynced,
+    });
+    setEnrollForm({ name: '', email: '', phone: '', country: 'United Kingdom', city: 'London', lang: 'en' });
+    addToast(
+      cloudSynced
+        ? 'Enrollment request sent to Admin! Your Student ID will be issued after review.'
+        : 'Enrollment request recorded. Admissions will review it shortly.'
+    );
   };
 
   const handleBannerUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -632,10 +573,6 @@ export const PublicSite: React.FC = () => {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Btn variant="outline" onClick={() => setAskMeOpen(true)}>
-              <HelpCircle className="w-4 h-4" />
-              Ask Me
-            </Btn>
             <Btn variant="gold" onClick={() => openEnrollDrawer()}>
               <GraduationCap className="w-4 h-4" />
               Enroll Now
@@ -948,11 +885,13 @@ export const PublicSite: React.FC = () => {
             </div>
           </div>
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              if (!contactForm.name.trim() || !contactForm.email.trim() || !contactForm.message.trim()) return;
+              if (!contactForm.name.trim() || !contactForm.email.trim() || !contactForm.message.trim() || contactSubmitting) return;
+              setContactSubmitting(true);
               const entry: PublicInquiry = {
-                id: `inq-${Date.now()}`,
+                id: `inq-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                requestType: 'Contact',
                 name: contactForm.name.trim(),
                 email: contactForm.email.trim(),
                 phone: contactForm.phone.trim() || undefined,
@@ -961,9 +900,14 @@ export const PublicSite: React.FC = () => {
                 date: new Date().toISOString().slice(0, 10),
                 status: 'New',
               };
-              setInquiries((prev) => [entry, ...prev]);
+              const saved = await submitPublicInquiry(entry);
+              setContactSubmitting(false);
               setContactForm({ name: '', email: '', phone: '', message: '' });
-              addToast(`Message sent to ${siteConfig.contactEmail}!`);
+              addToast(
+                saved
+                  ? `Message sent to ${siteConfig.academyName} Admin Portal!`
+                  : `Message recorded for ${siteConfig.contactEmail}!`
+              );
             }}
             className="space-y-3 text-xs"
           >
@@ -1004,9 +948,9 @@ export const PublicSite: React.FC = () => {
                 className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-sm"
               />
             </div>
-            <Btn type="submit" className="w-full">
+            <Btn type="submit" disabled={contactSubmitting} className="w-full">
               <Send className="w-4 h-4" />
-              Send Message
+              {contactSubmitting ? 'Sending...' : 'Send Message'}
             </Btn>
           </form>
         </div>
@@ -1087,15 +1031,6 @@ export const PublicSite: React.FC = () => {
               >
                 <BookOpen className="w-4 h-4" />
                 <span>Explore Courses</span>
-              </Btn>
-              <Btn
-                variant="outline"
-                size="lg"
-                className="!border-white/40 !bg-[#3D3832]/70 !text-white hover:!bg-[#BC984E]/80 backdrop-blur-sm"
-                onClick={() => setAskMeOpen(true)}
-              >
-                <MessageCircle className="w-4 h-4" />
-                <span>Ask Me</span>
               </Btn>
             </div>
 
@@ -1323,22 +1258,22 @@ export const PublicSite: React.FC = () => {
         </div>
       </section>
 
-      {/* Enroll & Ask Me CTA */}
+      {/* Enroll Now CTA */}
       <section className="max-w-7xl mx-auto px-4">
         <div className="bg-gradient-to-r from-brand-700 to-brand-500 rounded-3xl p-8 md:p-12 text-white flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="space-y-2 max-w-xl">
             <h2 className="text-2xl md:text-3xl font-extrabold">Ready to Begin Your Structured Study?</h2>
             <p className="text-sm text-brand-100">
-              Enroll as a student in your chosen courses or ask our academic advisors directly via {siteConfig.contactEmail}.
+              Submit your enrollment request for your chosen courses or contact our admissions office via {siteConfig.contactEmail}.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
             <Btn variant="gold" size="lg" onClick={() => openEnrollDrawer()}>
               Enroll Now (Student)
             </Btn>
-            <Btn variant="secondary" size="lg" onClick={() => setAskMeOpen(true)}>
-              <MessageCircle className="w-4 h-4" />
-              Ask Me
+            <Btn variant="secondary" size="lg" onClick={() => navigate('/contact')}>
+              <Mail className="w-4 h-4" />
+              Contact Admissions
             </Btn>
           </div>
         </div>
@@ -1351,94 +1286,6 @@ export const PublicSite: React.FC = () => {
     <>
       {renderPage()}
 
-      {/* Persistent Floating "Ask Me" Button for Public Visitors */}
-      <button
-        onClick={() => setAskMeOpen(true)}
-        className="fixed bottom-6 end-6 z-40 inline-flex items-center gap-2 px-4 py-3 rounded-full bg-brand-700 hover:bg-brand-800 text-white text-xs font-extrabold shadow-2xl border border-brand-400/50 transition"
-      >
-        <MessageCircle className="w-4 h-4 text-brand-glow" />
-        <span>Ask Me · Admissions</span>
-      </button>
-
-      {/* "Ask Me" Direct Viewer Inquiry Modal */}
-      <Modal open={askMeOpen} onClose={() => setAskMeOpen(false)} title={`Ask ${siteConfig.academyName} Academic Desk`} maxWidth="max-w-lg">
-        <div className="space-y-4 text-xs">
-          <div className="p-3.5 rounded-2xl bg-brand-50 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800 space-y-1.5">
-            <div className="font-bold text-brand-800 dark:text-brand-200">Direct Contact Details (Editable in Admin Website CMS)</div>
-            <div className="flex flex-wrap gap-3 text-stone-700 dark:text-stone-300">
-              <span className="inline-flex items-center gap-1"><Mail className="w-3.5 h-3.5 text-brand-700" /> {siteConfig.contactEmail}</span>
-              <span className="inline-flex items-center gap-1"><MessageCircle className="w-3.5 h-3.5 text-brand-700" /> {siteConfig.whatsappNumber}</span>
-              <span className="inline-flex items-center gap-1"><Phone className="w-3.5 h-3.5 text-brand-700" /> {siteConfig.contactPhone}</span>
-            </div>
-          </div>
-
-          <form onSubmit={handleAskMeSubmit} className="space-y-3">
-            <div className="grid sm:grid-cols-2 gap-2.5">
-              <div>
-                <label className="font-bold block mb-1">Full Name *</label>
-                <input
-                  required
-                  value={askForm.name}
-                  onChange={(e) => setAskForm((p) => ({ ...p, name: e.target.value }))}
-                  className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                />
-              </div>
-              <div>
-                <label className="font-bold block mb-1">Contact Email *</label>
-                <input
-                  required
-                  type="email"
-                  value={askForm.email}
-                  onChange={(e) => setAskForm((p) => ({ ...p, email: e.target.value }))}
-                  className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                />
-              </div>
-            </div>
-            <div className="grid sm:grid-cols-2 gap-2.5">
-              <div>
-                <label className="font-bold block mb-1">WhatsApp / Contact Phone</label>
-                <input
-                  value={askForm.phone}
-                  onChange={(e) => setAskForm((p) => ({ ...p, phone: e.target.value }))}
-                  className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                />
-              </div>
-              <div>
-                <label className="font-bold block mb-1">Course</label>
-                <select
-                  value={askForm.programInterest}
-                  onChange={(e) => setAskForm((p) => ({ ...p, programInterest: e.target.value }))}
-                  className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                >
-                  {courses
-                    .filter((c) => c.status === 'Published')
-                    .map((c) => (
-                      <option key={c.id} value={c.title}>
-                        {c.title}
-                      </option>
-                    ))}
-                  <option value="General Inquiry">General Question</option>
-                </select>
-              </div>
-            </div>
-            <div>
-              <label className="font-bold block mb-1">Your Question *</label>
-              <textarea
-                required
-                rows={3}
-                value={askForm.message}
-                onChange={(e) => setAskForm((p) => ({ ...p, message: e.target.value }))}
-                className="w-full px-3 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-              />
-            </div>
-            <Btn type="submit" className="w-full">
-              <Send className="w-3.5 h-3.5" />
-              Send Question to {siteConfig.academyName}
-            </Btn>
-          </form>
-        </div>
-      </Modal>
-
       {/* Student-Only "Enroll Now" Slide-Over Drawer */}
       {enrollDrawerOpen && (
         <div className="fixed inset-0 z-50 flex justify-end bg-[#33312E]/55 backdrop-blur-sm">
@@ -1448,7 +1295,7 @@ export const PublicSite: React.FC = () => {
                 <Badge variant="gold">Students Only</Badge>
                 <h2 className="text-lg font-extrabold text-white mt-1">Enroll Now</h2>
                 <p className="text-[11px] text-[#ECE6D9]/85">
-                  Fill in your details and choose your course below.
+                  Fill in your details and choose your course to send an enrollment request to Administration.
                 </p>
               </div>
               <button
@@ -1460,35 +1307,54 @@ export const PublicSite: React.FC = () => {
               </button>
             </div>
 
-            {!identityConfig.allowStudentSelfEnrollment ? (
-              <div className="flex-1 p-6 flex flex-col justify-center items-center text-center space-y-4 text-xs">
-                <GraduationCap className="w-10 h-10 text-brand-700 dark:text-brand-300" />
-                <div className="space-y-1.5 max-w-sm">
-                  <div className="font-extrabold text-base">Admissions-Managed Enrollment</div>
-                  <p className="text-stone-500 leading-relaxed">
-                    Direct online self-enrollment is currently managed by Admissions. Please send a message via Ask Me to receive your ID ({identityConfig.idPrefixes.student}-{String(identityConfig.nextSequenceByPrefix[identityConfig.idPrefixes.student] || 1).padStart(identityConfig.idDigitPadding, '0')}).
+            {enrollSubmittedInfo ? (
+              <div className="flex-1 p-6 flex flex-col justify-center items-center text-center space-y-5 text-xs">
+                <div className="w-16 h-16 rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 flex items-center justify-center">
+                  <CheckCircle2 className="w-9 h-9" />
+                </div>
+                <div className="space-y-2 max-w-sm">
+                  <h3 className="font-extrabold text-lg text-stone-900 dark:text-white">
+                    Enrollment Request Sent!
+                  </h3>
+                  <p className="text-stone-600 dark:text-stone-300 leading-relaxed">
+                    JazakAllahu Khayran, <span className="font-bold">{enrollSubmittedInfo.name}</span>. Your application has been received by {siteConfig.academyName} Administration.
+                  </p>
+                  <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-start space-y-1.5">
+                    <div className="font-bold text-[11px] uppercase text-stone-500">Requested Courses</div>
+                    <ul className="space-y-1 font-semibold text-stone-800 dark:text-stone-200">
+                      {enrollSubmittedInfo.courses.map((title) => (
+                        <li key={title}>· {title}</li>
+                      ))}
+                    </ul>
+                    <div className="pt-1 text-[11px] text-stone-500">
+                      Contact Phone / WhatsApp: <span className="font-bold text-stone-800 dark:text-stone-200">{enrollSubmittedInfo.phone}</span>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-stone-500 leading-relaxed">
+                    Once Admin approves your request, your Student ID & Password will be sent to your WhatsApp / Email so you can sign in to the Student Portal.
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Btn
                     size="sm"
                     variant="gold"
                     onClick={() => {
+                      setEnrollSubmittedInfo(null);
                       setEnrollDrawerOpen(false);
-                      setAskMeOpen(true);
                     }}
                   >
-                    Ask Admissions
+                    Done
                   </Btn>
                   <Btn
                     size="sm"
                     variant="outline"
                     onClick={() => {
+                      setEnrollSubmittedInfo(null);
                       setEnrollDrawerOpen(false);
                       navigate('/auth');
                     }}
                   >
-                    Sign In
+                    Student Login
                   </Btn>
                 </div>
               </div>
@@ -1592,12 +1458,12 @@ export const PublicSite: React.FC = () => {
               </div>
 
               <div className="pt-2 space-y-2">
-                <Btn type="submit" size="lg" variant="gold" className="w-full">
+                <Btn type="submit" size="lg" variant="gold" disabled={enrollSubmitting} className="w-full">
                   <GraduationCap className="w-4 h-4" />
-                  <span>Complete Student Enrollment</span>
+                  <span>{enrollSubmitting ? 'Submitting Request...' : 'Submit Enrollment Request'}</span>
                 </Btn>
                 <div className="text-center text-[11px] text-stone-500">
-                  Already registered?{' '}
+                  Already have a Student ID?{' '}
                   <button
                     type="button"
                     onClick={() => {

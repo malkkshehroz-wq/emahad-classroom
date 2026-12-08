@@ -436,20 +436,28 @@
     },
     "PublicInquiry": {
       "title": "PublicInquiry",
-      "description": "Admissions and contact inquiry submitted from the public portal.",
+      "description": "Student enrollment requests, trial consultations, and admissions inquiries submitted from the public portal.",
       "type": "object",
       "properties": {
         "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestType": { "type": "string", "enum": ["Enrollment", "Contact", "Trial"] },
         "name": { "type": "string", "minLength": 1, "maxLength": 120 },
-        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "email": { "type": "string", "maxLength": 200 },
         "phone": { "type": "string", "maxLength": 40 },
-        "programInterest": { "type": "string", "maxLength": 150 },
+        "country": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "lang": { "type": "string", "maxLength": 10 },
+        "courseIds": { "type": "array" },
+        "courseTitles": { "type": "array" },
+        "programInterest": { "type": "string", "maxLength": 300 },
         "message": { "type": "string", "minLength": 1, "maxLength": 2000 },
         "date": { "type": "string", "maxLength": 40 },
-        "status": { "type": "string", "enum": ["New", "Replied"] },
+        "status": { "type": "string", "enum": ["New", "Approved", "Replied", "Declined"] },
+        "issuedAcademyId": { "type": "string", "maxLength": 40 },
+        "issuedStudentId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["ownerUid", "name", "email", "message", "status", "createdAt"]
+      "required": ["ownerUid", "name", "message", "status", "createdAt"]
     },
     "LoginLookupDoc": {
       "title": "LoginLookupDoc",
@@ -458,6 +466,7 @@
       "properties": {
         "loginEmail": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
         "academyId": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "accountId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "role": { "type": "string", "enum": ["super_admin", "admin", "manager", "teacher", "student"] },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

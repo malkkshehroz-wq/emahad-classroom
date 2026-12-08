@@ -210,13 +210,13 @@ export async function loadStep3ProfilesFromFirestore(isAdminUser = true): Promis
             const privSnap = await getDoc(doc(db, 'teachers', d.id, 'private', 'contact'));
             if (privSnap.exists()) priv = privSnap.data() as Record<string, unknown>;
           } catch (err) {
-            handleFirestoreError(err, OperationType.GET, `teachers/${d.id}/private/contact`);
+            console.warn(`Teacher private contact skipped (teachers/${d.id}/private/contact):`, err);
           }
         }
         const teacherObj: Teacher = {
           id: d.id,
           firebaseUid:
-            rawOwner && rawOwner !== d.id && !rawOwner.startsWith('t')
+            rawOwner && rawOwner !== d.id && !/^t\d+$/.test(rawOwner) && !rawOwner.startsWith('tch-')
               ? rawOwner
               : undefined,
           name: String(pub.name || ''),
@@ -272,13 +272,13 @@ export async function loadStep3ProfilesFromFirestore(isAdminUser = true): Promis
             const privSnap = await getDoc(doc(db, 'students', d.id, 'private', 'contact'));
             if (privSnap.exists()) priv = privSnap.data() as Record<string, unknown>;
           } catch (err) {
-            handleFirestoreError(err, OperationType.GET, `students/${d.id}/private/contact`);
+            console.warn(`Student private contact skipped (students/${d.id}/private/contact):`, err);
           }
         }
         const studentObj: Student = {
           id: d.id,
           firebaseUid:
-            rawOwner && rawOwner !== d.id && !rawOwner.startsWith('s')
+            rawOwner && rawOwner !== d.id && !/^s\d+$/.test(rawOwner) && !rawOwner.startsWith('stu-')
               ? rawOwner
               : undefined,
           name: String(pub.name || ''),

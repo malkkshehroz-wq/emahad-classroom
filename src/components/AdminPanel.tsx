@@ -48,6 +48,7 @@ import {
   Course,
   CourseBook,
   LiveClass,
+  PublicInquiry,
   RoleModuleAccess,
   SecurityEventType,
   Student,
@@ -312,7 +313,7 @@ export const AdminPanel: React.FC = () => {
   const [assignMode, setAssignMode] = useState<'book' | 'lead'>('book');
   const [assignBookTitle, setAssignBookTitle] = useState('');
   const [assignBookSchedule, setAssignBookSchedule] = useState('Tue & Thu · 18:00');
-  const [inquiryFilter, setInquiryFilter] = useState<'ALL' | 'New' | 'Replied'>('ALL');
+  const [inquiryFilter, setInquiryFilter] = useState<'ALL' | 'New' | 'Approved' | 'Replied' | 'Declined'>('ALL');
   const [broadcastTarget, setBroadcastTarget] = useState<'all' | 'teachers' | 'students'>('all');
   const [broadcastSubject, setBroadcastSubject] = useState('');
   const [broadcastMessage, setBroadcastMessage] = useState('');
@@ -671,7 +672,7 @@ export const AdminPanel: React.FC = () => {
     { key: 'courses', label: `Courses (${courses.length})`, icon: <BookOpen className="w-4 h-4 shrink-0" /> },
     { key: 'classes', label: 'Live Classes', icon: <Video className="w-4 h-4 shrink-0" /> },
     { key: 'schedule', label: 'Scheduling', icon: <CalendarRange className="w-4 h-4 shrink-0" /> },
-    { key: 'comms', label: `Communications (${inquiries.filter((i) => i.status === 'New').length})`, icon: <MessageSquare className="w-4 h-4 shrink-0" /> },
+    { key: 'comms', label: `Student Requests (${inquiries.filter((i) => i.status === 'New').length})`, icon: <MessageSquare className="w-4 h-4 shrink-0" /> },
     { key: 'cms', label: 'Website CMS', icon: <LayoutTemplate className="w-4 h-4 shrink-0" /> },
     { key: 'settings', label: 'Academy Settings', icon: <Settings className="w-4 h-4 shrink-0" /> },
   ];
@@ -1032,6 +1033,27 @@ export const AdminPanel: React.FC = () => {
               <StatCard label="Live Teachers Right Now" value={`${liveClasses.length} Live`} delta="Internal rooms · No recording" icon={<Radio className="w-5 h-5" />} />
               <StatCard label="Courses & Books" value={`${courses.length} Courses`} delta={`${courses.reduce((a, c) => a + (c.books || []).length, 0)} assigned books`} icon={<BookOpen className="w-5 h-5" />} accent="navy" />
             </div>
+
+            {inquiries.filter((i) => i.status === 'New').length > 0 && (
+              <div className="rounded-2xl border-2 border-[#BC984E] bg-[#BC984E]/10 dark:bg-[#BC984E]/15 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-brand-700 text-white flex items-center justify-center shrink-0">
+                    <UserPlus className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="font-bold text-sm text-stone-900 dark:text-white">
+                      {inquiries.filter((i) => i.status === 'New').length} New Student Request(s) Waiting for Review
+                    </div>
+                    <div className="text-xs text-stone-600 dark:text-stone-300">
+                      Approve enrollment requests to issue their Student ID and Temporary Password.
+                    </div>
+                  </div>
+                </div>
+                <Btn size="sm" variant="gold" onClick={() => setTab('comms')}>
+                  Review Student Requests
+                </Btn>
+              </div>
+            )}
 
             {/* Live Teachers Active Now Panel */}
             <LiveTeachersGrid />
@@ -4425,30 +4447,117 @@ export const AdminPanel: React.FC = () => {
             addToast(`Announcement delivered to ${delivered} ${broadcastTarget === 'all' ? 'members' : broadcastTarget}`);
           };
 
+          const handleApproveEnrollmentRequest = (inq: PublicInquiry) => {
+            if (inq.status === 'Approved' && inq.issuedAcademyId) {
+              addToast(`Already approved (${inq.issuedAcademyId})`);
+              return;
+            }
+            const cleanName = inq.name.trim() || 'New Student';
+            const chosenCourses = (inq.courseIds || []).filter((cid) => courses.some((c) => c.id === cid));
+            const derivedTeacherIds = Array.from(
+              new Set(
+                courses
+                  .filter((c) => chosenCourses.includes(c.id))
+                  .flatMap((c) => [c.teacherId, ...(c.books || []).map((b) => b.teacherId)])
+              )
+            );
+            const initials =
+              cleanName
+                .split(' ')
+                .slice(0, 2)
+                .map((w) => w[0]?.toUpperCase() || '')
+                .join('') || 'ST';
+            const newStudentId = `s${Date.now()}`;
+            const cleanPhone = inq.phone?.trim() || '+1 555 0100';
+            const cleanEmail = inq.email?.trim() || '';
+
+            const { account } = createAcademyAccount({
+              role: 'student',
+              name: cleanName,
+              phone: cleanPhone,
+              personalEmail: cleanEmail || undefined,
+              generateVirtualEmail: studentGenVirtualEmail,
+              mustChangePassword: identityConfig.requirePasswordChangeOnFirstLogin,
+              profileId: newStudentId,
+              status: 'Active',
+            });
+
+            const resolvedEmail =
+              cleanEmail ||
+              account.virtualEmail ||
+              `${account.username}@${identityConfig.academyDomain}`;
+
+            const newStudent: Student = {
+              id: newStudentId,
+              name: cleanName,
+              email: resolvedEmail,
+              phone: cleanPhone,
+              country: inq.country?.trim() || 'International',
+              city: inq.city?.trim() || 'Online',
+              guardian: 'Approved Web Enrollment',
+              initials,
+              color: 'bg-brand-700',
+              lang: inq.lang || 'en',
+              attendance: 100,
+              progress: 0,
+              status: 'Active',
+              payStatus: 'Pending',
+              courses: chosenCourses,
+              assignedTeacherIds: derivedTeacherIds,
+              joined: new Date().toISOString().slice(0, 10),
+            };
+
+            setStudents((prev) => [newStudent, ...prev]);
+            if (chosenCourses.length > 0) {
+              setClasses((prev) =>
+                prev.map((cl) =>
+                  chosenCourses.includes(cl.courseId) && !cl.students.includes(cleanName)
+                    ? { ...cl, students: [...cl.students, cleanName] }
+                    : cl
+                )
+              );
+            }
+            setInquiries((prev) =>
+              prev.map((x) =>
+                x.id === inq.id
+                  ? {
+                      ...x,
+                      status: 'Approved',
+                      issuedAcademyId: account.academyId,
+                      issuedStudentId: newStudentId,
+                    }
+                  : x
+              )
+            );
+            addToast(`Approved ${cleanName}! Issued ID ${account.academyId} — copy credentials to send to student.`);
+          };
+
           return (
             <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h1 className="text-2xl font-extrabold">Communications & Messaging Hub</h1>
+                  <h1 className="text-2xl font-extrabold">Student Requests & Messaging</h1>
                   <p className="text-xs text-stone-500">
-                    Manage public visitor questions, send academy-wide announcements, and message any teacher or student directly.
+                    Review incoming student enrollment requests, approve IDs & passwords, respond to admissions messages, and message teachers or students directly.
                   </p>
                 </div>
                 <div className="flex items-center gap-2 text-xs">
-                  <Badge variant="gold">{inquiries.filter((i) => i.status === 'New').length} New Inquiries</Badge>
+                  <Badge variant="gold">{inquiries.filter((i) => i.status === 'New').length} Pending Requests</Badge>
                   <Badge variant="camel">{portalMessages.length} Portal Messages</Badge>
                 </div>
               </div>
 
-              {/* 1. Public Website "Ask Me" & Contact Inquiries */}
+              {/* 1. Student Enrollment Requests & Admissions Inbox */}
               <div className="bg-white dark:bg-stone-900 p-5 rounded-xl border border-stone-200 dark:border-stone-800 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h2 className="font-bold text-base">Public Website "Ask Me" & Contact Inbox ({filteredInquiries.length})</h2>
-                    <p className="text-xs text-stone-500">Questions submitted by public visitors on the website appear here automatically.</p>
+                    <h2 className="font-bold text-base">Student Enrollment & Admission Requests ({filteredInquiries.length})</h2>
+                    <p className="text-xs text-stone-500">
+                      Students who submit Enroll Now, Trial Consultation, or Contact Us from any device appear here live.
+                    </p>
                   </div>
-                  <div className="inline-flex rounded-lg border border-stone-200 dark:border-stone-700 p-0.5 bg-stone-50 dark:bg-stone-800 text-xs">
-                    {(['ALL', 'New', 'Replied'] as const).map((f) => (
+                  <div className="inline-flex flex-wrap rounded-lg border border-stone-200 dark:border-stone-700 p-0.5 bg-stone-50 dark:bg-stone-800 text-xs">
+                    {(['ALL', 'New', 'Approved', 'Replied', 'Declined'] as const).map((f) => (
                       <button
                         key={f}
                         type="button"
@@ -4457,45 +4566,172 @@ export const AdminPanel: React.FC = () => {
                           inquiryFilter === f ? 'bg-brand-700 text-white' : 'text-stone-600 dark:text-stone-300'
                         }`}
                       >
-                        {f}
+                        {f === 'New' ? 'Pending' : f}
                       </button>
                     ))}
                   </div>
                 </div>
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   {filteredInquiries.length === 0 ? (
                     <div className="p-6 text-center text-xs text-stone-500 border border-dashed border-stone-200 dark:border-stone-700 rounded-xl">
-                      No visitor inquiries in this filter.
+                      No student requests in this filter.
                     </div>
                   ) : (
-                    filteredInquiries.map((inq) => (
-                      <div key={inq.id} className="p-3.5 rounded-xl bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 flex flex-wrap justify-between items-start gap-3 text-xs">
-                        <div className="space-y-1 flex-1 min-w-[220px]">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold text-sm">{inq.name}</span>
-                            <Badge variant={inq.status === 'New' ? 'red' : 'camel'}>{inq.status}</Badge>
-                            {inq.programInterest && <span className="text-stone-500 font-medium">· {inq.programInterest}</span>}
-                          </div>
-                          <div className="text-stone-500 flex flex-wrap gap-3">
-                            <span className="inline-flex items-center gap-1"><Mail className="w-3.5 h-3.5" />{inq.email}</span>
-                            {inq.phone && <span className="inline-flex items-center gap-1"><Phone className="w-3.5 h-3.5" />{inq.phone}</span>}
-                            <span className="font-mono">{inq.date}</span>
-                          </div>
-                          <p className="text-stone-700 dark:text-stone-200 pt-1">{inq.message}</p>
-                        </div>
-                        <Btn
-                          size="sm"
-                          variant={inq.status === 'New' ? 'primary' : 'outline'}
-                          onClick={() => {
-                            const nextStatus = inq.status === 'New' ? 'Replied' : 'New';
-                            setInquiries((p) => p.map((x) => (x.id === inq.id ? { ...x, status: nextStatus } : x)));
-                            addToast(`Marked inquiry from ${inq.name} as ${nextStatus}`);
-                          }}
+                    filteredInquiries.map((inq) => {
+                      const isEnrollmentReq =
+                        inq.requestType === 'Enrollment' || (inq.courseIds && inq.courseIds.length > 0);
+                      const isTrialReq = inq.requestType === 'Trial';
+                      const statusBadgeVariant =
+                        inq.status === 'New'
+                          ? 'red'
+                          : inq.status === 'Approved' || inq.status === 'Replied'
+                          ? 'camel'
+                          : 'neutral';
+                      return (
+                        <div
+                          key={inq.id}
+                          className="p-4 rounded-xl bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 flex flex-wrap justify-between items-start gap-4 text-xs"
                         >
-                          {inq.status === 'New' ? 'Mark Replied' : 'Reopen'}
-                        </Btn>
-                      </div>
-                    ))
+                          <div className="space-y-1.5 flex-1 min-w-[240px]">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold text-sm">{inq.name}</span>
+                              <Badge variant={isEnrollmentReq ? 'gold' : isTrialReq ? 'camel' : 'neutral'}>
+                                {isEnrollmentReq ? 'Enrollment Request' : isTrialReq ? 'Trial Request' : 'Contact Inquiry'}
+                              </Badge>
+                              <Badge variant={statusBadgeVariant}>
+                                {inq.status === 'New' ? 'Pending Review' : inq.status}
+                              </Badge>
+                              {inq.issuedAcademyId && (
+                                <span className="px-2 py-0.5 rounded-md bg-brand-100 dark:bg-brand-900/50 text-brand-800 dark:text-brand-200 font-mono font-bold">
+                                  ID: {inq.issuedAcademyId}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="text-stone-500 flex flex-wrap gap-3">
+                              {inq.phone && (
+                                <span className="inline-flex items-center gap-1 font-semibold text-stone-700 dark:text-stone-200">
+                                  <Phone className="w-3.5 h-3.5 text-brand-700 dark:text-brand-300" />
+                                  {inq.phone}
+                                </span>
+                              )}
+                              {inq.email && (
+                                <span className="inline-flex items-center gap-1">
+                                  <Mail className="w-3.5 h-3.5" />
+                                  {inq.email}
+                                </span>
+                              )}
+                              {(inq.city || inq.country) && (
+                                <span className="inline-flex items-center gap-1">
+                                  <Globe className="w-3.5 h-3.5" />
+                                  {[inq.city, inq.country].filter(Boolean).join(', ')}
+                                </span>
+                              )}
+                              <span className="font-mono">{inq.date}</span>
+                            </div>
+
+                            {inq.courseTitles && inq.courseTitles.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                {inq.courseTitles.map((ct) => (
+                                  <span
+                                    key={ct}
+                                    className="px-2 py-0.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 font-semibold text-stone-700 dark:text-stone-200"
+                                  >
+                                    {ct}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+
+                            {!inq.courseTitles?.length && inq.programInterest && (
+                              <div className="text-stone-500 font-medium">Topic: {inq.programInterest}</div>
+                            )}
+
+                            <p className="text-stone-700 dark:text-stone-200 pt-0.5">{inq.message}</p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {inq.status === 'New' && (isEnrollmentReq || isTrialReq) && (
+                              <Btn
+                                size="sm"
+                                variant="gold"
+                                onClick={() => handleApproveEnrollmentRequest(inq)}
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                Approve & Issue Student ID
+                              </Btn>
+                            )}
+
+                            {inq.status === 'Approved' && (
+                              <Btn
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setTab('students')}
+                              >
+                                View in Students
+                              </Btn>
+                            )}
+
+                            {inq.status === 'New' && !isEnrollmentReq && (
+                              <Btn
+                                size="sm"
+                                variant="primary"
+                                onClick={() => {
+                                  setInquiries((p) =>
+                                    p.map((x) => (x.id === inq.id ? { ...x, status: 'Replied' } : x))
+                                  );
+                                  addToast(`Marked inquiry from ${inq.name} as Replied`);
+                                }}
+                              >
+                                Mark Replied
+                              </Btn>
+                            )}
+
+                            {inq.status === 'New' && isEnrollmentReq && (
+                              <Btn
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setInquiries((p) =>
+                                    p.map((x) => (x.id === inq.id ? { ...x, status: 'Declined' } : x))
+                                  );
+                                  addToast(`Marked request from ${inq.name} as Declined`);
+                                }}
+                              >
+                                Decline
+                              </Btn>
+                            )}
+
+                            {(inq.status === 'Replied' || inq.status === 'Declined') && (
+                              <Btn
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setInquiries((p) =>
+                                    p.map((x) => (x.id === inq.id ? { ...x, status: 'New' } : x))
+                                  );
+                                  addToast(`Reopened request from ${inq.name}`);
+                                }}
+                              >
+                                Reopen
+                              </Btn>
+                            )}
+
+                            <button
+                              type="button"
+                              aria-label={`Delete request from ${inq.name}`}
+                              onClick={() => {
+                                setInquiries((p) => p.filter((x) => x.id !== inq.id));
+                                addToast(`Removed request from ${inq.name}`);
+                              }}
+                              className="p-2 rounded-lg border border-stone-200 dark:border-stone-700 text-stone-500 hover:text-red-600 hover:border-red-300 transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
                   )}
                 </div>
               </div>

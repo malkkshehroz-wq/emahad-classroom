@@ -145,13 +145,21 @@ export interface SiteConfig {
 
 export interface PublicInquiry {
   id: string;
+  requestType?: 'Enrollment' | 'Contact' | 'Trial';
   name: string;
   email: string;
   phone?: string;
+  country?: string;
+  city?: string;
+  lang?: string;
+  courseIds?: string[];
+  courseTitles?: string[];
   programInterest?: string;
   message: string;
   date: string;
-  status: 'New' | 'Replied';
+  status: 'New' | 'Approved' | 'Replied' | 'Declined';
+  issuedAcademyId?: string;
+  issuedStudentId?: string;
 }
 
 export interface Teacher {

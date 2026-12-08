@@ -624,6 +624,7 @@ export const INITIAL_SITE_CONFIG: SiteConfig = {
 export const INITIAL_INQUIRIES: PublicInquiry[] = [
   {
     id: 'inq-1',
+    requestType: 'Contact',
     name: 'Tariq Mahmood',
     email: 'tariq.m@emahad.edu',
     phone: '+44 7911 224410',
@@ -634,6 +635,7 @@ export const INITIAL_INQUIRIES: PublicInquiry[] = [
   },
   {
     id: 'inq-2',
+    requestType: 'Contact',
     name: 'Sana Fatima',
     email: 'sana.fatima@emahad.edu',
     phone: '+971 50 441 9082',

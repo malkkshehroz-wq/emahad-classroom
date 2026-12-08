@@ -87,12 +87,11 @@ export interface AppContextValue {
   setPrograms: React.Dispatch<React.SetStateAction<AcademicProgram[]>>;
   inquiries: PublicInquiry[];
   setInquiries: React.Dispatch<React.SetStateAction<PublicInquiry[]>>;
+  submitPublicInquiry: (inquiry: PublicInquiry) => Promise<boolean>;
   enrollDrawerOpen: boolean;
   setEnrollDrawerOpen: React.Dispatch<React.SetStateAction<boolean>>;
   enrollProgramId: string;
   setEnrollProgramId: React.Dispatch<React.SetStateAction<string>>;
-  askMeOpen: boolean;
-  setAskMeOpen: React.Dispatch<React.SetStateAction<boolean>>;
   roleAccess: Record<'manager' | 'teacher' | 'student', RoleModuleAccess>;
   setRoleAccess: React.Dispatch<React.SetStateAction<Record<'manager' | 'teacher' | 'student', RoleModuleAccess>>>;
   userAccessOverrides: Record<string, Partial<RoleModuleAccess>>;

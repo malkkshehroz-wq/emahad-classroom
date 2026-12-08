@@ -45,9 +45,13 @@ function buildLoginLookupPayload(
   acc: AcademyAccount,
   fallbackDomain = 'emahad.edu'
 ) {
+  const cleanAccountId = String(acc.id || '')
+    .replace(/[^a-zA-Z0-9_-]/g, '-')
+    .slice(0, 128);
   return {
     loginEmail: resolveAccountLoginEmail(acc, fallbackDomain).slice(0, 200),
     academyId: acc.academyId.slice(0, 40),
+    ...(cleanAccountId ? { accountId: cleanAccountId } : {}),
     role: acc.role,
     updatedAt: serverTimestamp(),
   };
@@ -125,7 +129,7 @@ function parseAccountDocs(
 
 export async function resolveLoginLookupFromFirestore(
   identifier: string
-): Promise<{ loginEmail: string; academyId: string; role: AccountRole } | null> {
+): Promise<{ loginEmail: string; academyId: string; accountId?: string; role: AccountRole } | null> {
   const cleaned = identifier.trim();
   if (!cleaned) return null;
   const docId = makeLoginLookupDocId(cleaned);
@@ -140,6 +144,7 @@ export async function resolveLoginLookupFromFirestore(
     return {
       loginEmail: data.loginEmail,
       academyId: String(data.academyId || cleaned),
+      accountId: typeof data.accountId === 'string' && data.accountId ? data.accountId : undefined,
       role: (data.role || 'student') as AccountRole,
     };
   } catch (err) {
@@ -156,11 +161,15 @@ export async function saveLoginLookupEntries(
   const payload = buildLoginLookupPayload(acc, fallbackDomain);
   const idKey = makeLoginLookupDocId(acc.academyId);
   const userKey = makeLoginLookupDocId(acc.username);
+  const uidKey = acc.firebaseUid ? makeLoginLookupDocId(`uid_${acc.firebaseUid}`) : null;
   try {
     const batch = writeBatch(db);
     batch.set(doc(db, 'login_lookup', idKey), payload);
     if (userKey !== idKey) {
       batch.set(doc(db, 'login_lookup', userKey), payload);
+    }
+    if (uidKey && uidKey !== idKey && uidKey !== userKey) {
+      batch.set(doc(db, 'login_lookup', uidKey), payload);
     }
     await batch.commit();
   } catch (err) {
@@ -169,32 +178,80 @@ export async function saveLoginLookupEntries(
 }
 
 export async function loadOwnMemberAccountFromFirestore(
-  uid: string
+  uid: string,
+  hintAccountId?: string
 ): Promise<AcademyAccount | null> {
   if (!uid || !isFirebaseMemberAuthenticated()) return null;
   const path = 'accounts';
   try {
-    const snap = await getDocs(
-      query(collection(db, path), where('ownerUid', '==', uid), limit(1))
-    );
-    if (snap.empty) return null;
-    const accDoc = snap.docs[0];
+    let accDocId: string | null = null;
+    let accPubData: Record<string, unknown> | null = null;
+
+    const tryDirectAccountGet = async (candidateId?: string) => {
+      if (!candidateId) return false;
+      try {
+        const directSnap = await getDoc(doc(db, path, candidateId));
+        if (directSnap.exists()) {
+          const data = directSnap.data() as Record<string, unknown>;
+          if (data.ownerUid === uid || directSnap.id === uid) {
+            accDocId = directSnap.id;
+            accPubData = data;
+            return true;
+          }
+        }
+      } catch (directErr) {
+        console.warn(`Direct account lookup skipped for ${candidateId}:`, directErr);
+      }
+      return false;
+    };
+
+    // 1. Direct lookup via hinted accountId from login_lookup
+    await tryDirectAccountGet(hintAccountId);
+
+    // 2. Direct lookup via uid-indexed login_lookup entry
+    if (!accPubData) {
+      try {
+        const uidLookupSnap = await getDoc(
+          doc(db, 'login_lookup', makeLoginLookupDocId(`uid_${uid}`))
+        );
+        if (uidLookupSnap.exists()) {
+          const mappedId = uidLookupSnap.data()?.accountId;
+          if (typeof mappedId === 'string' && mappedId) {
+            await tryDirectAccountGet(mappedId);
+          }
+        }
+      } catch (lookupErr) {
+        console.warn('UID login_lookup skipped:', lookupErr);
+      }
+    }
+
+    // 3. Fallback query by ownerUid
+    if (!accPubData) {
+      const snap = await getDocs(
+        query(collection(db, path), where('ownerUid', '==', uid), limit(1))
+      );
+      if (!snap.empty) {
+        accDocId = snap.docs[0].id;
+        accPubData = snap.docs[0].data() as Record<string, unknown>;
+      }
+    }
+
+    if (!accDocId || !accPubData) return null;
+
     let priv: Record<string, unknown> = {};
     try {
       const privSnap = await getDoc(
-        doc(db, 'accounts', accDoc.id, 'private', 'credentials')
+        doc(db, 'accounts', accDocId, 'private', 'credentials')
       );
       if (privSnap.exists()) {
         priv = privSnap.data() as Record<string, unknown>;
       }
-    } catch (err) {
-      handleFirestoreError(err, OperationType.GET, `accounts/${accDoc.id}/private/credentials`);
+    } catch (privErr) {
+      // Do not fail cloud sign-in if private subcollection is missing or still migrating
+      console.warn(`Account private credentials skipped (accounts/${accDocId}/private/credentials):`, privErr);
     }
-    return parseAccountDocs(
-      accDoc.id,
-      accDoc.data() as Record<string, unknown>,
-      priv
-    );
+
+    return parseAccountDocs(accDocId, accPubData, priv);
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
   }
@@ -327,9 +384,13 @@ export async function saveAccountToFirestore(
         const lookupPayload = buildLoginLookupPayload(acc);
         const idKey = makeLoginLookupDocId(acc.academyId);
         const userKey = makeLoginLookupDocId(acc.username);
+        const uidKey = acc.firebaseUid ? makeLoginLookupDocId(`uid_${acc.firebaseUid}`) : null;
         batch.set(doc(db, 'login_lookup', idKey), lookupPayload);
         if (userKey !== idKey) {
           batch.set(doc(db, 'login_lookup', userKey), lookupPayload);
+        }
+        if (uidKey && uidKey !== idKey && uidKey !== userKey) {
+          batch.set(doc(db, 'login_lookup', uidKey), lookupPayload);
         }
       }
       await batch.commit();
@@ -345,9 +406,13 @@ export async function saveAccountToFirestore(
         const lookupPayload = buildLoginLookupPayload(acc);
         const idKey = makeLoginLookupDocId(acc.academyId);
         const userKey = makeLoginLookupDocId(acc.username);
+        const uidKey = acc.firebaseUid ? makeLoginLookupDocId(`uid_${acc.firebaseUid}`) : null;
         batch.set(doc(db, 'login_lookup', idKey), lookupPayload);
         if (userKey !== idKey) {
           batch.set(doc(db, 'login_lookup', userKey), lookupPayload);
+        }
+        if (uidKey && uidKey !== idKey && uidKey !== userKey) {
+          batch.set(doc(db, 'login_lookup', uidKey), lookupPayload);
         }
       }
       await batch.commit();

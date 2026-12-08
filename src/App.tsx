@@ -49,11 +49,14 @@ import {
   subscribeAccessControlRealtime,
 } from './lib/firebaseProfilesSync';
 import {
+  deleteInquiryFromFirestore,
   loadStep4CatalogFromFirestore,
   saveCourseToFirestore,
   saveInquiryToFirestore,
   saveProgramToFirestore,
   seedInitialStep4ToFirestore,
+  submitPublicInquiryToFirestore,
+  subscribeInquiriesRealtime,
 } from './lib/firebaseCatalogSync';
 import {
   deleteLiveNotificationFromFirestore,
@@ -211,7 +214,6 @@ export default function App() {
   const [inquiries, setInquiries] = useState(INITIAL_INQUIRIES);
   const [enrollDrawerOpen, setEnrollDrawerOpen] = useState(false);
   const [enrollProgramId, setEnrollProgramId] = useState(INITIAL_PROGRAMS[0]?.id || 'prog-alim');
-  const [askMeOpen, setAskMeOpen] = useState(false);
   const [assignments, setAssignments] = useState(INITIAL_ASSIGNMENTS);
   const [certificates, setCertificates] = useState<Certificate[]>(INITIAL_CERTIFICATES);
   const [payments] = useState(INITIAL_PAYMENTS);
@@ -225,6 +227,13 @@ export default function App() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [trialModalTitle, setTrialModalTitle] = useState<string | null>(null);
+  const [trialForm, setTrialForm] = useState({
+    name: '',
+    phone: '',
+    email: '',
+    courseId: INITIAL_COURSES[0]?.id || 'c1',
+    scholarPref: 'Either Available Scholar',
+  });
 
   // Academy ID & Identity Governance State
   const [identityConfig, setIdentityConfig] = useState<IdentityGovernanceConfig>(INITIAL_IDENTITY_CONFIG);
@@ -437,18 +446,36 @@ export default function App() {
     inquiriesRef.current = next;
     setInquiries(next);
     const prevMap = new Map(prev.map((x) => [x.id, x]));
+    const nextMap = new Map(next.map((x) => [x.id, x]));
     if (isCloudAdminActive()) {
       next.forEach((item) => {
         if (prevMap.get(item.id) !== item) {
           void saveInquiryToFirestore(item);
         }
       });
+      prev.forEach((item) => {
+        if (!nextMap.has(item.id)) {
+          void deleteInquiryFromFirestore(item.id);
+        }
+      });
     } else if (isCloudMemberActive()) {
       next.forEach((item) => {
         if (!prevMap.has(item.id)) {
-          void saveInquiryToFirestore(item);
+          void submitPublicInquiryToFirestore(item).catch(() => undefined);
         }
       });
+    }
+  };
+
+  const submitPublicInquiry = async (inquiry: PublicInquiry): Promise<boolean> => {
+    const next = [inquiry, ...inquiriesRef.current.filter((x) => x.id !== inquiry.id)];
+    inquiriesRef.current = next;
+    setInquiries(next);
+    try {
+      await submitPublicInquiryToFirestore(inquiry);
+      return true;
+    } catch {
+      return false;
     }
   };
 
@@ -948,6 +975,14 @@ export default function App() {
         setPortalMessages(msgs);
       })
     );
+    if (adminActive) {
+      unsubs.push(
+        subscribeInquiriesRealtime(true, (cloudInquiries) => {
+          inquiriesRef.current = cloudInquiries;
+          setInquiries(cloudInquiries);
+        })
+      );
+    }
     return () => {
       unsubs.forEach((u) => u());
     };
@@ -1318,11 +1353,14 @@ export default function App() {
 
   async function hydrateMemberSessionFromCloud(
     fbUser: NonNullable<typeof auth.currentUser>,
-    options: { autoLogin?: boolean } = {}
+    options: { autoLogin?: boolean; hintAccountId?: string } = {}
   ): Promise<AuthAttemptResult> {
     const autoLogin = options.autoLogin !== false;
     try {
-      const ownAccount = await loadOwnMemberAccountFromFirestore(fbUser.uid);
+      const ownAccount = await loadOwnMemberAccountFromFirestore(
+        fbUser.uid,
+        options.hintAccountId
+      );
       if (!ownAccount) {
         if (autoLogin) {
           await signOutFirebase().catch(() => undefined);
@@ -1483,7 +1521,11 @@ export default function App() {
       }
 
       return { ok: true, account: loggedAcc };
-    } catch {
+    } catch (err) {
+      console.error('hydrateMemberSessionFromCloud failed:', err);
+      if (autoLogin) {
+        await signOutFirebase().catch(() => undefined);
+      }
       return {
         ok: false,
         reason: 'Unable to load your cloud academy profile right now. Please try again.',
@@ -1513,6 +1555,7 @@ export default function App() {
     }
 
     let candidateEmail: string | null = null;
+    let hintedAccountId: string | undefined = localMatch?.id;
     if (trimmedId.includes('@')) {
       candidateEmail = needle;
     } else {
@@ -1522,6 +1565,9 @@ export default function App() {
           ok: false,
           reason: 'Admin connects strictly via the single authorized Admin Gmail button.',
         };
+      }
+      if (lookup?.accountId) {
+        hintedAccountId = lookup.accountId;
       }
       if (lookup?.loginEmail) {
         candidateEmail = lookup.loginEmail;
@@ -1540,7 +1586,10 @@ export default function App() {
     signingInRef.current = true;
     try {
       const fbUser = await signInWithEmailPasswordFirebase(candidateEmail, password);
-      const res = await hydrateMemberSessionFromCloud(fbUser, { autoLogin: true });
+      const res = await hydrateMemberSessionFromCloud(fbUser, {
+        autoLogin: true,
+        hintAccountId: hintedAccountId,
+      });
       if (res.ok && res.account) {
         try {
           if (rememberMe) {
@@ -1837,13 +1886,16 @@ export default function App() {
       }
     }
     setAccounts((prev) => [newAccount, ...prev]);
-    syncAccountToCloud(newAccount, true);
     if (
       isCloudAdminActive() &&
       newAccount.role !== 'super_admin' &&
       newAccount.role !== 'admin'
     ) {
-      void provisionAccountAuthAndLink(newAccount, tempPassword, true);
+      void saveAccountToFirestore(newAccount, true, true)
+        .then(() => provisionAccountAuthAndLink(newAccount, tempPassword, true))
+        .catch(() => undefined);
+    } else {
+      syncAccountToCloud(newAccount, true);
     }
 
     recordSecurityLog({
@@ -1899,16 +1951,20 @@ export default function App() {
     };
 
     setAccounts((prev) => prev.map((a) => (a.id === accountId ? resetUpdated : a)));
-    syncAccountToCloud(resetUpdated, false);
     if (
       isCloudAdminActive() &&
       !target.firebaseUid &&
       target.role !== 'super_admin' &&
       target.role !== 'admin'
     ) {
-      void provisionAccountAuthAndLink(resetUpdated, tempPassword, false);
-    } else if (isCloudAdminActive() && target.firebaseUid) {
-      addToast('Updated locally. Cloud-linked users change their Firebase password from their portal.');
+      void saveAccountToFirestore(resetUpdated, false, true)
+        .then(() => provisionAccountAuthAndLink(resetUpdated, tempPassword, false))
+        .catch(() => undefined);
+    } else {
+      syncAccountToCloud(resetUpdated, false);
+      if (isCloudAdminActive() && target.firebaseUid) {
+        addToast('Updated locally. Cloud-linked users change their Firebase password from their portal.');
+      }
     }
 
     recordSecurityLog({
@@ -2457,12 +2513,11 @@ export default function App() {
     setPrograms: setProgramsSynced,
     inquiries,
     setInquiries: setInquiriesSynced,
+    submitPublicInquiry,
     enrollDrawerOpen,
     setEnrollDrawerOpen,
     enrollProgramId,
     setEnrollProgramId,
-    askMeOpen,
-    setAskMeOpen,
     roleAccess,
     setRoleAccess: setRoleAccessSynced,
     userAccessOverrides,
@@ -3038,21 +3093,53 @@ export default function App() {
           {/* Consultation / Trial Modal */}
           <Modal open={!!trialModalTitle} onClose={() => setTrialModalTitle(null)} title={`Academic Consultation — ${trialModalTitle}`}>
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
+                const cleanName = trialForm.name.trim();
+                const cleanPhone = trialForm.phone.trim();
+                if (!cleanName || !cleanPhone) return;
+                const chosenCourse = courses.find((c) => c.id === trialForm.courseId);
+                const req: PublicInquiry = {
+                  id: `trl-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                  requestType: 'Trial',
+                  name: cleanName,
+                  email: trialForm.email.trim(),
+                  phone: cleanPhone,
+                  courseIds: chosenCourse ? [chosenCourse.id] : undefined,
+                  courseTitles: chosenCourse ? [chosenCourse.title] : undefined,
+                  programInterest: `${trialModalTitle || 'Consultation'} · ${trialForm.scholarPref}`,
+                  message: `Trial consultation requested for ${chosenCourse?.title || 'Academy Course'} (${trialForm.scholarPref}). Topic: ${trialModalTitle || 'Placement'}.`,
+                  date: new Date().toISOString().slice(0, 10),
+                  status: 'New',
+                };
+                await submitPublicInquiry(req);
+                setTrialForm({
+                  name: '',
+                  phone: '',
+                  email: '',
+                  courseId: courses.find((c) => c.status === 'Published')?.id || 'c1',
+                  scholarPref: 'Either Available Scholar',
+                });
                 setTrialModalTitle(null);
-                addToast('Consultation & placement session booked! Check Student Portal.');
+                addToast('Consultation request sent to eMahad Administration!');
               }}
               className="space-y-3 text-xs"
             >
               <div>
                 <label className="font-bold block mb-1">Student Full Name *</label>
-                <input required className="w-full px-3 py-2.5 rounded-xl border border-[#C3C6BF] dark:border-[#524E49] bg-[#F5F2EB] dark:bg-[#3D3A36]" />
+                <input
+                  required
+                  value={trialForm.name}
+                  onChange={(e) => setTrialForm((p) => ({ ...p, name: e.target.value }))}
+                  className="w-full px-3 py-2.5 rounded-xl border border-[#C3C6BF] dark:border-[#524E49] bg-[#F5F2EB] dark:bg-[#3D3A36]"
+                />
               </div>
               <div>
                 <label className="font-bold block mb-1">WhatsApp / Contact Phone *</label>
                 <input
                   required
+                  value={trialForm.phone}
+                  onChange={(e) => setTrialForm((p) => ({ ...p, phone: e.target.value }))}
                   className="w-full px-3 py-2.5 rounded-xl border border-[#C3C6BF] dark:border-[#524E49] bg-[#F5F2EB] dark:bg-[#3D3A36]"
                 />
               </div>
@@ -3060,12 +3147,18 @@ export default function App() {
                 <label className="font-bold block mb-1">Personal Email (Optional)</label>
                 <input
                   type="email"
+                  value={trialForm.email}
+                  onChange={(e) => setTrialForm((p) => ({ ...p, email: e.target.value }))}
                   className="w-full px-3 py-2.5 rounded-xl border border-[#C3C6BF] dark:border-[#524E49] bg-[#F5F2EB] dark:bg-[#3D3A36]"
                 />
               </div>
               <div>
                 <label className="font-bold block mb-1">Course</label>
-                <select className="w-full px-3 py-2.5 rounded-xl border border-[#C3C6BF] dark:border-[#524E49] bg-[#F5F2EB] dark:bg-[#3D3A36]">
+                <select
+                  value={trialForm.courseId}
+                  onChange={(e) => setTrialForm((p) => ({ ...p, courseId: e.target.value }))}
+                  className="w-full px-3 py-2.5 rounded-xl border border-[#C3C6BF] dark:border-[#524E49] bg-[#F5F2EB] dark:bg-[#3D3A36]"
+                >
                   {courses.filter((c) => c.status === 'Published').map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.title}
@@ -3075,14 +3168,18 @@ export default function App() {
               </div>
               <div>
                 <label className="font-bold block mb-1">Scholar Preference</label>
-                <select className="w-full px-3 py-2.5 rounded-xl border border-[#C3C6BF] dark:border-[#524E49] bg-[#F5F2EB] dark:bg-[#3D3A36]">
+                <select
+                  value={trialForm.scholarPref}
+                  onChange={(e) => setTrialForm((p) => ({ ...p, scholarPref: e.target.value }))}
+                  className="w-full px-3 py-2.5 rounded-xl border border-[#C3C6BF] dark:border-[#524E49] bg-[#F5F2EB] dark:bg-[#3D3A36]"
+                >
                   <option>Prefer Male Scholar</option>
                   <option>Prefer Female Aalima</option>
                   <option>Either Available Scholar</option>
                 </select>
               </div>
               <Btn type="submit" variant="gold" className="w-full">
-                Confirm Academic Consultation
+                Submit Consultation Request
               </Btn>
             </form>
           </Modal>
