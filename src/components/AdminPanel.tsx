@@ -40,7 +40,7 @@ import {
 import { AUTH_I18N, ROLE_LABELS, buildVirtualAcademyEmail, suggestUniqueUsername } from '../authData';
 import { useApp } from '../context/AppContext';
 import { ACCESS_MODULE_LABELS, HERO_BANNER_PRESETS } from '../data';
-import { resolveAssetUrl } from '../lib/assetUrl';
+import { compressImageFileForCloud, resolveAssetUrl } from '../lib/assetUrl';
 import {
   AcademyAccount,
   AccountRole,
@@ -563,9 +563,6 @@ export const AdminPanel: React.FC = () => {
       setClasses((prev) =>
         prev.map((cl) => {
           const enrolled = studentForm.courses.includes(cl.courseId) || studentForm.assignedTeacherIds.includes(cl.teacherId);
-          if (enrolled && !cl.students.includes(cleanName)) {
-            return { ...cl, students: [...cl.students, cleanName] };
-          }
           if (!enrolled) {
             return { ...cl, students: cl.students.filter((nm) => nm !== cleanName) };
           }
@@ -595,14 +592,6 @@ export const AdminPanel: React.FC = () => {
         joined: new Date().toISOString().slice(0, 10),
       };
       setStudents((prev) => [newStudent, ...prev]);
-      setClasses((prev) =>
-        prev.map((cl) =>
-          (studentForm.courses.includes(cl.courseId) || studentForm.assignedTeacherIds.includes(cl.teacherId)) &&
-          !cl.students.includes(cleanName)
-            ? { ...cl, students: [...cl.students, cleanName] }
-            : cl
-        )
-      );
       const { account } = createAcademyAccount({
         role: 'student',
         name: cleanName,
@@ -619,18 +608,18 @@ export const AdminPanel: React.FC = () => {
     setEditingStudentId(null);
   };
 
-  const handleBannerFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleBannerFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setHeroBanner((p) => ({ ...p, imageUrl: reader.result as string }));
-        setCustomBannerUrl(reader.result as string);
-        addToast('Academy homepage banner updated live');
-      }
-    };
-    reader.readAsDataURL(file);
+    e.target.value = '';
+    if (!file || !isAdminUser) return;
+    try {
+      const optimizedUrl = await compressImageFileForCloud(file, 680_000, 1600);
+      setHeroBanner((p) => ({ ...p, imageUrl: optimizedUrl }));
+      setCustomBannerUrl(optimizedUrl);
+      addToast('Academy homepage banner updated live');
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Unable to upload banner image');
+    }
   };
 
   const toggleUserOverride = (userId: string, role: 'manager' | 'teacher' | 'student', perm: keyof RoleModuleAccess) => {
@@ -915,10 +904,12 @@ export const AdminPanel: React.FC = () => {
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <Users className="w-3.5 h-3.5 text-brand-600 dark:text-[#DFC387]" strokeWidth={1.75} />
-                      {cl.students.length} Student{cl.students.length > 1 ? 's' : ''} ({cl.type})
+                      {cl.students.length} Student{cl.students.length === 1 ? '' : 's'} ({cl.type})
                     </span>
                   </div>
-                  <div className="text-[11px] text-[#66625C] dark:text-[#C3C6BF] truncate">In room: {cl.students.join(', ')}</div>
+                  <div className="text-[11px] text-[#66625C] dark:text-[#C3C6BF] truncate">
+                    {cl.students.length > 0 ? `In room: ${cl.students.join(', ')}` : 'No students joined yet'}
+                  </div>
                 </div>
               </div>
 
@@ -3073,9 +3064,6 @@ export const AdminPanel: React.FC = () => {
                   setClasses((prev) =>
                     prev.map((cl) => {
                       const enrolled = nextCourses.includes(cl.courseId) || nextTeachers.includes(cl.teacherId);
-                      if (enrolled && !cl.students.includes(stName)) {
-                        return { ...cl, students: [...cl.students, stName] };
-                      }
                       if (!enrolled) {
                         return { ...cl, students: cl.students.filter((nm) => nm !== stName) };
                       }
@@ -4505,15 +4493,6 @@ export const AdminPanel: React.FC = () => {
             };
 
             setStudents((prev) => [newStudent, ...prev]);
-            if (chosenCourses.length > 0) {
-              setClasses((prev) =>
-                prev.map((cl) =>
-                  chosenCourses.includes(cl.courseId) && !cl.students.includes(cleanName)
-                    ? { ...cl, students: [...cl.students, cleanName] }
-                    : cl
-                )
-              );
-            }
             setInquiries((prev) =>
               prev.map((x) =>
                 x.id === inq.id
@@ -5028,66 +5007,73 @@ export const AdminPanel: React.FC = () => {
               </div>
             </div>
 
-            {/* Academy Homepage Banner Photo Control */}
-            <div className="bg-white dark:bg-stone-900 rounded-2xl border border-brand-200 dark:border-brand-800 p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-bold text-base">Homepage Main Academy Banner Photo</h2>
-                  <p className="text-xs text-stone-500">Upload a photograph, choose a preset, or paste an image link.</p>
+            {/* Academy Homepage Banner Photo Control (Admin Only) */}
+            {isAdminUser && (
+              <div className="bg-white dark:bg-stone-900 rounded-2xl border border-brand-200 dark:border-brand-800 p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-bold text-base">Homepage Main Academy Banner Photo</h2>
+                    <p className="text-xs text-stone-500">Upload a photograph, choose a preset, or paste an image link.</p>
+                  </div>
+                  <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold cursor-pointer transition">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Upload Banner Image</span>
+                    <input type="file" accept="image/*" onChange={handleBannerFile} className="hidden" />
+                  </label>
                 </div>
-                <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold cursor-pointer transition">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>Upload Banner Image</span>
-                  <input type="file" accept="image/*" onChange={handleBannerFile} className="hidden" />
-                </label>
-              </div>
 
-              <div className="grid md:grid-cols-12 gap-4 items-center">
-                <div className="md:col-span-5 rounded-xl overflow-hidden border border-stone-200 dark:border-stone-700 h-40 bg-brand-950">
-                  <img src={resolveAssetUrl(heroBanner.imageUrl)} alt="Academy Homepage Banner" className="w-full h-full object-cover" />
-                </div>
-                <div className="md:col-span-7 space-y-3 text-xs">
-                  <div className="space-y-1">
-                    <label className="font-bold block">Custom Image URL</label>
-                    <div className="flex gap-2">
-                      <input
-                        value={customBannerUrl}
-                        onChange={(e) => setCustomBannerUrl(e.target.value)}
-                        className="flex-1 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
-                      />
-                      <Btn
-                      size="sm"
-                      onClick={() => {
-                        if (!customBannerUrl.trim()) return;
-                        setHeroBanner((p) => ({ ...p, imageUrl: customBannerUrl.trim() }));
-                        addToast('Homepage banner URL updated');
-                      }}
-                    >
-                      Apply URL
-                    </Btn>
+                <div className="grid md:grid-cols-12 gap-4 items-center">
+                  <div className="md:col-span-5 rounded-xl overflow-hidden border border-stone-200 dark:border-stone-700 h-40 bg-brand-950">
+                    <img src={resolveAssetUrl(heroBanner.imageUrl)} alt="Academy Homepage Banner" className="w-full h-full object-cover" />
+                  </div>
+                  <div className="md:col-span-7 space-y-3 text-xs">
+                    <div className="space-y-1">
+                      <label className="font-bold block">Custom Image URL</label>
+                      <div className="flex gap-2">
+                        <input
+                          value={customBannerUrl}
+                          onChange={(e) => setCustomBannerUrl(e.target.value)}
+                          className="flex-1 px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800"
+                        />
+                        <Btn
+                          size="sm"
+                          onClick={() => {
+                            const trimmed = customBannerUrl.trim();
+                            if (!trimmed) return;
+                            if (trimmed.length > 750000) {
+                              addToast('Image URL is too large for cloud sync. Please upload a file or use a shorter URL.');
+                              return;
+                            }
+                            setHeroBanner((p) => ({ ...p, imageUrl: trimmed }));
+                            addToast('Homepage banner URL updated');
+                          }}
+                        >
+                          Apply URL
+                        </Btn>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {HERO_BANNER_PRESETS.map((pr) => (
+                        <button
+                          key={pr.id}
+                          type="button"
+                          onClick={() => {
+                            setHeroBanner((p) => ({ ...p, imageUrl: pr.url }));
+                            setCustomBannerUrl(pr.url);
+                            addToast(`Applied ${pr.label}`);
+                          }}
+                          className={`p-2 rounded-xl border text-start font-semibold transition ${
+                            heroBanner.imageUrl === pr.url ? 'border-brand-600 bg-brand-50 dark:bg-brand-900/40' : 'border-stone-200 dark:border-stone-700'
+                          }`}
+                        >
+                          {pr.label}
+                        </button>
+                      ))}
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {HERO_BANNER_PRESETS.map((pr) => (
-                      <button
-                        key={pr.id}
-                        type="button"
-                        onClick={() => {
-                          setHeroBanner((p) => ({ ...p, imageUrl: pr.url }));
-                          setCustomBannerUrl(pr.url);
-                          addToast(`Applied ${pr.label}`);
-                        }}
-                        className={`p-2 rounded-xl border text-start font-semibold transition ${
-                          heroBanner.imageUrl === pr.url ? 'border-brand-600 bg-brand-50 dark:bg-brand-900/40' : 'border-stone-200 dark:border-stone-700'
-                        }`}
-                      >
-                        {pr.label}
-                      </button>
-                    ))}
-                  </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
         )}
 
@@ -5380,7 +5366,6 @@ export const AdminPanel: React.FC = () => {
               const crs = courses.find((c) => c.id === scheduleForm.courseId) || courses[0];
               const tch = teachers.find((t) => t.id === scheduleForm.teacherId) || teachers[0];
               if (!crs || !tch) return;
-              const enrolledStudents = students.filter((s) => s.courses.includes(crs.id)).map((s) => s.name);
               const created: LiveClass = {
                 id: `cl-${Date.now()}`,
                 sessionCode: `CLS-2026-${130 + classes.length}`,
@@ -5390,7 +5375,7 @@ export const AdminPanel: React.FC = () => {
                 bookTitle: crs.books?.[0]?.title,
                 teacherId: tch.id,
                 teacher: tch.name,
-                students: enrolledStudents,
+                students: [],
                 type: scheduleForm.type,
                 status: 'Upcoming',
                 date: scheduleForm.date,

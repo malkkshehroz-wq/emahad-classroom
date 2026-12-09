@@ -29,7 +29,8 @@ import { evaluatePasswordStrength, isAdminTierRole } from '../authData';
 import { useApp } from '../context/AppContext';
 import { ACCESS_MODULE_LABELS } from '../data';
 import { resolveAssetUrl } from '../lib/assetUrl';
-import { Assignment, Certificate, RoleModuleAccess } from '../types';
+import { auth } from '../lib/firebase';
+import { Assignment, Certificate, RoleModuleAccess, Student } from '../types';
 import { Badge, Btn, Modal, StatCard, ThemeColorPicker } from './UI';
 
 export const StudentPortal: React.FC = () => {
@@ -59,8 +60,31 @@ export const StudentPortal: React.FC = () => {
     identityConfig,
   } = useApp();
 
-  const me = students.find((x) => x.id === currentUser?.profileId) || students[0];
-  const myAccount = accounts.find((a) => a.profileId === me.id && a.role === 'student');
+  const fbUid = auth.currentUser?.uid || null;
+  const matchedStudent =
+    students.find((x) => x.id === currentUser?.profileId || (fbUid && x.firebaseUid === fbUid)) ||
+    (!currentUser ? students[0] : undefined);
+  const me: Student = matchedStudent || {
+    id: '',
+    name: currentUser?.name || 'Student',
+    email: currentUser?.email || '',
+    phone: '',
+    country: '',
+    city: '',
+    guardian: 'Adult Cohort',
+    initials: (currentUser?.name || 'ST').slice(0, 2).toUpperCase(),
+    color: 'bg-brand-700',
+    lang: 'en',
+    attendance: 100,
+    progress: 0,
+    status: 'Active',
+    payStatus: 'Active',
+    courses: [],
+    joined: '',
+  };
+  const myAccount = matchedStudent
+    ? accounts.find((a) => a.profileId === me.id && a.role === 'student')
+    : undefined;
   const isAdminViewer = isAdminTierRole(currentUser?.role);
   const effectiveAccess = getEffectiveAccess('student', me.id);
   const allowed = (k: keyof RoleModuleAccess) => isAdminViewer || effectiveAccess[k];
@@ -278,6 +302,20 @@ export const StudentPortal: React.FC = () => {
   const myLiveNotifications = liveNotifications.filter(
     (n) => me.courses.includes(n.courseId) || isAdminViewer
   );
+
+  if (!matchedStudent) {
+    return (
+      <div className="min-h-[calc(100vh-64px)] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white dark:bg-[#33312E] border border-[#C3C6BF] dark:border-[#4D4A45] rounded-2xl p-6 text-center space-y-3">
+          <Users className="w-8 h-8 text-brand-600 mx-auto" />
+          <h2 className="text-lg font-bold">Student Profile Pending Sync</h2>
+          <p className="text-xs text-[#66625C] dark:text-[#C3C6BF]">
+            Your student record is still syncing or waiting for Admin enrollment approval.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-[calc(100vh-64px)]">

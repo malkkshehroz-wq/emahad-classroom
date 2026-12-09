@@ -367,19 +367,11 @@ export async function cleanupDemoSeedDataInFirestore(params: {
   await commitDeletesInChunks(deleteRefs);
 
   // Include preserved real students enrolled in c1 or assigned to t1 in starter class cl1
-  const c1EnrolledNames = Array.from(
-    new Set([
-      fixedS1.name,
-      ...fixedPreservedStudents
-        .filter((s) => s.courses.includes(params.starterCourse.id) || (s.assignedTeacherIds || []).includes(finalT1.id))
-        .map((s) => s.name),
-    ])
-  );
   const finalStarterClass: LiveClass = {
     ...params.starterClass,
     teacherId: finalT1.id,
     teacher: finalT1.name,
-    students: c1EnrolledNames,
+    students: [],
   };
 
   // Write clean starter docs sequentially to satisfy Firestore rules existence checks
@@ -389,7 +381,7 @@ export async function cleanupDemoSeedDataInFirestore(params: {
     await saveStudentToFirestore(st);
   }
   await saveCourseToFirestore(params.starterCourse);
-  await saveLiveClassToFirestore(finalStarterClass);
+  await saveLiveClassToFirestore(finalStarterClass, finalT1.firebaseUid);
   await saveProgramToFirestore(params.starterProgram);
   for (const acc of accountsToProvision) {
     await saveAccountToFirestore(acc, false, true);

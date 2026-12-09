@@ -267,7 +267,7 @@ export const INITIAL_CLASSES: LiveClass[] = [
     bookTitle: 'Live Classroom Kitab (Uploaded from Gallery / Computer)',
     teacherId: 't1',
     teacher: 'Ahsan',
-    students: ['Bilal Ahmed'],
+    students: [],
     type: 'Group',
     status: 'Upcoming',
     date: '2026-12-08',

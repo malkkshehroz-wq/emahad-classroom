@@ -40,6 +40,19 @@ export interface CloudClassroomMessage {
   time: string;
 }
 
+export interface SharedClassroomMaterialDoc {
+  id: string;
+  authorUid: string;
+  channel: 'kitab' | 'slides' | 'file';
+  title: string;
+  kind: 'image' | 'pdf' | 'text' | 'other';
+  pageIndex: number;
+  totalPages: number;
+  sizeLabel?: string;
+  dataUrl?: string;
+  textContent?: string;
+}
+
 const inFlightClassWrites = new Map<string, Promise<void>>();
 
 function sanitizeId(raw: string, fallbackPrefix: string): string {
@@ -99,13 +112,13 @@ function buildLiveClassDoc(cls: LiveClass, teacherUid: string) {
     payload.stageMode = cls.stageMode.trim().slice(0, 40);
   }
   if (typeof cls.kitabIdx === 'number' && Number.isFinite(cls.kitabIdx)) {
-    payload.kitabIdx = Math.max(0, Math.min(50, Math.floor(cls.kitabIdx)));
+    payload.kitabIdx = Math.max(0, Math.min(5000, Math.floor(cls.kitabIdx)));
   }
   if (typeof cls.activePassage === 'number' && Number.isFinite(cls.activePassage)) {
     payload.activePassage = Math.max(0, Math.min(100, Math.floor(cls.activePassage)));
   }
   if (typeof cls.slideIdx === 'number' && Number.isFinite(cls.slideIdx)) {
-    payload.slideIdx = Math.max(0, Math.min(100, Math.floor(cls.slideIdx)));
+    payload.slideIdx = Math.max(0, Math.min(5000, Math.floor(cls.slideIdx)));
   }
   if (typeof cls.studentDrawAllowed === 'boolean') {
     payload.studentDrawAllowed = cls.studentDrawAllowed;
@@ -442,6 +455,9 @@ export async function joinClassRosterInFirestore(
     const existing = await getDoc(ref);
     if (!existing.exists()) return;
     const data = existing.data();
+    if (data.roomLocked === true || (data.status !== 'Live' && data.status !== 'Upcoming')) {
+      return;
+    }
     const curStudents = Array.isArray(data.students) ? data.students.map(String) : [];
     if (curStudents.includes(studentName)) return;
     const curAtt = typeof data.att === 'number' ? data.att : curStudents.length;
@@ -479,19 +495,19 @@ export async function updateLiveClassFieldsInFirestore(
   if (typeof patch.liveActivity === 'string') cleanPatch.liveActivity = patch.liveActivity.slice(0, 200);
   if (typeof patch.stageMode === 'string') cleanPatch.stageMode = patch.stageMode.slice(0, 40);
   if (typeof patch.kitabIdx === 'number' && Number.isFinite(patch.kitabIdx)) {
-    cleanPatch.kitabIdx = Math.max(0, Math.min(50, Math.floor(patch.kitabIdx)));
+    cleanPatch.kitabIdx = Math.max(0, Math.min(5000, Math.floor(patch.kitabIdx)));
   }
   if (typeof patch.activePassage === 'number' && Number.isFinite(patch.activePassage)) {
     cleanPatch.activePassage = Math.max(0, Math.min(100, Math.floor(patch.activePassage)));
   }
   if (typeof patch.slideIdx === 'number' && Number.isFinite(patch.slideIdx)) {
-    cleanPatch.slideIdx = Math.max(0, Math.min(100, Math.floor(patch.slideIdx)));
+    cleanPatch.slideIdx = Math.max(0, Math.min(5000, Math.floor(patch.slideIdx)));
   }
   if (typeof patch.studentDrawAllowed === 'boolean') cleanPatch.studentDrawAllowed = patch.studentDrawAllowed;
   try {
     await updateDoc(doc(db, 'classes', clsId), cleanPatch);
   } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, `classes/${clsId}`);
+    console.warn(`Live class sync skipped (classes/${clsId}):`, err);
   }
 }
 
@@ -913,18 +929,27 @@ export function subscribeRoomParticipants(
   return onSnapshot(
     colRef,
     (snap) => {
-      const list: RoomParticipant[] = snap.docs.map((d) => {
-        const data = d.data();
-        return {
-          uid: String(data.uid || d.id),
-          name: String(data.name || 'Participant'),
-          role: (data.role || 'student') as UserRole,
-          mic: Boolean(data.mic),
-          cam: Boolean(data.cam),
-          audioOnly: Boolean(data.audioOnly),
-          hand: Boolean(data.hand),
-        };
-      });
+      const nowMs = Date.now();
+      const list: RoomParticipant[] = snap.docs
+        .filter((d) => {
+          const data = d.data();
+          if (data.lastSeen instanceof Timestamp) {
+            return nowMs - data.lastSeen.toMillis() <= 65000;
+          }
+          return true;
+        })
+        .map((d) => {
+          const data = d.data();
+          return {
+            uid: String(data.uid || d.id),
+            name: String(data.name || 'Participant'),
+            role: (data.role || 'student') as UserRole,
+            mic: Boolean(data.mic),
+            cam: Boolean(data.cam),
+            audioOnly: Boolean(data.audioOnly),
+            hand: Boolean(data.hand),
+          };
+        });
       list.sort((a, b) => {
         if (a.role === 'teacher' && b.role !== 'teacher') return -1;
         if (b.role === 'teacher' && a.role !== 'teacher') return 1;
@@ -1017,6 +1042,29 @@ export async function deleteWebRTCSignal(
   }
 }
 
+export async function clearStaleWebRTCSignals(
+  classId: string,
+  myUid: string
+): Promise<void> {
+  const safeClassId = sanitizeId(classId, 'cl');
+  const safeMyUid = sanitizeId(myUid, 'usr');
+  if (!safeMyUid || !isFirebaseMemberAuthenticated()) return;
+  try {
+    const snap = await getDocs(
+      query(
+        collection(db, 'classes', safeClassId, 'signals'),
+        where('toUid', '==', safeMyUid)
+      )
+    );
+    if (snap.empty) return;
+    const batch = writeBatch(db);
+    snap.docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  } catch {
+    // Ignore if signals empty or permission not applicable
+  }
+}
+
 export async function saveWhiteboardPageToFirestore(
   classId: string,
   input: {
@@ -1074,4 +1122,116 @@ export function subscribeWhiteboardPages(
     }
   );
 }
+
+export async function saveSharedMaterialToFirestore(
+  classId: string,
+  materialId: string,
+  input: {
+    channel: 'kitab' | 'slides' | 'file';
+    title: string;
+    kind: 'image' | 'pdf' | 'text' | 'other';
+    pageIndex: number;
+    totalPages: number;
+    sizeLabel?: string;
+    dataUrl?: string;
+    textContent?: string;
+  }
+): Promise<boolean> {
+  const safeClassId = sanitizeId(classId, 'cl');
+  const safeMaterialId = sanitizeId(materialId, 'mat');
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid || !isFirebaseMemberAuthenticated()) return false;
+  const path = `classes/${safeClassId}/shared_materials/${safeMaterialId}`;
+  const payload: Record<string, unknown> = {
+    authorUid: sanitizeId(actorUid, 'usr'),
+    channel: input.channel,
+    title: (input.title || 'Shared Material').slice(0, 200),
+    kind: input.kind,
+    pageIndex: Math.max(0, Math.min(5000, Math.floor(input.pageIndex))),
+    totalPages: Math.max(1, Math.min(5000, Math.floor(input.totalPages))),
+    updatedAt: serverTimestamp(),
+  };
+  if (input.sizeLabel) {
+    payload.sizeLabel = String(input.sizeLabel).slice(0, 40);
+  }
+  if (input.dataUrl) {
+    payload.dataUrl = String(input.dataUrl).slice(0, 650000);
+  }
+  if (typeof input.textContent === 'string' && input.textContent.length > 0) {
+    payload.textContent = input.textContent.slice(0, 350000);
+  }
+  try {
+    await setDoc(
+      doc(db, 'classes', safeClassId, 'shared_materials', safeMaterialId),
+      payload
+    );
+    return true;
+  } catch (err) {
+    console.warn(`Shared material write failed (${path}):`, err);
+    return false;
+  }
+}
+
+export async function deleteSharedMaterialFromFirestore(
+  classId: string,
+  materialId: string
+): Promise<void> {
+  const safeClassId = sanitizeId(classId, 'cl');
+  const safeMaterialId = sanitizeId(materialId, 'mat');
+  if (!auth.currentUser || !isFirebaseMemberAuthenticated()) return;
+  try {
+    await deleteDoc(
+      doc(db, 'classes', safeClassId, 'shared_materials', safeMaterialId)
+    );
+  } catch {
+    // Ignore if already removed
+  }
+}
+
+export function subscribeSharedMaterials(
+  classId: string,
+  onMaterials: (items: SharedClassroomMaterialDoc[]) => void
+): () => void {
+  const safeClassId = sanitizeId(classId, 'cl');
+  if (!isFirebaseMemberAuthenticated()) return () => {};
+  return onSnapshot(
+    collection(db, 'classes', safeClassId, 'shared_materials'),
+    (snap) => {
+      const list: SharedClassroomMaterialDoc[] = snap.docs.map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          authorUid: String(data.authorUid || ''),
+          channel:
+            data.channel === 'kitab' || data.channel === 'slides'
+              ? data.channel
+              : 'file',
+          title: String(data.title || 'Shared Material'),
+          kind:
+            data.kind === 'image' ||
+            data.kind === 'pdf' ||
+            data.kind === 'text'
+              ? data.kind
+              : 'other',
+          pageIndex: typeof data.pageIndex === 'number' ? data.pageIndex : 0,
+          totalPages: typeof data.totalPages === 'number' ? data.totalPages : 1,
+          sizeLabel:
+            typeof data.sizeLabel === 'string' ? data.sizeLabel : undefined,
+          dataUrl: typeof data.dataUrl === 'string' ? data.dataUrl : undefined,
+          textContent:
+            typeof data.textContent === 'string' ? data.textContent : undefined,
+        };
+      });
+      onMaterials(list);
+    },
+    (err) => {
+      handleFirestoreError(
+        err,
+        OperationType.LIST,
+        `classes/${safeClassId}/shared_materials`
+      );
+    }
+  );
+}
+
 

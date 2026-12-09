@@ -332,6 +332,24 @@
       },
       "required": ["authorUid", "pageIndex", "dataUrl", "bg", "updatedAt"]
     },
+    "SharedClassroomMaterial": {
+      "title": "SharedClassroomMaterial",
+      "description": "Real-time shared book page, slide image, text note, or classroom file pushed by the teacher to enrolled students.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channel": { "type": "string", "enum": ["kitab", "slides", "file"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "kind": { "type": "string", "enum": ["image", "pdf", "text", "other"] },
+        "pageIndex": { "type": "integer" },
+        "totalPages": { "type": "integer" },
+        "sizeLabel": { "type": "string", "maxLength": 40 },
+        "dataUrl": { "type": "string", "maxLength": 650000 },
+        "textContent": { "type": "string", "maxLength": 350000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "channel", "title", "kind", "pageIndex", "totalPages", "updatedAt"]
+    },
     "PortalMessageDoc": {
       "title": "PortalMessageDoc",
       "description": "Real-time direct message between Teacher, Student, and Admin.",
@@ -566,6 +584,10 @@
     "/classes/{classId}/whiteboard/{pageId}": {
       "schema": { "$ref": "#/entities/WhiteboardPageDoc" },
       "description": "Shared whiteboard canvas pages inside a classroom."
+    },
+    "/classes/{classId}/shared_materials/{materialId}": {
+      "schema": { "$ref": "#/entities/SharedClassroomMaterial" },
+      "description": "Real-time shared Kitab pages, slides, and classroom files pushed by the teacher."
     },
     "/portal_messages/{messageId}": {
       "schema": { "$ref": "#/entities/PortalMessageDoc" },

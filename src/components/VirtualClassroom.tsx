@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
@@ -56,9 +57,18 @@ import {
 import { useApp } from '../context/AppContext';
 import { auth, isFirebaseAdminUser, isFirebaseMemberAuthenticated } from '../lib/firebase';
 import {
+  ClassroomUploadedItem,
+  prepareClassroomFiles,
+  renderClassroomItemForSync,
+} from '../lib/classroomMaterials';
+import {
+  SharedClassroomMaterialDoc,
+  deleteSharedMaterialFromFirestore,
+  saveSharedMaterialToFirestore,
   saveWhiteboardPageToFirestore,
   sendClassMessageToFirestore,
   subscribeClassMessages,
+  subscribeSharedMaterials,
   subscribeWhiteboardPages,
   updateRoomParticipantModeration,
 } from '../lib/firebaseClassroomSync';
@@ -87,7 +97,7 @@ const RemoteAudioPlayer: React.FC<{
       });
     }
   }, [stream, unlockSignal, onAutoplayBlocked]);
-  return <audio ref={ref} autoPlay playsInline className="hidden" />;
+  return <audio ref={ref} autoPlay playsInline className="sr-only" />;
 };
 
 const StreamVideoTile: React.FC<{
@@ -107,57 +117,6 @@ const StreamVideoTile: React.FC<{
   return <video ref={ref} autoPlay muted={muted} playsInline className={className} />;
 };
 
-interface ClassroomUploadedItem {
-  id: string;
-  name: string;
-  size: string;
-  kind: 'image' | 'pdf' | 'text' | 'other';
-  url: string;
-  textContent?: string;
-}
-
-const formatFileSizeLabel = (bytes: number): string =>
-  bytes >= 1024 * 1024
-    ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-
-const classifyUploadedFile = (file: File): ClassroomUploadedItem['kind'] => {
-  const nameLower = file.name.toLowerCase();
-  if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg)$/.test(nameLower)) {
-    return 'image';
-  }
-  if (file.type === 'application/pdf' || nameLower.endsWith('.pdf')) {
-    return 'pdf';
-  }
-  if (file.type.startsWith('text/') || /\.(txt|md|csv)$/.test(nameLower)) {
-    return 'text';
-  }
-  return 'other';
-};
-
-const filesToUploadedItems = async (files: File[]): Promise<ClassroomUploadedItem[]> =>
-  Promise.all(
-    files.map(async (file, idx) => {
-      const kind = classifyUploadedFile(file);
-      let textContent: string | undefined;
-      if (kind === 'text') {
-        try {
-          textContent = await file.text();
-        } catch {
-          textContent = '';
-        }
-      }
-      return {
-        id: `file-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
-        name: file.name,
-        size: formatFileSizeLabel(file.size),
-        kind,
-        url: URL.createObjectURL(file),
-        textContent,
-      };
-    })
-  );
-
 export const VirtualClassroom: React.FC = () => {
   const {
     classes,
@@ -174,15 +133,24 @@ export const VirtualClassroom: React.FC = () => {
     addToast,
   } = useApp();
 
+  const fbUid = auth.currentUser?.uid || null;
   const isAdminObserver = classroomReturnPortal === 'admin';
   const isStudentUser = !isAdminObserver && (classroomReturnPortal === 'student' || currentUser?.role === 'student');
-  const activeStudent = isStudentUser ? students.find((s) => s.id === currentUser?.profileId) || students[0] : null;
-  const studentAllowedClasses = activeStudent ? classes.filter((c) => activeStudent.courses.includes(c.courseId)) : classes;
+  const activeStudent = isStudentUser
+    ? students.find((s) => s.id === currentUser?.profileId || (fbUid && s.firebaseUid === fbUid)) ||
+      (!currentUser ? students[0] : null)
+    : null;
+  const studentAllowedClasses = activeStudent
+    ? classes.filter((c) => activeStudent.courses.includes(c.courseId))
+    : isStudentUser
+    ? []
+    : classes;
   const cls =
     (isStudentUser
       ? studentAllowedClasses.find((c) => c.id === activeClassId) || studentAllowedClasses[0]
       : classes.find((c) => c.id === activeClassId) || classes[0]) || classes[0];
   const liveClasses = classes.filter((c) => c.status === 'Live');
+  const classId = cls?.id || '';
 
   const LAYOUT_MODES = [
     'Whiteboard',
@@ -195,15 +163,15 @@ export const VirtualClassroom: React.FC = () => {
     'PDF Presentation',
   ];
 
-  const [mode, setMode] = useState(() => cls.stageMode || (cls.status === 'Upcoming' ? 'Gallery' : 'Whiteboard'));
-  const [seconds, setSeconds] = useState(cls.startedMinsAgo ? cls.startedMinsAgo * 60 : 120);
-  const [micOn, setMicOn] = useState(!isAdminObserver && (!isStudentUser || cls.allowStudentMics !== false));
+  const [mode, setMode] = useState(() => cls?.stageMode || (cls?.status === 'Upcoming' ? 'Gallery' : 'Whiteboard'));
+  const [seconds, setSeconds] = useState(cls?.startedMinsAgo ? cls.startedMinsAgo * 60 : 120);
+  const [micOn, setMicOn] = useState(!isAdminObserver && (!isStudentUser || cls?.allowStudentMics !== false));
   const [camOn, setCamOn] = useState(!isAdminObserver);
   const [audioOnly, setAudioOnly] = useState(false);
   const [handRaised, setHandRaised] = useState(false);
-  const roomLocked = Boolean(cls.roomLocked);
-  const allowStudentMics = cls.allowStudentMics !== false;
-  const [studentDrawAllowed, setStudentDrawAllowed] = useState(cls.studentDrawAllowed !== false);
+  const roomLocked = Boolean(cls?.roomLocked);
+  const allowStudentMics = cls?.allowStudentMics !== false;
+  const [studentDrawAllowed, setStudentDrawAllowed] = useState(cls?.studentDrawAllowed !== false);
   const [screenShareOpen, setScreenShareOpen] = useState(false);
   const [activeShareSource, setActiveShareSource] = useState<string | null>(null);
   const [deviceModal, setDeviceModal] = useState(false);
@@ -224,24 +192,29 @@ export const VirtualClassroom: React.FC = () => {
   const [selectedVideoDeviceId, setSelectedVideoDeviceId] = useState('');
   const [micRetryToken, setMicRetryToken] = useState(0);
 
-  const [kitabIdx, setKitabIdx] = useState(cls.kitabIdx ?? 0);
+  const [kitabIdx, setKitabIdx] = useState(cls?.kitabIdx ?? 0);
   const [kitabItems, setKitabItems] = useState<ClassroomUploadedItem[]>([]);
   const [kitabZoom, setKitabZoom] = useState(100);
   const kitabInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [slideIdx, setSlideIdx] = useState(cls.slideIdx ?? 0);
+  const [slideIdx, setSlideIdx] = useState(cls?.slideIdx ?? 0);
   const [slideItems, setSlideItems] = useState<ClassroomUploadedItem[]>([]);
   const [slideZoom, setSlideZoom] = useState(100);
   const slidesInputRef = useRef<HTMLInputElement | null>(null);
 
   const [sharedFiles, setSharedFiles] = useState<ClassroomUploadedItem[]>([]);
   const sharedFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [remoteKitabDoc, setRemoteKitabDoc] = useState<SharedClassroomMaterialDoc | null>(null);
+  const [remoteSlidesDoc, setRemoteSlidesDoc] = useState<SharedClassroomMaterialDoc | null>(null);
+  const [remoteFileDocs, setRemoteFileDocs] = useState<SharedClassroomMaterialDoc[]>([]);
+  const [syncingMaterial, setSyncingMaterial] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
   const pendingBoardImageUrlRef = useRef<string | null>(null);
   const allUploadedUrlsRef = useRef<string[]>([]);
   allUploadedUrlsRef.current = [
-    ...kitabItems.map((i) => i.url),
-    ...slideItems.map((i) => i.url),
-    ...sharedFiles.map((i) => i.url),
+    ...kitabItems.filter((i) => i.isBlobUrl && i.url.startsWith('blob:')).map((i) => i.url),
+    ...slideItems.filter((i) => i.isBlobUrl && i.url.startsWith('blob:')).map((i) => i.url),
+    ...sharedFiles.filter((i) => i.isBlobUrl && i.url.startsWith('blob:')).map((i) => i.url),
   ];
 
   useEffect(() => {
@@ -256,17 +229,53 @@ export const VirtualClassroom: React.FC = () => {
     };
   }, []);
 
-  const fbUid = auth.currentUser?.uid || null;
-  const cloudRoomEnabled = Boolean(fbUid && isFirebaseMemberAuthenticated());
+  // Reset per-room media, stage, and local uploaded materials when switching classrooms
+  const prevClassIdRef = useRef<string>(classId);
+  useEffect(() => {
+    if (prevClassIdRef.current === classId) return;
+    prevClassIdRef.current = classId;
+    allUploadedUrlsRef.current.forEach((url) => {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // ignore revoke errors
+      }
+    });
+    setKitabItems([]);
+    setSlideItems([]);
+    setSharedFiles([]);
+    setKitabIdx(cls?.kitabIdx ?? 0);
+    setSlideIdx(cls?.slideIdx ?? 0);
+    setMode(cls?.stageMode || (cls?.status === 'Upcoming' ? 'Gallery' : 'Whiteboard'));
+    setSeconds(cls?.startedMinsAgo ? cls.startedMinsAgo * 60 : 120);
+    setStudentDrawAllowed(cls?.studentDrawAllowed !== false);
+    setWbPages([null, null]);
+    setWbPage(0);
+    setActiveShareSource(null);
+    setScreenStream((prev) => {
+      prev?.getTracks().forEach((tr) => tr.stop());
+      return null;
+    });
+  }, [classId, cls?.kitabIdx, cls?.slideIdx, cls?.stageMode, cls?.status, cls?.startedMinsAgo, cls?.studentDrawAllowed]);
+
+  const cloudRoomEnabled = Boolean(fbUid && isFirebaseMemberAuthenticated() && classId);
   const myRoomRole = isAdminObserver
     ? currentUser?.role || 'admin'
     : isStudentUser
     ? 'student'
     : 'teacher';
-  const myRoomName = activeStudent?.name || currentUser?.name || (isAdminObserver ? 'Admin' : cls.teacher);
+  const myRoomName = activeStudent?.name || currentUser?.name || (isAdminObserver ? 'Admin' : cls?.teacher || 'Scholar');
 
-  const { roomParticipants, localCamStream, remoteStreams, mediaStatus } = useWebRTCRoom({
-    classId: cls.id,
+  const {
+    roomParticipants,
+    localCamStream,
+    localAudioStream,
+    remoteStreams,
+    remoteScreenStreams,
+    mediaStatus,
+    unlockRoomAudio,
+  } = useWebRTCRoom({
+    classId,
     myUid: fbUid,
     myName: myRoomName,
     myRole: myRoomRole,
@@ -286,73 +295,173 @@ export const VirtualClassroom: React.FC = () => {
     },
   });
 
+  useEffect(() => {
+    if (mediaStatus.audioPlaybackBlocked) {
+      setAudioBlocked(true);
+    }
+  }, [mediaStatus.audioPlaybackBlocked]);
+
+  // Auto-unlock remote call audio on any user tap/keypress inside the classroom
+  useEffect(() => {
+    if (!audioBlocked) return;
+    const unlock = () => {
+      setAudioBlocked(false);
+      setAudioUnlockSignal((n) => n + 1);
+      unlockRoomAudio();
+    };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [audioBlocked, unlockRoomAudio]);
+
+  // Live microphone input level meter inside Audio & Video Devices modal
+  useEffect(() => {
+    if (!deviceModal || !localAudioStream || localAudioStream.getAudioTracks().length === 0) {
+      setMicLevel(0);
+      return;
+    }
+    let rafId = 0;
+    let audioCtx: AudioContext | null = null;
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      audioCtx = new AudioCtx();
+      const source = audioCtx.createMediaStreamSource(localAudioStream);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      const tick = () => {
+        analyser.getByteFrequencyData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 1) sum += data[i];
+        const avg = sum / Math.max(1, data.length);
+        setMicLevel(micOn ? Math.min(100, Math.round((avg / 90) * 100)) : 0);
+        rafId = window.requestAnimationFrame(tick);
+      };
+      rafId = window.requestAnimationFrame(tick);
+    } catch {
+      setMicLevel(0);
+    }
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      if (audioCtx) {
+        void audioCtx.close().catch(() => undefined);
+      }
+    };
+  }, [deviceModal, localAudioStream, micOn]);
+
+  // Subscribe to Teacher's live shared Kitab pages, Slides & Classroom Files
+  useEffect(() => {
+    setRemoteKitabDoc(null);
+    setRemoteSlidesDoc(null);
+    setRemoteFileDocs([]);
+    if (!cloudRoomEnabled || !classId) return;
+    const unsub = subscribeSharedMaterials(classId, (items) => {
+      setRemoteKitabDoc(items.find((i) => i.id === 'kitab-active') || null);
+      setRemoteSlidesDoc(items.find((i) => i.id === 'slides-active') || null);
+      setRemoteFileDocs(items.filter((i) => i.channel === 'file'));
+    });
+    return () => unsub();
+  }, [cloudRoomEnabled, classId]);
+
   const [chatScope, setChatScope] = useState<'Group' | 'Private (Teacher)'>('Group');
   const [chatInput, setChatInput] = useState('');
   const [chatMsgs, setChatMsgs] = useState<
     { id: string | number; sender: string; role: string; text: string; time: string }[]
-  >([
-    { id: 1, sender: cls.teacher, role: 'Teacher', text: `Welcome to ${cls.title}.`, time: cls.time },
-  ]);
+  >(() =>
+    cls
+      ? [{ id: 1, sender: cls.teacher, role: 'Teacher', text: `Welcome to ${cls.title}.`, time: cls.time }]
+      : []
+  );
 
   const [participants, setParticipants] = useState<
     { id: string; uid?: string; name: string; role: string; mic: boolean; cam: boolean; hand: boolean; speaking: boolean }[]
-  >(() => [
-    { id: 'p1', name: cls.teacher, role: 'Teacher', mic: true, cam: true, hand: false, speaking: true },
-    ...cls.students.map((st, idx) => ({
-      id: `ps-${idx}`,
-      name: st,
-      role: 'Student',
-      mic: idx === 0,
-      cam: true,
-      hand: idx === 1,
-      speaking: false,
-    })),
-    ...(isAdminObserver ? [{ id: 'padm', name: 'Admin (Monitor)', role: 'Admin Observer', mic: false, cam: false, hand: false, speaking: false }] : []),
-  ]);
+  >(() => {
+    if (isAdminObserver || !cls) return [];
+    return [
+      {
+        id: fbUid || 'self',
+        uid: fbUid || undefined,
+        name: myRoomName,
+        role: isStudentUser ? 'Student' : 'Teacher',
+        mic: micOn,
+        cam: camOn && !audioOnly,
+        hand: handRaised,
+        speaking: micOn,
+      },
+    ];
+  });
 
-  // Sync live Firestore WebRTC participants when connected; keep local roster fallback otherwise
+  // Show ONLY participants who actually joined this live room (never unjoined enrolled students)
   useEffect(() => {
-    if (cloudRoomEnabled && roomParticipants.length > 0) {
-      setParticipants(
-        roomParticipants.map((rp) => ({
-          id: rp.uid,
-          uid: rp.uid,
-          name: rp.name,
-          role: rp.role === 'teacher' ? 'Teacher' : rp.role === 'student' ? 'Student' : 'Admin Observer',
-          mic: rp.mic,
-          cam: rp.cam && !rp.audioOnly,
-          hand: rp.hand,
-          speaking: rp.mic,
-        }))
-      );
+    if (cloudRoomEnabled) {
+      if (roomParticipants.length > 0) {
+        setParticipants(
+          roomParticipants.map((rp) => ({
+            id: rp.uid,
+            uid: rp.uid,
+            name: rp.name,
+            role: rp.role === 'teacher' ? 'Teacher' : rp.role === 'student' ? 'Student' : 'Admin Observer',
+            mic: rp.mic,
+            cam: rp.cam && !rp.audioOnly,
+            hand: rp.hand,
+            speaking: rp.mic,
+          }))
+        );
+      } else if (!isAdminObserver && fbUid) {
+        setParticipants([
+          {
+            id: fbUid,
+            uid: fbUid,
+            name: myRoomName,
+            role: isStudentUser ? 'Student' : 'Teacher',
+            mic: micOn,
+            cam: camOn && !audioOnly,
+            hand: handRaised,
+            speaking: micOn,
+          },
+        ]);
+      } else {
+        setParticipants([]);
+      }
+      return;
+    }
+
+    if (isAdminObserver || !cls) {
+      setParticipants([]);
       return;
     }
     setParticipants([
-      ...(cls.status === 'Live'
-        ? [{ id: 'p1', name: cls.teacher, role: 'Teacher', mic: true, cam: true, hand: false, speaking: true }]
-        : []),
-      ...cls.students.map((st, idx) => ({
-        id: `ps-${idx}`,
-        name: st,
-        role: 'Student',
-        mic: idx === 0,
-        cam: true,
-        hand: idx === 1,
-        speaking: false,
-      })),
-      ...(isAdminObserver ? [{ id: 'padm', name: 'Admin (Monitor)', role: 'Admin Observer', mic: false, cam: false, hand: false, speaking: false }] : []),
+      {
+        id: 'self-local',
+        name: myRoomName,
+        role: isStudentUser ? 'Student' : 'Teacher',
+        mic: micOn,
+        cam: camOn && !audioOnly,
+        hand: handRaised,
+        speaking: micOn,
+      },
     ]);
-  }, [cloudRoomEnabled, roomParticipants, cls.id, cls.status, cls.teacher, cls.students, isAdminObserver]);
+  }, [cloudRoomEnabled, roomParticipants, cls, isAdminObserver, isStudentUser, fbUid, myRoomName, micOn, camOn, audioOnly, handRaised]);
 
   // Sync stage settings from teacher's Firestore updates
   useEffect(() => {
+    if (!cls) return;
     if (cls.stageMode) setMode(cls.stageMode);
     if (typeof cls.kitabIdx === 'number') setKitabIdx(cls.kitabIdx);
     if (typeof cls.slideIdx === 'number') setSlideIdx(cls.slideIdx);
     if (typeof cls.studentDrawAllowed === 'boolean') setStudentDrawAllowed(cls.studentDrawAllowed);
-  }, [cls.stageMode, cls.kitabIdx, cls.slideIdx, cls.studentDrawAllowed]);
+  }, [cls?.stageMode, cls?.kitabIdx, cls?.slideIdx, cls?.studentDrawAllowed]);
 
   useEffect(() => {
+    if (!cls) {
+      setChatMsgs([]);
+      return;
+    }
     const starterMsgs = [
       {
         id: 1,
@@ -386,7 +495,7 @@ export const VirtualClassroom: React.FC = () => {
       }
     });
     return () => unsub();
-  }, [cls.id, cls.status, cls.teacher, cls.title, cls.time]);
+  }, [cls?.id, cls?.status, cls?.teacher, cls?.title, cls?.time]);
 
   // HTML5 Whiteboard
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -470,8 +579,8 @@ export const VirtualClassroom: React.FC = () => {
 
   // Real-time collaborative Whiteboard subscription
   useEffect(() => {
-    if (!cloudRoomEnabled) return;
-    const unsub = subscribeWhiteboardPages(cls.id, (pages) => {
+    if (!cloudRoomEnabled || !classId) return;
+    const unsub = subscribeWhiteboardPages(classId, (pages) => {
       if (pages.length === 0) return;
       const maxIdx = Math.max(1, ...pages.map((p) => p.pageIndex));
       const merged: (string | null)[] = Array.from({ length: maxIdx + 1 }, () => null);
@@ -486,11 +595,11 @@ export const VirtualClassroom: React.FC = () => {
       }
     });
     return () => unsub();
-  }, [cloudRoomEnabled, cls.id]);
+  }, [cloudRoomEnabled, classId]);
 
   // Draw chosen Kitab page / Slide image onto collaborative Whiteboard once mounted
   useEffect(() => {
-    if (mode !== 'Whiteboard' || !pendingBoardImageUrlRef.current) return;
+    if (mode !== 'Whiteboard' || !pendingBoardImageUrlRef.current || !classId) return;
     const targetUrl = pendingBoardImageUrlRef.current;
     pendingBoardImageUrlRef.current = null;
     const c = canvasRef.current;
@@ -514,7 +623,7 @@ export const VirtualClassroom: React.FC = () => {
         dataUrl = c.toDataURL('image/jpeg', 0.45);
       }
       if (cloudRoomEnabled && !isAdminObserver) {
-        void saveWhiteboardPageToFirestore(cls.id, {
+        void saveWhiteboardPageToFirestore(classId, {
           pageIndex: wbPageRef.current,
           dataUrl,
           bg: wbBg,
@@ -523,48 +632,176 @@ export const VirtualClassroom: React.FC = () => {
       addToast('Synced page onto live classroom board');
     };
     img.src = targetUrl;
-  }, [mode, cloudRoomEnabled, isAdminObserver, cls.id, wbBg]);
+  }, [mode, cloudRoomEnabled, isAdminObserver, classId, wbBg]);
+
+  const syncStageItemToCloud = async (
+    channel: 'kitab' | 'slides',
+    item: ClassroomUploadedItem | undefined,
+    pageIndex: number,
+    totalPages: number
+  ) => {
+    if (!item) return;
+    setSyncingMaterial(true);
+    try {
+      const rendered = await renderClassroomItemForSync(item);
+      if (rendered.dataUrl) {
+        if (channel === 'kitab') {
+          setKitabItems((prev) =>
+            prev.map((x) =>
+              x.id === item.id ? { ...x, url: rendered.dataUrl!, dataUrl: rendered.dataUrl } : x
+            )
+          );
+        } else {
+          setSlideItems((prev) =>
+            prev.map((x) =>
+              x.id === item.id ? { ...x, url: rendered.dataUrl!, dataUrl: rendered.dataUrl } : x
+            )
+          );
+        }
+      }
+
+      if (!cloudRoomEnabled || isStudentUser || isAdminObserver) return;
+      if (!rendered.dataUrl && !rendered.textContent) {
+        addToast('File is too large for live stream — upload PDF, gallery images, or TXT to share live.');
+        return;
+      }
+      const ok = await saveSharedMaterialToFirestore(
+        cls.id,
+        channel === 'kitab' ? 'kitab-active' : 'slides-active',
+        {
+          channel,
+          title: item.name,
+          kind: item.kind,
+          pageIndex,
+          totalPages: Math.max(1, totalPages),
+          sizeLabel: item.size,
+          dataUrl: rendered.dataUrl,
+          textContent: rendered.textContent,
+        }
+      );
+      if (!ok) {
+        addToast('Could not sync book/slide page to students — check Cloud sign-in.');
+      }
+    } finally {
+      setSyncingMaterial(false);
+    }
+  };
+
+  // Lazy-render active PDF page locally & sync whenever navigating Kitab/Slide pages
+  useEffect(() => {
+    const safeIdx = kitabItems.length > 0 ? Math.min(kitabIdx, kitabItems.length - 1) : 0;
+    const active = kitabItems[safeIdx];
+    if (active && active.pdfDoc && !active.url) {
+      void syncStageItemToCloud('kitab', active, safeIdx, kitabItems.length);
+    }
+  }, [kitabItems, kitabIdx]);
+
+  useEffect(() => {
+    const safeIdx = slideItems.length > 0 ? Math.min(slideIdx, slideItems.length - 1) : 0;
+    const active = slideItems[safeIdx];
+    if (active && active.pdfDoc && !active.url) {
+      void syncStageItemToCloud('slides', active, safeIdx, slideItems.length);
+    }
+  }, [slideItems, slideIdx]);
 
   const handleSyncImageToBoard = (imageUrl: string) => {
+    if (!imageUrl) return;
     pendingBoardImageUrlRef.current = imageUrl;
     setStageModeSynced('Whiteboard');
   };
 
   const handleKitabFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-    const items = await filesToUploadedItems(files);
-    const startIdx = kitabItems.length;
-    setKitabItems((prev) => [...prev, ...items]);
-    setKitabIdx(startIdx);
-    if (!isStudentUser && !isAdminObserver) {
-      updateClassroomControls(cls.id, { stageMode: 'Kitab Reader', kitabIdx: startIdx });
-    }
-    addToast(`Loaded ${items.length} book file(s) from device`);
     e.target.value = '';
+    if (files.length === 0) return;
+    setSyncingMaterial(true);
+    try {
+      const items = await prepareClassroomFiles(files);
+      if (items.length === 0) return;
+      const nextList = [...kitabItems, ...items];
+      const startIdx = kitabItems.length;
+      setKitabItems(nextList);
+      setKitabIdx(startIdx);
+      if (!isStudentUser && !isAdminObserver) {
+        updateClassroomControls(cls.id, { stageMode: 'Kitab Reader', kitabIdx: startIdx });
+        setMode('Kitab Reader');
+        await syncStageItemToCloud('kitab', items[0], startIdx, nextList.length);
+      }
+      addToast(
+        items.length > 1
+          ? `Loaded ${items.length} book pages & synced live with students`
+          : `Loaded ${items[0].name} & synced live with students`
+      );
+    } finally {
+      setSyncingMaterial(false);
+    }
   };
 
   const handleSlideFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-    const items = await filesToUploadedItems(files);
-    const startIdx = slideItems.length;
-    setSlideItems((prev) => [...prev, ...items]);
-    setSlideIdx(startIdx);
-    if (!isStudentUser && !isAdminObserver) {
-      updateClassroomControls(cls.id, { stageMode: 'Slide Presentation', slideIdx: startIdx });
-    }
-    addToast(`Loaded ${items.length} slide file(s) from device`);
     e.target.value = '';
+    if (files.length === 0) return;
+    setSyncingMaterial(true);
+    try {
+      const items = await prepareClassroomFiles(files);
+      if (items.length === 0) return;
+      const nextList = [...slideItems, ...items];
+      const startIdx = slideItems.length;
+      setSlideItems(nextList);
+      setSlideIdx(startIdx);
+      if (!isStudentUser && !isAdminObserver) {
+        updateClassroomControls(cls.id, { stageMode: 'Slide Presentation', slideIdx: startIdx });
+        setMode('Slide Presentation');
+        await syncStageItemToCloud('slides', items[0], startIdx, nextList.length);
+      }
+      addToast(
+        items.length > 1
+          ? `Loaded ${items.length} slide pages & synced live with students`
+          : `Loaded ${items[0].name} & synced live with students`
+      );
+    } finally {
+      setSyncingMaterial(false);
+    }
   };
 
   const handleSharedFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-    const items = await filesToUploadedItems(files);
-    setSharedFiles((prev) => [...prev, ...items]);
-    addToast(`Added ${items.length} file(s) from device`);
     e.target.value = '';
+    if (files.length === 0) return;
+    setSyncingMaterial(true);
+    try {
+      const items = await prepareClassroomFiles(files);
+      setSharedFiles((prev) => [...prev, ...items]);
+      if (cloudRoomEnabled && !isStudentUser && !isAdminObserver) {
+        let syncedCount = 0;
+        for (let i = 0; i < Math.min(items.length, 15); i += 1) {
+          const it = items[i];
+          const rendered = await renderClassroomItemForSync(it);
+          if (rendered.dataUrl || rendered.textContent) {
+            const ok = await saveSharedMaterialToFirestore(cls.id, `file-${it.id}`, {
+              channel: 'file',
+              title: it.name,
+              kind: it.kind,
+              pageIndex: i,
+              totalPages: items.length,
+              sizeLabel: it.size,
+              dataUrl: rendered.dataUrl,
+              textContent: rendered.textContent,
+            });
+            if (ok) syncedCount += 1;
+          }
+        }
+        addToast(
+          syncedCount > 0
+            ? `Shared ${syncedCount} file(s) with class`
+            : 'Added locally — use Kitab/Slides for multi-page PDF books'
+        );
+      } else {
+        addToast(`Added ${items.length} file(s) from device`);
+      }
+    } finally {
+      setSyncingMaterial(false);
+    }
   };
 
   const setStageModeSynced = (nextMode: string) => {
@@ -704,7 +941,7 @@ export const VirtualClassroom: React.FC = () => {
   const exitClassroom = () => {
     localCamStream?.getTracks().forEach((tr) => tr.stop());
     screenStream?.getTracks().forEach((tr) => tr.stop());
-    leaveLiveClassSession(cls.id);
+    leaveLiveClassSession(classId);
   };
 
   const isGalleryOnly = mode === 'Gallery' || mode === 'Teacher Focus' || mode === 'One-to-One';
@@ -739,9 +976,13 @@ export const VirtualClassroom: React.FC = () => {
       : (p.role === 'Teacher' && !isStudentUser && !isAdminObserver) ||
         (isStudentUser && activeStudent && p.name === activeStudent.name);
     const remotePeerStream = p.uid && fbUid && p.uid !== fbUid ? remoteStreams[p.uid] : undefined;
-    const hasRemoteVideo = Boolean(remotePeerStream && remotePeerStream.getVideoTracks().length > 0 && p.cam);
+    const hasRemoteVideo = Boolean(
+      remotePeerStream &&
+        remotePeerStream.getVideoTracks().some((t) => t.readyState === 'live') &&
+        (p.cam || isStageScreen)
+    );
     const showLiveCamera = isMeTile && localCamStream && camOn && !audioOnly;
-    const tileAudioOnly = isMeTile ? audioOnly : !p.cam;
+    const tileAudioOnly = isMeTile ? audioOnly : !hasRemoteVideo && !p.cam;
     const isTeacher = p.role === 'Teacher' || (cls.status === 'Live' && idx === 0 && p.role !== 'Student');
 
     return (
@@ -831,6 +1072,36 @@ export const VirtualClassroom: React.FC = () => {
     );
   }
 
+  if (!cls) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-[#ECE6D9] text-[#33312E] p-6">
+        <div className="max-w-md w-full bg-white border border-[#C3C6BF] rounded-2xl p-6 text-center space-y-4 shadow-lg">
+          <Video className="w-9 h-9 text-[#BC984E] mx-auto" strokeWidth={1.75} />
+          <h2 className="text-lg font-bold">No Classroom Session Selected</h2>
+          <p className="text-xs text-[#66625C]">
+            Start a live class from your Teacher Portal or choose an active session to enter.
+          </p>
+          <Btn variant="primary" onClick={exitClassroom} className="w-full">
+            Return to Portal
+          </Btn>
+        </div>
+      </div>
+    );
+  }
+
+  const handleTeacherStartClass = () => {
+    const res = startLiveClassSession(cls.courseId, cls.teacherId, cls.bookTitle, false);
+    if (res.ok && res.session) {
+      setActiveClassId(res.session.id);
+      setStageModeSynced('Whiteboard');
+    } else if (!res.ok && res.existingSession) {
+      setActiveClassId(res.existingSession.id);
+      addToast('Switched to your active live classroom session');
+    } else if (!res.ok && res.error) {
+      addToast(res.error);
+    }
+  };
+
   return (
     <div className="h-screen flex flex-col bg-[#ECE6D9] text-[#33312E] overflow-hidden select-none">
       {/* Persistent Remote WebRTC Audio Streams for all peers in class */}
@@ -843,13 +1114,36 @@ export const VirtualClassroom: React.FC = () => {
         />
       ))}
 
+      {!cloudRoomEnabled && (
+        <div className="bg-[#FDECEC] border-b border-[#F2BCBC] px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#8C282B] shrink-0">
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertTriangle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+            <span>
+              Offline / Local Session — Sign in with your Academy Cloud ID &amp; Password on separate devices to stream live call audio, video, screen share, and shared books.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {cloudRoomEnabled && mediaStatus.iceState === 'failed' && (
+        <div className="bg-[#F3EBDA] border-b border-[#BC984E]/60 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5C461B] shrink-0">
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertTriangle className="w-4 h-4 text-[#9C7835] shrink-0" strokeWidth={1.75} />
+            <span>
+              {mediaStatus.connectionError ||
+                'Unable to reach LiveKit media server — check network or LiveKit Cloud keys in AI Studio Secrets.'}
+            </span>
+          </div>
+        </div>
+      )}
+
       {(audioBlocked || (!isAdminObserver && mediaStatus.micError)) && (
         <div className="bg-[#F3EBDA] border-b border-[#BC984E]/60 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5C461B] shrink-0">
           <div className="flex items-center gap-2 font-semibold">
             <Headphones className="w-4 h-4 text-[#9C7835] shrink-0" strokeWidth={1.75} />
             <span>
               {audioBlocked
-                ? 'Browser paused incoming call audio — tap to hear live classroom speakers.'
+                ? 'Browser paused incoming call audio — tap anywhere or click Enable Call Audio.'
                 : mediaStatus.micError}
             </span>
           </div>
@@ -861,6 +1155,7 @@ export const VirtualClassroom: React.FC = () => {
                 onClick={() => {
                   setAudioBlocked(false);
                   setAudioUnlockSignal((n) => n + 1);
+                  unlockRoomAudio();
                   addToast('Classroom speaker audio enabled');
                 }}
               >
@@ -1002,6 +1297,16 @@ export const VirtualClassroom: React.FC = () => {
             <span>Panel</span>
           </button>
 
+          {!isStudentUser && !isAdminObserver && cls.status !== 'Live' && (
+            <button
+              type="button"
+              onClick={handleTeacherStartClass}
+              className="px-3 py-1.5 rounded-lg bg-[#BC984E] hover:bg-[#a6833e] text-white text-xs font-bold transition whitespace-nowrap"
+            >
+              Start Class Live
+            </button>
+          )}
+
           <button
             onClick={exitClassroom}
             className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-medium text-white transition"
@@ -1011,25 +1316,24 @@ export const VirtualClassroom: React.FC = () => {
         </div>
       </header>
 
-      {/* Early Group Study Lobby Bar (when teacher has not started Live yet) */}
-      {cls.status === 'Upcoming' && (
+      {/* Pre-Class / Ended Session Start Bar (when teacher has not started Live yet) */}
+      {cls.status !== 'Live' && (
         <div className="px-4 py-2 bg-[#F3EBDA] border-b border-[#BC984E]/40 text-[#5C461B] flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
           <div className="flex items-center gap-2 font-medium">
             <Users className="w-4 h-4 text-[#9C7835] shrink-0" strokeWidth={1.75} />
             <span>
               {isStudentUser
                 ? `Waiting for ${cls.teacher} to start the lecture — group voice, video, chat & study board are active for classmates.`
-                : `Students are gathered in the pre-class study lobby for ${cls.course}.`}
+                : cls.status === 'Completed'
+                ? `This session (${cls.course}) has ended. Start a new live class whenever you are ready.`
+                : `Lobby ready for ${cls.course} — start the live class to notify enrolled students.`}
             </span>
           </div>
           {!isStudentUser && !isAdminObserver && (
             <Btn
               size="sm"
               variant="gold"
-              onClick={() => {
-                startLiveClassSession(cls.courseId, cls.teacherId, cls.bookTitle, false);
-                setStageModeSynced('Whiteboard');
-              }}
+              onClick={handleTeacherStartClass}
             >
               Start Lecture Live
             </Btn>
@@ -1320,85 +1624,132 @@ export const VirtualClassroom: React.FC = () => {
               </div>
             )}
 
-            {leftTab === 'files' && (
-              <div className="flex-1 p-3 space-y-2.5 overflow-y-auto text-xs">
-                <input
-                  ref={sharedFileInputRef}
-                  type="file"
-                  multiple
-                  accept="image/*,.pdf,.txt,.md,.ppt,.pptx,.doc,.docx"
-                  className="hidden"
-                  onChange={handleSharedFilesSelected}
-                />
-                <Btn
-                  size="sm"
-                  className="w-full"
-                  onClick={() => sharedFileInputRef.current?.click()}
-                >
-                  <Upload className="w-3.5 h-3.5" strokeWidth={1.75} />
-                  Choose from Gallery / Computer
-                </Btn>
-                {sharedFiles.length === 0 ? (
-                  <div className="p-4 rounded-xl bg-white border border-dashed border-[#C3C6BF] text-center text-[#66625C] text-[11px] space-y-1">
-                    <div className="font-semibold text-[#33312E]">No files loaded yet</div>
-                    <div>Choose books, PDFs, or images from your gallery or computer to use in this class.</div>
-                  </div>
-                ) : (
-                  sharedFiles.map((f) => (
-                    <div key={f.id} className="p-2.5 rounded-xl bg-white border border-[#C3C6BF]/70 flex justify-between items-center gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        {f.kind === 'image' ? (
-                          <ImageIcon className="w-4 h-4 text-brand-600 shrink-0" strokeWidth={1.75} />
-                        ) : (
-                          <FileText className="w-4 h-4 text-brand-600 shrink-0" strokeWidth={1.75} />
-                        )}
-                        <div className="min-w-0">
-                          <div className="font-medium text-[#33312E] truncate">{f.name}</div>
-                          <div className="text-[10px] text-[#66625C]">
-                            {f.kind.toUpperCase()} · {f.size}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const cloned: ClassroomUploadedItem = {
-                              ...f,
-                              id: `k-${Date.now()}`,
-                            };
-                            setKitabItems((prev) => {
-                              const exists = prev.findIndex((p) => p.url === f.url);
-                              if (exists >= 0) {
-                                setKitabIdx(exists);
-                                return prev;
-                              }
-                              setKitabIdx(prev.length);
-                              return [...prev, cloned];
-                            });
-                            setStageModeSynced('Kitab Reader');
-                            addToast(`Opened ${f.name} in Kitab Reader`);
-                          }}
-                          className="text-brand-600 hover:underline font-semibold"
-                        >
-                          Open
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSharedFiles((prev) => prev.filter((x) => x.id !== f.id));
-                          }}
-                          aria-label={`Remove ${f.name}`}
-                          className="text-[#B83B3E] hover:underline font-semibold"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                        </button>
+            {leftTab === 'files' && (() => {
+              const localIds = new Set(sharedFiles.map((sf) => `file-${sf.id}`));
+              const mergedFiles: {
+                key: string;
+                item: ClassroomUploadedItem;
+                remoteDocId?: string;
+                isRemoteOnly: boolean;
+              }[] = [
+                ...sharedFiles.map((f) => ({
+                  key: f.id,
+                  item: f,
+                  remoteDocId: `file-${f.id}`,
+                  isRemoteOnly: false,
+                })),
+                ...remoteFileDocs
+                  .filter((rf) => !localIds.has(rf.id))
+                  .map((rf) => ({
+                    key: rf.id,
+                    item: {
+                      id: rf.id,
+                      name: rf.title,
+                      size: rf.sizeLabel || 'Synced',
+                      kind: rf.kind,
+                      url: rf.dataUrl || '',
+                      dataUrl: rf.dataUrl,
+                      textContent: rf.textContent,
+                    } as ClassroomUploadedItem,
+                    remoteDocId: rf.id,
+                    isRemoteOnly: true,
+                  })),
+              ];
+              return (
+                <div className="flex-1 p-3 space-y-2.5 overflow-y-auto text-xs">
+                  {!isStudentUser && !isAdminObserver && (
+                    <>
+                      <input
+                        ref={sharedFileInputRef}
+                        type="file"
+                        multiple
+                        accept="image/*,.pdf,.txt,.md,.ppt,.pptx,.doc,.docx"
+                        className="hidden"
+                        onChange={handleSharedFilesSelected}
+                      />
+                      <Btn
+                        size="sm"
+                        className="w-full"
+                        onClick={() => sharedFileInputRef.current?.click()}
+                      >
+                        <Upload className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        {syncingMaterial ? 'Syncing Files...' : 'Choose from Gallery / Computer'}
+                      </Btn>
+                    </>
+                  )}
+                  {mergedFiles.length === 0 ? (
+                    <div className="p-4 rounded-xl bg-white border border-dashed border-[#C3C6BF] text-center text-[#66625C] text-[11px] space-y-1">
+                      <div className="font-semibold text-[#33312E]">No files shared yet</div>
+                      <div>
+                        {isStudentUser
+                          ? 'Files and book pages shared by your teacher will appear here automatically.'
+                          : 'Choose books, PDFs, or images from your gallery or computer to share live with students.'}
                       </div>
                     </div>
-                  ))
-                )}
-              </div>
-            )}
+                  ) : (
+                    mergedFiles.map(({ key, item: f, remoteDocId, isRemoteOnly }) => (
+                      <div key={key} className="p-2.5 rounded-xl bg-white border border-[#C3C6BF]/70 flex justify-between items-center gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {f.kind === 'image' ? (
+                            <ImageIcon className="w-4 h-4 text-brand-600 shrink-0" strokeWidth={1.75} />
+                          ) : (
+                            <FileText className="w-4 h-4 text-brand-600 shrink-0" strokeWidth={1.75} />
+                          )}
+                          <div className="min-w-0">
+                            <div className="font-medium text-[#33312E] truncate">{f.name}</div>
+                            <div className="text-[10px] text-[#66625C]">
+                              {f.kind.toUpperCase()} · {f.size}
+                              {isRemoteOnly ? ' · Shared Live' : ''}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const existsIdx = kitabItems.findIndex((p) => p.id === f.id || (f.url && p.url === f.url));
+                              let nextList = kitabItems;
+                              let targetIdx = existsIdx;
+                              if (existsIdx < 0) {
+                                const cloned: ClassroomUploadedItem = { ...f, id: `k-${Date.now()}` };
+                                nextList = [...kitabItems, cloned];
+                                targetIdx = nextList.length - 1;
+                                setKitabItems(nextList);
+                              }
+                              setKitabIdx(targetIdx);
+                              setMode('Kitab Reader');
+                              if (!isStudentUser && !isAdminObserver) {
+                                updateClassroomControls(cls.id, { stageMode: 'Kitab Reader', kitabIdx: targetIdx });
+                                void syncStageItemToCloud('kitab', nextList[targetIdx], targetIdx, nextList.length);
+                              }
+                              addToast(`Opened ${f.name} in Kitab Reader`);
+                            }}
+                            className="text-brand-600 hover:underline font-semibold"
+                          >
+                            Open
+                          </button>
+                          {!isStudentUser && !isAdminObserver && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSharedFiles((prev) => prev.filter((x) => x.id !== f.id));
+                                if (remoteDocId && cloudRoomEnabled) {
+                                  void deleteSharedMaterialFromFirestore(cls.id, remoteDocId);
+                                }
+                              }}
+                              aria-label={`Remove ${f.name}`}
+                              className="text-[#B83B3E] hover:underline font-semibold"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              );
+            })()}
           </aside>
         )}
 
@@ -1406,17 +1757,25 @@ export const VirtualClassroom: React.FC = () => {
         <div className="flex-1 flex flex-col min-w-0 p-3 pb-2 overflow-hidden relative">
           {isGalleryOnly ? (
             <div className="flex-1 overflow-y-auto pe-1">
-              <div
-                className={`grid gap-3 ${
-                  mode === 'Teacher Focus'
-                    ? 'grid-cols-1 h-full'
-                    : mode === 'One-to-One'
-                    ? 'grid-cols-1 md:grid-cols-2 h-full'
-                    : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 auto-rows-[minmax(165px,1fr)]'
-                }`}
-              >
-                {visibleVideoParticipants.map((p, idx) => renderParticipantTile(p, idx, true))}
-              </div>
+              {visibleVideoParticipants.length === 0 ? (
+                <div className="h-full min-h-[220px] flex flex-col items-center justify-center text-center p-6 rounded-2xl bg-white/70 border border-dashed border-[#C3C6BF] text-xs text-[#66625C]">
+                  <Users className="w-8 h-8 text-[#BC984E] mb-2" strokeWidth={1.75} />
+                  <div className="font-bold text-[#33312E]">No active participants in this room yet</div>
+                  <div className="mt-1">Only students and teachers who join the live classroom appear here.</div>
+                </div>
+              ) : (
+                <div
+                  className={`grid gap-3 ${
+                    mode === 'Teacher Focus'
+                      ? 'grid-cols-1 h-full'
+                      : mode === 'One-to-One'
+                      ? 'grid-cols-1 md:grid-cols-2 h-full'
+                      : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 auto-rows-[minmax(165px,1fr)]'
+                  }`}
+                >
+                  {visibleVideoParticipants.map((p, idx) => renderParticipantTile(p, idx, true))}
+                </div>
+              )}
             </div>
           ) : (
             <div className="flex-1 bg-white text-[#33312E] rounded-2xl border border-[#C3C6BF] overflow-hidden flex flex-col shadow-sm">
@@ -1580,33 +1939,55 @@ export const VirtualClassroom: React.FC = () => {
                 </>
               )}
 
-              {/* 2. KITAB / BOOK READER STAGE (GALLERY & COMPUTER UPLOAD ONLY) */}
+              {/* 2. KITAB / BOOK READER STAGE (GALLERY & COMPUTER UPLOAD + LIVE SYNC TO STUDENTS) */}
               {isStageKitab && (() => {
                 const safeKitabIdx = kitabItems.length > 0 ? Math.min(kitabIdx, kitabItems.length - 1) : 0;
-                const activeKitab = kitabItems[safeKitabIdx] || null;
+                const localKitab = kitabItems[safeKitabIdx] || null;
+                const activeKitab: ClassroomUploadedItem | null =
+                  localKitab ||
+                  (remoteKitabDoc
+                    ? {
+                        id: remoteKitabDoc.id,
+                        name: remoteKitabDoc.title,
+                        size: remoteKitabDoc.sizeLabel || 'Live Sync',
+                        kind: remoteKitabDoc.kind,
+                        url: remoteKitabDoc.dataUrl || '',
+                        dataUrl: remoteKitabDoc.dataUrl,
+                        textContent: remoteKitabDoc.textContent,
+                      }
+                    : null);
+                const viewingRemoteKitab = !localKitab && Boolean(remoteKitabDoc);
+                const pageBadge = localKitab
+                  ? `Page / File ${safeKitabIdx + 1} of ${kitabItems.length} · ${localKitab.size}`
+                  : remoteKitabDoc
+                  ? `Live Shared Page ${remoteKitabDoc.pageIndex + 1} of ${remoteKitabDoc.totalPages} · Synced from Teacher`
+                  : isStudentUser
+                  ? 'Waiting for teacher to share a book or gallery page...'
+                  : 'Select PDF books, scanned pages from gallery, or text files from your device.';
+
                 return (
                   <div className="flex-1 flex flex-col bg-[#F7F4ED] text-[#33312E] p-4 md:p-5 overflow-hidden justify-between gap-3">
-                    <input
-                      ref={kitabInputRef}
-                      type="file"
-                      multiple
-                      accept="image/*,.pdf,.txt,.md,.doc,.docx"
-                      className="hidden"
-                      onChange={handleKitabFilesSelected}
-                    />
+                    {!isStudentUser && !isAdminObserver && (
+                      <input
+                        ref={kitabInputRef}
+                        type="file"
+                        multiple
+                        accept="image/*,.pdf,.txt,.md,.doc,.docx"
+                        className="hidden"
+                        onChange={handleKitabFilesSelected}
+                      />
+                    )}
                     <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#C3C6BF]/70">
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-brand-600 truncate">
-                          {activeKitab ? activeKitab.name : 'Kitab Reader — Choose Book from Device'}
+                          {activeKitab ? activeKitab.name : 'Kitab Reader — Live Shared Book Stage'}
                         </div>
                         <div className="text-[11px] text-[#66625C]">
-                          {activeKitab
-                            ? `Page / File ${safeKitabIdx + 1} of ${kitabItems.length} · ${activeKitab.size}`
-                            : 'Select PDF books, scanned pages from gallery, or text files from your device.'}
+                          {syncingMaterial ? 'Preparing & syncing page live to students...' : pageBadge}
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {activeKitab?.kind === 'image' && (
+                        {activeKitab?.kind === 'image' && activeKitab.url && (
                           <>
                             <button
                               type="button"
@@ -1637,28 +2018,39 @@ export const VirtualClassroom: React.FC = () => {
                             )}
                           </>
                         )}
-                        <Btn
-                          size="sm"
-                          variant="primary"
-                          onClick={() => kitabInputRef.current?.click()}
-                        >
-                          <Upload className="w-3.5 h-3.5" strokeWidth={1.75} />
-                          {kitabItems.length > 0 ? 'Add Pages / Book' : 'Choose from Gallery / Computer'}
-                        </Btn>
-                        {kitabItems.length > 0 && (
-                          <Btn
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              kitabItems.forEach((it) => URL.revokeObjectURL(it.url));
-                              setKitabItems([]);
-                              setKitabIdx(0);
-                              setKitabZoom(100);
-                            }}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                            Clear
-                          </Btn>
+                        {!isStudentUser && !isAdminObserver && (
+                          <>
+                            <Btn
+                              size="sm"
+                              variant="primary"
+                              onClick={() => kitabInputRef.current?.click()}
+                            >
+                              <Upload className="w-3.5 h-3.5" strokeWidth={1.75} />
+                              {kitabItems.length > 0 ? 'Add Pages / Book' : 'Choose from Gallery / Computer'}
+                            </Btn>
+                            {(kitabItems.length > 0 || remoteKitabDoc) && (
+                              <Btn
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  kitabItems.forEach((it) => {
+                                    if (it.isBlobUrl && it.url.startsWith('blob:')) {
+                                      URL.revokeObjectURL(it.url);
+                                    }
+                                  });
+                                  setKitabItems([]);
+                                  setKitabIdx(0);
+                                  setKitabZoom(100);
+                                  if (cloudRoomEnabled) {
+                                    void deleteSharedMaterialFromFirestore(cls.id, 'kitab-active');
+                                  }
+                                }}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                                Clear
+                              </Btn>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>
@@ -1669,49 +2061,65 @@ export const VirtualClassroom: React.FC = () => {
                           <BookOpenText className="w-7 h-7" strokeWidth={1.75} />
                         </div>
                         <div className="space-y-1.5 max-w-md">
-                          <h3 className="text-base font-bold text-[#33312E]">Choose Book from Gallery or Computer</h3>
+                          <h3 className="text-base font-bold text-[#33312E]">
+                            {isStudentUser ? 'Waiting for Teacher to Share Book' : 'Choose Book from Gallery or Computer'}
+                          </h3>
                           <p className="text-xs text-[#66625C] leading-relaxed">
-                            No preset books are loaded. Pick scanned Kitab pages from your gallery, a PDF book, or notes from your computer to teach live.
+                            {isStudentUser
+                              ? 'As soon as your teacher opens a Kitab page, PDF book, or gallery image, it will appear live right here.'
+                              : 'No preset books are loaded. Pick scanned Kitab pages from your gallery, a PDF book, or notes from your computer to teach live.'}
                           </p>
                         </div>
-                        <Btn
-                          variant="gold"
-                          onClick={() => kitabInputRef.current?.click()}
-                        >
-                          <Upload className="w-4 h-4" strokeWidth={1.75} />
-                          Choose Book / Pages from Gallery or Computer
-                        </Btn>
+                        {!isStudentUser && !isAdminObserver && (
+                          <Btn
+                            variant="gold"
+                            onClick={() => kitabInputRef.current?.click()}
+                          >
+                            <Upload className="w-4 h-4" strokeWidth={1.75} />
+                            Choose Book / Pages from Gallery or Computer
+                          </Btn>
+                        )}
                       </div>
                     ) : (
                       <div className="flex-1 min-h-0 flex flex-col overflow-auto rounded-2xl bg-white border border-[#C3C6BF] p-3">
                         {activeKitab.kind === 'image' && (
                           <div className="flex-1 overflow-auto flex items-center justify-center">
-                            <img
-                              src={activeKitab.url}
-                              alt={activeKitab.name}
-                              style={{ width: `${kitabZoom}%`, maxWidth: kitabZoom <= 100 ? '100%' : 'none' }}
-                              className="max-h-full object-contain rounded-lg select-none"
-                            />
+                            {activeKitab.url ? (
+                              <img
+                                src={activeKitab.url}
+                                alt={activeKitab.name}
+                                style={{ width: `${kitabZoom}%`, maxWidth: kitabZoom <= 100 ? '100%' : 'none' }}
+                                className="max-h-full object-contain rounded-lg select-none"
+                              />
+                            ) : (
+                              <div className="text-xs text-[#66625C]">Rendering page preview...</div>
+                            )}
                           </div>
                         )}
                         {activeKitab.kind === 'pdf' && (
                           <div className="flex-1 flex flex-col gap-2 min-h-[360px]">
-                            <iframe
-                              title={activeKitab.name}
-                              src={activeKitab.url}
-                              className="w-full flex-1 min-h-[360px] rounded-xl border border-[#C3C6BF]/70 bg-white"
-                            />
-                            <div className="flex justify-end">
-                              <a
-                                href={activeKitab.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:underline"
-                              >
-                                <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.75} />
-                                Open PDF Full View
-                              </a>
-                            </div>
+                            {activeKitab.url ? (
+                              <>
+                                <iframe
+                                  title={activeKitab.name}
+                                  src={activeKitab.url}
+                                  className="w-full flex-1 min-h-[360px] rounded-xl border border-[#C3C6BF]/70 bg-white"
+                                />
+                                <div className="flex justify-end">
+                                  <a
+                                    href={activeKitab.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:underline"
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.75} />
+                                    Open PDF Full View
+                                  </a>
+                                </div>
+                              </>
+                            ) : (
+                              <div className="text-xs text-[#66625C] m-auto">PDF page preview unavailable</div>
+                            )}
                           </div>
                         )}
                         {activeKitab.kind === 'text' && (
@@ -1727,22 +2135,26 @@ export const VirtualClassroom: React.FC = () => {
                             <FileText className="w-10 h-10 text-brand-600" strokeWidth={1.75} />
                             <div className="text-sm font-bold">{activeKitab.name}</div>
                             <p className="text-xs text-[#66625C] max-w-sm">
-                              Preview directly supports PDF files, Images from Gallery, and TXT files. Click below to open or download this file on your device.
+                              {viewingRemoteKitab
+                                ? 'Teacher shared this file. Click below to download or open on your device.'
+                                : 'Preview directly supports PDF files, Images from Gallery, and TXT files. Click below to open or download this file.'}
                             </p>
-                            <a
-                              href={activeKitab.url}
-                              download={activeKitab.name}
-                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold"
-                            >
-                              <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
-                              Download / Open File
-                            </a>
+                            {activeKitab.url && (
+                              <a
+                                href={activeKitab.url}
+                                download={activeKitab.name}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold"
+                              >
+                                <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
+                                Download / Open File
+                              </a>
+                            )}
                           </div>
                         )}
                       </div>
                     )}
 
-                    {kitabItems.length > 0 && (
+                    {kitabItems.length > 0 && !isStudentUser && !isAdminObserver && (
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <div className="flex items-center gap-2">
                           <Btn
@@ -1752,9 +2164,8 @@ export const VirtualClassroom: React.FC = () => {
                             onClick={() => {
                               const nextIdx = Math.max(0, safeKitabIdx - 1);
                               setKitabIdx(nextIdx);
-                              if (!isStudentUser && !isAdminObserver) {
-                                updateClassroomControls(cls.id, { kitabIdx: nextIdx });
-                              }
+                              updateClassroomControls(cls.id, { kitabIdx: nextIdx });
+                              void syncStageItemToCloud('kitab', kitabItems[nextIdx], nextIdx, kitabItems.length);
                             }}
                           >
                             <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -1767,9 +2178,8 @@ export const VirtualClassroom: React.FC = () => {
                             onClick={() => {
                               const nextIdx = Math.min(kitabItems.length - 1, safeKitabIdx + 1);
                               setKitabIdx(nextIdx);
-                              if (!isStudentUser && !isAdminObserver) {
-                                updateClassroomControls(cls.id, { kitabIdx: nextIdx });
-                              }
+                              updateClassroomControls(cls.id, { kitabIdx: nextIdx });
+                              void syncStageItemToCloud('kitab', kitabItems[nextIdx], nextIdx, kitabItems.length);
                             }}
                           >
                             Next Page
@@ -1785,28 +2195,49 @@ export const VirtualClassroom: React.FC = () => {
                 );
               })()}
 
-              {/* 3. SLIDES / PDF PRESENTATION STAGE (GALLERY & COMPUTER UPLOAD ONLY) */}
+              {/* 3. SLIDES / PDF PRESENTATION STAGE (GALLERY & COMPUTER UPLOAD + LIVE SYNC TO STUDENTS) */}
               {isStageSlides && (() => {
                 const safeSlideIdx = slideItems.length > 0 ? Math.min(slideIdx, slideItems.length - 1) : 0;
-                const activeSlide = slideItems[safeSlideIdx] || null;
+                const localSlide = slideItems[safeSlideIdx] || null;
+                const activeSlide: ClassroomUploadedItem | null =
+                  localSlide ||
+                  (remoteSlidesDoc
+                    ? {
+                        id: remoteSlidesDoc.id,
+                        name: remoteSlidesDoc.title,
+                        size: remoteSlidesDoc.sizeLabel || 'Live Sync',
+                        kind: remoteSlidesDoc.kind,
+                        url: remoteSlidesDoc.dataUrl || '',
+                        dataUrl: remoteSlidesDoc.dataUrl,
+                        textContent: remoteSlidesDoc.textContent,
+                      }
+                    : null);
+                const slideHeading = localSlide
+                  ? `${localSlide.name} · Slide ${safeSlideIdx + 1} of ${slideItems.length}`
+                  : remoteSlidesDoc
+                  ? `${remoteSlidesDoc.title} · Slide ${remoteSlidesDoc.pageIndex + 1} of ${remoteSlidesDoc.totalPages} (Live)`
+                  : isStudentUser
+                  ? `${mode} — Waiting for teacher slides`
+                  : `${mode} — No Slides Selected`;
+
                 return (
                   <div className="flex-1 flex flex-col bg-brand-600 text-[#ECE6D9] p-4 md:p-5 justify-between gap-3 overflow-hidden">
-                    <input
-                      ref={slidesInputRef}
-                      type="file"
-                      multiple
-                      accept="image/*,.pdf,.ppt,.pptx"
-                      className="hidden"
-                      onChange={handleSlideFilesSelected}
-                    />
+                    {!isStudentUser && !isAdminObserver && (
+                      <input
+                        ref={slidesInputRef}
+                        type="file"
+                        multiple
+                        accept="image/*,.pdf,.ppt,.pptx"
+                        className="hidden"
+                        onChange={handleSlideFilesSelected}
+                      />
+                    )}
                     <div className="flex flex-wrap justify-between items-center gap-2 text-xs">
                       <span className="text-[#ECE6D9] font-semibold tabular-nums truncate">
-                        {activeSlide
-                          ? `${activeSlide.name} · Slide ${safeSlideIdx + 1} of ${slideItems.length}`
-                          : `${mode} — No Slides Selected`}
+                        {syncingMaterial ? 'Syncing slide live...' : slideHeading}
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {activeSlide?.kind === 'image' && (
+                        {activeSlide?.kind === 'image' && activeSlide.url && (
                           <>
                             <button
                               type="button"
@@ -1837,28 +2268,39 @@ export const VirtualClassroom: React.FC = () => {
                             )}
                           </>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => slidesInputRef.current?.click()}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/15 text-xs font-medium text-white transition"
-                        >
-                          <Upload className="w-3.5 h-3.5" strokeWidth={1.75} />
-                          {slideItems.length > 0 ? 'Add Slides / PDF' : 'Choose from Gallery / Computer'}
-                        </button>
-                        {slideItems.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              slideItems.forEach((it) => URL.revokeObjectURL(it.url));
-                              setSlideItems([]);
-                              setSlideIdx(0);
-                              setSlideZoom(100);
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-medium text-white transition"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                            Clear
-                          </button>
+                        {!isStudentUser && !isAdminObserver && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => slidesInputRef.current?.click()}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/15 text-xs font-medium text-white transition"
+                            >
+                              <Upload className="w-3.5 h-3.5" strokeWidth={1.75} />
+                              {slideItems.length > 0 ? 'Add Slides / PDF' : 'Choose from Gallery / Computer'}
+                            </button>
+                            {(slideItems.length > 0 || remoteSlidesDoc) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  slideItems.forEach((it) => {
+                                    if (it.isBlobUrl && it.url.startsWith('blob:')) {
+                                      URL.revokeObjectURL(it.url);
+                                    }
+                                  });
+                                  setSlideItems([]);
+                                  setSlideIdx(0);
+                                  setSlideZoom(100);
+                                  if (cloudRoomEnabled) {
+                                    void deleteSharedMaterialFromFirestore(cls.id, 'slides-active');
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-medium text-white transition"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                                Clear
+                              </button>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>
@@ -1869,32 +2311,42 @@ export const VirtualClassroom: React.FC = () => {
                           <Presentation className="w-7 h-7 text-[#E8CF96]" strokeWidth={1.75} />
                         </div>
                         <div className="space-y-1.5">
-                          <h2 className="text-lg md:text-xl font-bold text-white">Choose Slides or PDF from Gallery / Computer</h2>
+                          <h2 className="text-lg md:text-xl font-bold text-white">
+                            {isStudentUser ? 'Waiting for Teacher Slides' : 'Choose Slides or PDF from Gallery / Computer'}
+                          </h2>
                           <p className="text-xs text-[#ECE6D9]/85 leading-relaxed">
-                            No preset slides are loaded. Select slide images from your gallery or upload a PDF presentation from your computer.
+                            {isStudentUser
+                              ? 'Slides or PDF presentation pages shared by your teacher will show live here.'
+                              : 'No preset slides are loaded. Select slide images from your gallery or upload a PDF presentation from your computer.'}
                           </p>
                         </div>
-                        <Btn
-                          variant="gold"
-                          onClick={() => slidesInputRef.current?.click()}
-                        >
-                          <Upload className="w-4 h-4" strokeWidth={1.75} />
-                          Choose Slides / PDF from Gallery or Computer
-                        </Btn>
+                        {!isStudentUser && !isAdminObserver && (
+                          <Btn
+                            variant="gold"
+                            onClick={() => slidesInputRef.current?.click()}
+                          >
+                            <Upload className="w-4 h-4" strokeWidth={1.75} />
+                            Choose Slides / PDF from Gallery or Computer
+                          </Btn>
+                        )}
                       </div>
                     ) : (
                       <div className="flex-1 min-h-0 flex flex-col overflow-auto rounded-2xl bg-[#2B2926]/60 border border-white/15 p-3">
                         {activeSlide.kind === 'image' && (
                           <div className="flex-1 overflow-auto flex items-center justify-center">
-                            <img
-                              src={activeSlide.url}
-                              alt={activeSlide.name}
-                              style={{ width: `${slideZoom}%`, maxWidth: slideZoom <= 100 ? '100%' : 'none' }}
-                              className="max-h-full object-contain rounded-xl select-none"
-                            />
+                            {activeSlide.url ? (
+                              <img
+                                src={activeSlide.url}
+                                alt={activeSlide.name}
+                                style={{ width: `${slideZoom}%`, maxWidth: slideZoom <= 100 ? '100%' : 'none' }}
+                                className="max-h-full object-contain rounded-xl select-none"
+                              />
+                            ) : (
+                              <div className="text-xs text-[#ECE6D9]/80">Rendering slide preview...</div>
+                            )}
                           </div>
                         )}
-                        {activeSlide.kind === 'pdf' && (
+                        {activeSlide.kind === 'pdf' && activeSlide.url && (
                           <div className="flex-1 flex flex-col gap-2 min-h-[360px]">
                             <iframe
                               title={activeSlide.name}
@@ -1921,20 +2373,22 @@ export const VirtualClassroom: React.FC = () => {
                             <p className="text-xs text-[#ECE6D9]/80 max-w-sm">
                               For instant slide viewing inside the browser stage, select slide images (JPG/PNG) or export your deck as PDF.
                             </p>
-                            <a
-                              href={activeSlide.url}
-                              download={activeSlide.name}
-                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#BC984E] text-white text-xs font-semibold"
-                            >
-                              <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
-                              Download / Open File
-                            </a>
+                            {activeSlide.url && (
+                              <a
+                                href={activeSlide.url}
+                                download={activeSlide.name}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#BC984E] text-white text-xs font-semibold"
+                              >
+                                <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
+                                Download / Open File
+                              </a>
+                            )}
                           </div>
                         )}
                       </div>
                     )}
 
-                    {slideItems.length > 0 && (
+                    {slideItems.length > 0 && !isStudentUser && !isAdminObserver && (
                       <div className="flex justify-center gap-2.5">
                         <Btn
                           size="sm"
@@ -1944,9 +2398,8 @@ export const VirtualClassroom: React.FC = () => {
                           onClick={() => {
                             const nextIdx = Math.max(0, safeSlideIdx - 1);
                             setSlideIdx(nextIdx);
-                            if (!isStudentUser && !isAdminObserver) {
-                              updateClassroomControls(cls.id, { slideIdx: nextIdx });
-                            }
+                            updateClassroomControls(cls.id, { slideIdx: nextIdx });
+                            void syncStageItemToCloud('slides', slideItems[nextIdx], nextIdx, slideItems.length);
                           }}
                         >
                           <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -1959,9 +2412,8 @@ export const VirtualClassroom: React.FC = () => {
                           onClick={() => {
                             const nextIdx = Math.min(slideItems.length - 1, safeSlideIdx + 1);
                             setSlideIdx(nextIdx);
-                            if (!isStudentUser && !isAdminObserver) {
-                              updateClassroomControls(cls.id, { slideIdx: nextIdx });
-                            }
+                            updateClassroomControls(cls.id, { slideIdx: nextIdx });
+                            void syncStageItemToCloud('slides', slideItems[nextIdx], nextIdx, slideItems.length);
                           }}
                         >
                           Next Slide
@@ -1975,7 +2427,13 @@ export const VirtualClassroom: React.FC = () => {
 
               {/* 4. SCREEN SHARING STAGE */}
               {!isStageWhiteboard && !isStageSlides && !isStageKitab && (() => {
-                const remotePresenter =
+                const screenPresenter =
+                  participants.find(
+                    (p) =>
+                      p.uid &&
+                      p.uid !== fbUid &&
+                      Boolean(remoteScreenStreams[p.uid]?.getVideoTracks().length)
+                  ) ||
                   participants.find(
                     (p) =>
                       p.role === 'Teacher' &&
@@ -1989,17 +2447,14 @@ export const VirtualClassroom: React.FC = () => {
                       p.uid &&
                       p.uid !== fbUid &&
                       Boolean(remoteStreams[p.uid]?.getVideoTracks().length)
-                  ) ||
-                  participants.find(
-                    (p) =>
-                      p.uid &&
-                      p.uid !== fbUid &&
-                      Boolean(remoteStreams[p.uid]?.getVideoTracks().length)
                   );
                 const remoteScreenStream =
-                  remotePresenter?.uid && remoteStreams[remotePresenter.uid]?.getVideoTracks().length
-                    ? remoteStreams[remotePresenter.uid]
+                  screenPresenter?.uid
+                    ? remoteScreenStreams[screenPresenter.uid] ||
+                      (isStageScreen ? remoteStreams[screenPresenter.uid] : null) ||
+                      null
                     : null;
+                const remotePresenter = screenPresenter;
                 return (
                   <div className="flex-1 bg-[#33312E] text-[#ECE6D9] flex flex-col items-center justify-center p-6 text-center space-y-4">
                     {screenStream ? (
@@ -2010,7 +2465,7 @@ export const VirtualClassroom: React.FC = () => {
                           className="w-full h-full object-contain"
                         />
                       </div>
-                    ) : isStageScreen && remoteScreenStream ? (
+                    ) : remoteScreenStream ? (
                       <div className="w-full max-w-4xl rounded-2xl overflow-hidden border border-[#C3C6BF]/30 bg-[#272522] relative aspect-video">
                         <StreamVideoTile
                           stream={remoteScreenStream}
@@ -2079,7 +2534,13 @@ export const VirtualClassroom: React.FC = () => {
               <span>Live Cameras</span>
               <span className="tabular-nums">{participants.length}</span>
             </div>
-            {participants.map((p, idx) => renderParticipantTile(p, idx))}
+            {participants.length === 0 ? (
+              <div className="p-4 rounded-xl bg-white border border-dashed border-[#C3C6BF] text-center text-[11px] text-[#66625C]">
+                Waiting for participants to join live...
+              </div>
+            ) : (
+              participants.map((p, idx) => renderParticipantTile(p, idx))
+            )}
           </aside>
         )}
       </div>
@@ -2230,7 +2691,12 @@ export const VirtualClassroom: React.FC = () => {
 
       <Modal open={screenShareOpen} onClose={() => setScreenShareOpen(false)} title="Share Screen Inside Classroom">
         <div className="space-y-3 text-xs">
-          <p className="text-[#66625C] dark:text-[#C3C6BF]">Select what you want to share inside this private academy classroom.</p>
+          <p className="text-[#66625C] dark:text-[#C3C6BF]">
+            Select what you want to share inside this private academy classroom.
+          </p>
+          <div className="p-2.5 rounded-xl bg-[#F5F2EB] dark:bg-[#3D3A36] border border-[#C3C6BF]/70 dark:border-[#524E49] text-[11px] text-[#5C461B] dark:text-[#E7CF9B]">
+            Note: Live screen capture requires a desktop browser (Chrome, Edge, or Firefox) in its own browser tab. Mobile phone browsers do not support screen sharing — use <strong>Kitab Reader</strong> or <strong>Slides</strong> to share PDF/gallery pages on mobile.
+          </div>
           <div className="grid grid-cols-3 gap-3 text-center">
             {['Entire Screen', 'Application Window', 'Browser Tab'].map((src) => (
               <button
@@ -2238,7 +2704,7 @@ export const VirtualClassroom: React.FC = () => {
                 onClick={async () => {
                   setScreenShareOpen(false);
                   if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getDisplayMedia) {
-                    addToast('Screen sharing is not supported in this browser.');
+                    addToast('Screen sharing requires a desktop browser — use Kitab Reader or Slides on mobile.');
                     return;
                   }
                   try {
@@ -2274,7 +2740,7 @@ export const VirtualClassroom: React.FC = () => {
                       (err.name === 'NotAllowedError' || err.name === 'SecurityError');
                     addToast(
                       blocked
-                        ? 'Screen share was cancelled or blocked by browser permissions.'
+                        ? 'Screen share was cancelled or blocked — open app directly in its own desktop browser tab.'
                         : 'Unable to start screen capture right now.'
                     );
                   }
@@ -2305,6 +2771,18 @@ export const VirtualClassroom: React.FC = () => {
                 </option>
               ))}
             </select>
+            <div className="mt-2 space-y-1">
+              <div className="flex justify-between text-[10px] text-[#66625C] dark:text-[#C3C6BF]">
+                <span>Live Mic Input Level</span>
+                <span>{micOn ? `${micLevel}%` : 'Muted'}</span>
+              </div>
+              <div className="h-2 rounded-full bg-[#ECE6D9] dark:bg-[#2F2C29] overflow-hidden">
+                <div
+                  className="h-full bg-brand-600 dark:bg-[#BC984E] transition-all duration-75"
+                  style={{ width: `${micLevel}%` }}
+                />
+              </div>
+            </div>
           </div>
           <div>
             <label className="font-bold block mb-1">Camera</label>
@@ -2321,9 +2799,9 @@ export const VirtualClassroom: React.FC = () => {
               ))}
             </select>
           </div>
-          <div className="p-2.5 rounded-xl bg-[#F5F2EB] dark:bg-[#3D3A36] border border-[#C3C6BF]/70 dark:border-[#524E49] text-[11px] flex items-center justify-between">
+          <div className="p-2.5 rounded-xl bg-[#F5F2EB] dark:bg-[#3D3A36] border border-[#C3C6BF]/70 dark:border-[#524E49] text-[11px] flex flex-wrap items-center justify-between gap-2">
             <span>
-              Mic: <strong>{mediaStatus.micReady ? 'Connected' : mediaStatus.micError || 'Initializing...'}</strong> · Peers Connected: <strong>{mediaStatus.connectedPeerCount}</strong>
+              Mic: <strong>{mediaStatus.micReady ? 'Connected' : mediaStatus.micError || 'Initializing...'}</strong> · Peers: <strong>{mediaStatus.connectedPeerCount}</strong> · Media: <strong className="capitalize">{mediaStatus.iceState}</strong> (LiveKit Cloud)
             </span>
             <button
               type="button"
@@ -2331,6 +2809,7 @@ export const VirtualClassroom: React.FC = () => {
                 setMicRetryToken((n) => n + 1);
                 setAudioUnlockSignal((n) => n + 1);
                 setAudioBlocked(false);
+                unlockRoomAudio();
               }}
               className="text-brand-700 dark:text-[#E7CF9B] font-bold hover:underline"
             >
@@ -2342,6 +2821,7 @@ export const VirtualClassroom: React.FC = () => {
             onClick={() => {
               setAudioUnlockSignal((n) => n + 1);
               setAudioBlocked(false);
+              unlockRoomAudio();
               setDeviceModal(false);
             }}
           >

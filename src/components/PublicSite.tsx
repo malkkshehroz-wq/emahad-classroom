@@ -27,10 +27,9 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { isAdminTierRole } from '../authData';
 import { useApp } from '../context/AppContext';
 import { HERO_BANNER_PRESETS, INITIAL_FAQS } from '../data';
-import { resolveAssetUrl } from '../lib/assetUrl';
+import { compressImageFileForCloud, resolveAssetUrl } from '../lib/assetUrl';
 import { BlogPost, Course, PublicInquiry, Teacher } from '../types';
 import { AuthPortal } from './AuthPortal';
 import { Badge, Btn, Modal } from './UI';
@@ -102,6 +101,7 @@ export const PublicSite: React.FC = () => {
   const [bannerModalOpen, setBannerModalOpen] = useState(false);
   const [customBannerUrl, setCustomBannerUrl] = useState(heroBanner.imageUrl);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const canEditBanner = Boolean(currentUser && (currentUser.role === 'super_admin' || currentUser.role === 'admin'));
 
   // Student Enroll Now Slide-Over Drawer State
   const [enrollForm, setEnrollForm] = useState({
@@ -189,19 +189,19 @@ export const PublicSite: React.FC = () => {
     );
   };
 
-  const handleBannerUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setHeroImgFailed(false);
-        setHeroBanner((prev) => ({ ...prev, imageUrl: reader.result as string }));
-        setCustomBannerUrl(reader.result as string);
-        addToast('Academy homepage banner photograph updated');
-      }
-    };
-    reader.readAsDataURL(file);
+    e.target.value = '';
+    if (!file || !canEditBanner) return;
+    try {
+      const optimizedUrl = await compressImageFileForCloud(file, 680_000, 1600);
+      setHeroImgFailed(false);
+      setHeroBanner((prev) => ({ ...prev, imageUrl: optimizedUrl }));
+      setCustomBannerUrl(optimizedUrl);
+      addToast('Academy homepage banner photograph updated');
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Unable to upload banner image');
+    }
   };
 
   const filteredCourses = useMemo(() => {
@@ -1034,7 +1034,7 @@ export const PublicSite: React.FC = () => {
               </Btn>
             </div>
 
-            {(!currentUser || isAdminTierRole(currentUser.role)) && (
+            {canEditBanner && (
               <div>
                 <button
                   onClick={() => {
@@ -1081,7 +1081,7 @@ export const PublicSite: React.FC = () => {
       </div>
 
       {/* Admin Hero Banner Customizer Modal */}
-      <Modal open={bannerModalOpen} onClose={() => setBannerModalOpen(false)} title="Customize Homepage Banner Photo" maxWidth="max-w-2xl">
+      <Modal open={bannerModalOpen && canEditBanner} onClose={() => setBannerModalOpen(false)} title="Customize Homepage Banner Photo" maxWidth="max-w-2xl">
         <div className="space-y-5 text-xs">
           <div className="rounded-2xl overflow-hidden border border-[#C3C6BF] dark:border-[#4D4A45] h-44 bg-brand-600 relative">
             <img src={resolveAssetUrl(heroBanner.imageUrl)} alt="Banner Preview" className="w-full h-full object-cover" />
@@ -1105,9 +1105,14 @@ export const PublicSite: React.FC = () => {
               <Btn
                 size="sm"
                 onClick={() => {
-                  if (!customBannerUrl.trim()) return;
+                  const trimmed = customBannerUrl.trim();
+                  if (!trimmed) return;
+                  if (trimmed.length > 750000) {
+                    addToast('Image URL is too large for cloud sync. Please upload a file or use a shorter URL.');
+                    return;
+                  }
                   setHeroImgFailed(false);
-                  setHeroBanner((p) => ({ ...p, imageUrl: customBannerUrl.trim() }));
+                  setHeroBanner((p) => ({ ...p, imageUrl: trimmed }));
                   addToast('Custom banner URL applied');
                 }}
               >

@@ -2458,8 +2458,11 @@ export default function App() {
 
     if (pk === 'classroom') {
       if (currentUser.role === 'student') {
-        const myStudent = students.find((s) => s.id === currentUser.profileId) || students[0];
-        const myClasses = classes.filter((cl) => myStudent.courses.includes(cl.courseId));
+        const fbUid = auth.currentUser?.uid || null;
+        const myStudent = students.find(
+          (s) => s.id === currentUser.profileId || (fbUid && s.firebaseUid === fbUid)
+        );
+        const myClasses = myStudent ? classes.filter((cl) => myStudent.courses.includes(cl.courseId)) : [];
         if (myClasses.length === 0) {
           addToast('Please choose and enroll in a course first to unlock your classroom');
           setPortal('student');
@@ -2519,7 +2522,13 @@ export default function App() {
     return list;
   })();
 
-  const activeStudent = currentUser?.role === 'student' ? students.find((s) => s.id === currentUser.profileId) || students[0] : null;
+  const fbMemberUid = auth.currentUser?.uid || null;
+  const activeStudent =
+    currentUser?.role === 'student'
+      ? students.find(
+          (s) => s.id === currentUser.profileId || (fbMemberUid && s.firebaseUid === fbMemberUid)
+        ) || null
+      : null;
   const effectiveEnrolledIds = activeStudent ? activeStudent.courses : enrolledIds;
 
   const toggleEnroll = (cid: string) => {
@@ -2528,15 +2537,6 @@ export default function App() {
       const nextCourses = already ? activeStudent.courses.filter((x) => x !== cid) : [...activeStudent.courses, cid];
       setStudentsSynced((prev) => prev.map((s) => (s.id === activeStudent.id ? { ...s, courses: nextCourses } : s)));
       setEnrolledIds(nextCourses);
-      if (!already) {
-        setClassesSynced((prev) =>
-          prev.map((cl) =>
-            cl.courseId === cid && !cl.students.includes(activeStudent.name)
-              ? { ...cl, students: [...cl.students, activeStudent.name] }
-              : cl
-          )
-        );
-      }
     } else {
       setEnrolledIds((p) => (p.includes(cid) ? p.filter((x) => x !== cid) : [...p, cid]));
     }
@@ -2609,7 +2609,8 @@ export default function App() {
         roomLocked: false,
         allowStudentMics: true,
         bookTitle: matchedBook || upcomingSlot.bookTitle,
-        students: Array.from(new Set([...upcomingSlot.students, ...enrolledStudentNames])),
+        students: [],
+        att: 0,
         liveActivity: matchedBook ? `Live Lecture · ${matchedBook}` : 'Internal Live Classroom',
       };
       setClassesSynced((prev) => prev.map((cl) => (cl.id === upcomingSlot.id ? createdOrActivated : cl)));
@@ -2624,13 +2625,13 @@ export default function App() {
         bookTitle: matchedBook,
         teacherId: teacher.id,
         teacher: teacher.name,
-        students: enrolledStudentNames,
+        students: [],
         type: course.classType || 'Group',
         status: 'Live',
         date: todayDate,
         time: nowTime,
         mins: 60,
-        att: enrolledStudentNames.length,
+        att: 0,
         liveActivity: matchedBook ? `Live Lecture · ${matchedBook}` : 'Internal Live Classroom',
         startedMinsAgo: 0,
         startedAtIso: now.toISOString(),
@@ -2677,15 +2678,19 @@ export default function App() {
       return { ok: true };
     }
 
+    const uidNow = auth.currentUser?.uid || null;
     const joiningAsTeacher = portal === 'teacher' || currentUser?.role === 'teacher';
     if (joiningAsTeacher) {
-      const teacherProfile = teachers.find((t) => t.id === currentUser?.profileId) || teachers.find((t) => t.id === target.teacherId) || teachers[0];
+      const teacherProfile =
+        teachers.find((t) => t.id === currentUser?.profileId || (uidNow && t.firebaseUid === uidNow)) ||
+        teachers.find((t) => t.id === target.teacherId);
       const targetCourse = courses.find((c) => c.id === target.courseId);
       const isAuthorizedTeacher =
         isAdminTierRole(currentUser?.role) ||
-        target.teacherId === teacherProfile.id ||
-        targetCourse?.teacherId === teacherProfile.id ||
-        (targetCourse?.books || []).some((b) => b.teacherId === teacherProfile.id);
+        (teacherProfile &&
+          (target.teacherId === teacherProfile.id ||
+            targetCourse?.teacherId === teacherProfile.id ||
+            (targetCourse?.books || []).some((b) => b.teacherId === teacherProfile.id)));
 
       if (!isAuthorizedTeacher) {
         return { ok: false, error: 'Only an assigned teacher can host this classroom.' };
@@ -2696,7 +2701,12 @@ export default function App() {
       return { ok: true };
     }
 
-    const stu = students.find((s) => s.id === currentUser?.profileId) || students[0];
+    const stu =
+      students.find((s) => s.id === currentUser?.profileId || (uidNow && s.firebaseUid === uidNow)) ||
+      (!currentUser ? students[0] : undefined);
+    if (!stu) {
+      return { ok: false, error: 'Student profile not found. Please sign in again.' };
+    }
     if (!stu.courses.includes(target.courseId) && !isAdminTierRole(currentUser?.role)) {
       return { ok: false, error: 'Access denied: you are not enrolled in this course.' };
     }
@@ -2749,25 +2759,28 @@ export default function App() {
   const leaveLiveClassSession = (sessionId: string) => {
     const dest = classroomReturnPortal || 'student';
     if (dest === 'student' || currentUser?.role === 'student') {
-      const stu = students.find((s) => s.id === currentUser?.profileId) || students[0];
+      const uidNow = auth.currentUser?.uid || null;
+      const stu = students.find((s) => s.id === currentUser?.profileId || (uidNow && s.firebaseUid === uidNow));
       const leaveStamp = formatLocalTimestamp(new Date());
-      setAttendanceRecordsSynced((prev) =>
-        prev.map((rec) => {
-          if (rec.sessionId === sessionId && rec.studentId === stu.id && rec.status === 'In Class') {
-            const joinMs = new Date(rec.joinTime.replace(' ', 'T')).getTime();
-            const secs = Number.isFinite(joinMs) ? Math.max(15, Math.round((Date.now() - joinMs) / 1000)) : 320;
-            return {
-              ...rec,
-              leaveTime: leaveStamp,
-              durationSeconds: secs,
-              durationLabel: formatDurationLabel(secs),
-              status: 'Completed',
-            };
-          }
-          return rec;
-        })
-      );
-      addToast('Left classroom — leave time and attendance duration recorded.');
+      if (stu) {
+        setAttendanceRecordsSynced((prev) =>
+          prev.map((rec) => {
+            if (rec.sessionId === sessionId && rec.studentId === stu.id && rec.status === 'In Class') {
+              const joinMs = new Date(rec.joinTime.replace(' ', 'T')).getTime();
+              const secs = Number.isFinite(joinMs) ? Math.max(15, Math.round((Date.now() - joinMs) / 1000)) : 320;
+              return {
+                ...rec,
+                leaveTime: leaveStamp,
+                durationSeconds: secs,
+                durationLabel: formatDurationLabel(secs),
+                status: 'Completed',
+              };
+            }
+            return rec;
+          })
+        );
+        addToast('Left classroom — leave time and attendance duration recorded.');
+      }
     }
     setClassroomReturnPortal('student');
     setPortal(dest);
@@ -2822,7 +2835,9 @@ export default function App() {
       >
     >
   ) => {
-    setClasses((prev) => prev.map((cl) => (cl.id === sessionId ? { ...cl, ...patch } : cl)));
+    const next = classesRef.current.map((cl) => (cl.id === sessionId ? { ...cl, ...patch } : cl));
+    classesRef.current = next;
+    setClasses(next);
     if (isCloudAdminActive() || isCloudMemberActive()) {
       void updateLiveClassFieldsInFirestore(sessionId, patch);
     }

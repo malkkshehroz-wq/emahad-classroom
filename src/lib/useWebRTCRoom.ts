@@ -1,28 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
-import { RoomParticipant, RoomSignal, Teacher, UserRole } from '../types';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  deleteWebRTCSignal,
+  ConnectionState,
+  LocalAudioTrack,
+  LocalVideoTrack,
+  Room,
+  RoomEvent,
+  Track,
+  VideoPresets,
+  createLocalAudioTrack,
+  createLocalVideoTrack,
+} from 'livekit-client';
+import { RoomParticipant, Teacher, UserRole } from '../types';
+import { auth } from './firebase';
+import {
   joinRoomPresence,
   leaveRoomPresence,
-  sendWebRTCSignal,
-  subscribeIncomingWebRTCSignals,
   subscribeRoomParticipants,
   updateRoomParticipantSelf,
 } from './firebaseClassroomSync';
-
-const ICE_CONFIG: RTCConfiguration = {
-  iceServers: [
-    {
-      urls: [
-        'stun:stun.l.google.com:19302',
-        'stun:stun1.l.google.com:19302',
-        'stun:stun2.l.google.com:19302',
-        'stun:stun3.l.google.com:19302',
-        'stun:stun4.l.google.com:19302',
-      ],
-    },
-  ],
-};
 
 export interface UseWebRTCRoomOptions {
   classId: string;
@@ -47,31 +42,18 @@ export interface WebRTCMediaStatus {
   micError: string | null;
   camError: string | null;
   connectedPeerCount: number;
-}
-
-interface PeerEntry {
-  pc: RTCPeerConnection;
-  pendingIce: RTCIceCandidateInit[];
-  remoteStream: MediaStream;
-  makingOffer: boolean;
-  ignoreOffer: boolean;
-  isSettingRemoteAnswerPending: boolean;
-  offerSent: boolean;
-  fallbackTimer?: number;
-  restartAttempted?: boolean;
+  iceState: 'waiting' | 'connecting' | 'connected' | 'failed';
+  hasTurn: boolean;
+  transport: 'livekit' | 'unavailable';
+  connectionError: string | null;
+  audioPlaybackBlocked: boolean;
 }
 
 export type TeacherUidLookup = Pick<Teacher, 'id' | 'firebaseUid'>[];
 
-function extractSignalTimestamp(signalId: string): number | null {
-  const parts = signalId.split('-');
-  if (parts.length >= 2) {
-    const num = Number(parts[1]);
-    if (Number.isFinite(num) && num > 1_000_000_000_000) {
-      return num;
-    }
-  }
-  return null;
+interface CachedStreamEntry {
+  sig: string;
+  stream: MediaStream;
 }
 
 export function useWebRTCRoom({
@@ -93,26 +75,36 @@ export function useWebRTCRoom({
 }: UseWebRTCRoomOptions) {
   const [roomParticipants, setRoomParticipants] = useState<RoomParticipant[]>([]);
   const [localCamStream, setLocalCamStream] = useState<MediaStream | null>(null);
+  const [localAudioStream, setLocalAudioStream] = useState<MediaStream | null>(null);
   const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
+  const [remoteScreenStreams, setRemoteScreenStreams] = useState<Record<string, MediaStream>>({});
   const [mediaStatus, setMediaStatus] = useState<WebRTCMediaStatus>({
     micReady: false,
     micError: null,
     camError: null,
     connectedPeerCount: 0,
+    iceState: 'waiting',
+    hasTurn: true,
+    transport: 'livekit',
+    connectionError: null,
+    audioPlaybackBlocked: false,
   });
 
-  const localAudioStreamRef = useRef<MediaStream | null>(null);
-  const localCamStreamRef = useRef<MediaStream | null>(null);
+  const roomRef = useRef<Room | null>(null);
+  const roomConnectedRef = useRef(false);
+  const localAudioTrackRef = useRef<LocalAudioTrack | null>(null);
+  const localCamTrackRef = useRef<LocalVideoTrack | null>(null);
+  const localScreenTrackRef = useRef<LocalVideoTrack | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(screenStream);
+  const remoteMediaCacheRef = useRef<Map<string, CachedStreamEntry>>(new Map());
+  const remoteScreenCacheRef = useRef<Map<string, CachedStreamEntry>>(new Map());
+
   const micOnRef = useRef(micOn);
   const camOnRef = useRef(camOn);
   const audioOnlyRef = useRef(audioOnly);
   const handRaisedRef = useRef(handRaised);
   const onForcedMuteRef = useRef(onForcedMute);
   const lastCloudMicRef = useRef<boolean | null>(null);
-  const peersRef = useRef<Map<string, PeerEntry>>(new Map());
-  const signalChainsRef = useRef<Map<string, Promise<void>>>(new Map());
-  const processedSignalsRef = useRef<Set<string>>(new Set());
 
   screenStreamRef.current = screenStream;
   micOnRef.current = micOn;
@@ -121,85 +113,198 @@ export function useWebRTCRoom({
   handRaisedRef.current = handRaised;
   onForcedMuteRef.current = onForcedMute;
 
-  const getActiveAudioTrack = (): MediaStreamTrack | null => {
-    const tr = localAudioStreamRef.current?.getAudioTracks()[0] || null;
-    if (tr && tr.readyState === 'live') {
-      tr.enabled = Boolean(micOnRef.current && !isObserver);
-      return tr;
+  const syncRemoteSnapshot = useCallback(() => {
+    const room = roomRef.current;
+    if (!room) {
+      setRemoteStreams({});
+      setRemoteScreenStreams({});
+      setMediaStatus((prev) =>
+        prev.connectedPeerCount === 0
+          ? prev
+          : { ...prev, connectedPeerCount: 0 }
+      );
+      return;
     }
-    return null;
-  };
 
-  const getActiveVideoTrack = (): MediaStreamTrack | null => {
-    const screenTrack = screenStreamRef.current?.getVideoTracks()[0] || null;
-    if (screenTrack && screenTrack.readyState === 'live') {
-      screenTrack.enabled = true;
-      return screenTrack;
-    }
-    const camTrack = localCamStreamRef.current?.getVideoTracks()[0] || null;
-    if (camTrack && camTrack.readyState === 'live') {
-      const shouldSend = Boolean(camOnRef.current && !audioOnlyRef.current && !isObserver);
-      camTrack.enabled = shouldSend;
-      return shouldSend ? camTrack : null;
-    }
-    return null;
-  };
+    const nextMedia: Record<string, MediaStream> = {};
+    const nextScreens: Record<string, MediaStream> = {};
+    const seenMediaIds = new Set<string>();
+    const seenScreenIds = new Set<string>();
+    let remoteCount = 0;
 
-  const applyLocalTracksToPeer = async (pc: RTCPeerConnection) => {
-    const audioTrack = getActiveAudioTrack();
-    const videoTrack = getActiveVideoTrack();
-    const transceivers = pc.getTransceivers();
-    for (const tx of transceivers) {
-      const kind = tx.receiver.track?.kind || tx.sender.track?.kind;
-      if (kind === 'audio' || kind === 'video') {
-        if (tx.direction !== 'sendrecv') {
-          try {
-            tx.direction = 'sendrecv';
-          } catch {
-            // Ignore if transceiver closed
-          }
+    room.remoteParticipants.forEach((rp) => {
+      remoteCount += 1;
+      const peerId = rp.identity;
+      const regularTracks: MediaStreamTrack[] = [];
+      let screenTrack: MediaStreamTrack | null = null;
+
+      rp.trackPublications.forEach((pub) => {
+        const lkTrack = pub.track;
+        if (!pub.isSubscribed || !lkTrack) return;
+        const rawTrack = lkTrack.mediaStreamTrack;
+        if (!rawTrack || rawTrack.readyState === 'ended') return;
+
+        if (pub.source === Track.Source.ScreenShare && rawTrack.kind === 'video') {
+          screenTrack = rawTrack;
+        } else {
+          regularTracks.push(rawTrack);
         }
-        const desiredTrack = kind === 'audio' ? audioTrack : videoTrack;
-        if (tx.sender.track !== desiredTrack) {
-          await tx.sender.replaceTrack(desiredTrack).catch(() => undefined);
+      });
+
+      if (regularTracks.length > 0) {
+        seenMediaIds.add(peerId);
+        const sig = regularTracks
+          .map((t) => `${t.kind}:${t.id}:${t.readyState}`)
+          .sort()
+          .join('|');
+        const cached = remoteMediaCacheRef.current.get(peerId);
+        if (cached && cached.sig === sig) {
+          nextMedia[peerId] = cached.stream;
+        } else {
+          const fresh = new MediaStream(regularTracks);
+          remoteMediaCacheRef.current.set(peerId, { sig, stream: fresh });
+          nextMedia[peerId] = fresh;
         }
       }
-    }
-  };
 
-  const syncTracksToAllPeers = () => {
-    peersRef.current.forEach((entry) => {
-      void applyLocalTracksToPeer(entry.pc);
+      if (screenTrack) {
+        const st = screenTrack as MediaStreamTrack;
+        seenScreenIds.add(peerId);
+        const sig = `${st.id}:${st.readyState}`;
+        const cached = remoteScreenCacheRef.current.get(peerId);
+        if (cached && cached.sig === sig) {
+          nextScreens[peerId] = cached.stream;
+        } else {
+          const fresh = new MediaStream([st]);
+          remoteScreenCacheRef.current.set(peerId, { sig, stream: fresh });
+          nextScreens[peerId] = fresh;
+        }
+      }
     });
-  };
 
-  const publishRemoteStreamsSnapshot = () => {
-    const next: Record<string, MediaStream> = {};
-    let connected = 0;
-    peersRef.current.forEach((entry, uid) => {
+    Array.from(remoteMediaCacheRef.current.keys()).forEach((k) => {
+      if (!seenMediaIds.has(k)) remoteMediaCacheRef.current.delete(k);
+    });
+    Array.from(remoteScreenCacheRef.current.keys()).forEach((k) => {
+      if (!seenScreenIds.has(k)) remoteScreenCacheRef.current.delete(k);
+    });
+
+    setRemoteStreams((prev) => {
+      const prevKeys = Object.keys(prev);
+      const nextKeys = Object.keys(nextMedia);
       if (
-        entry.pc.connectionState === 'connected' ||
-        entry.pc.iceConnectionState === 'connected' ||
-        entry.pc.iceConnectionState === 'completed'
+        prevKeys.length === nextKeys.length &&
+        nextKeys.every((k) => prev[k] === nextMedia[k])
       ) {
-        connected += 1;
+        return prev;
       }
-      const liveTracks = entry.remoteStream
-        .getTracks()
-        .filter((tr) => tr.readyState !== 'ended');
-      if (liveTracks.length > 0) {
-        next[uid] = new MediaStream(liveTracks);
-      }
+      return nextMedia;
     });
-    setRemoteStreams(next);
-    setMediaStatus((prev) =>
-      prev.connectedPeerCount === connected
-        ? prev
-        : { ...prev, connectedPeerCount: connected }
-    );
-  };
 
-  // Acquire local microphone stream once per active non-observer session (or device retry)
+    setRemoteScreenStreams((prev) => {
+      const prevKeys = Object.keys(prev);
+      const nextKeys = Object.keys(nextScreens);
+      if (
+        prevKeys.length === nextKeys.length &&
+        nextKeys.every((k) => prev[k] === nextScreens[k])
+      ) {
+        return prev;
+      }
+      return nextScreens;
+    });
+
+    setMediaStatus((prev) =>
+      prev.connectedPeerCount === remoteCount
+        ? prev
+        : { ...prev, connectedPeerCount: remoteCount }
+    );
+  }, []);
+
+  const syncLocalPublicationsToRoom = useCallback(async () => {
+    const room = roomRef.current;
+    if (!room || !roomConnectedRef.current || isObserver) return;
+
+    const audioTrack = localAudioTrackRef.current;
+    if (audioTrack) {
+      const existingAudio = room.localParticipant.getTrackPublication(Track.Source.Microphone);
+      if (!existingAudio || existingAudio.track !== audioTrack) {
+        if (existingAudio?.track) {
+          await room.localParticipant.unpublishTrack(existingAudio.track, false).catch(() => undefined);
+        }
+        await room.localParticipant
+          .publishTrack(audioTrack, { source: Track.Source.Microphone })
+          .catch(() => undefined);
+      }
+      if (micOnRef.current) {
+        await audioTrack.unmute().catch(() => undefined);
+      } else {
+        await audioTrack.mute().catch(() => undefined);
+      }
+    }
+
+    const camTrack = localCamTrackRef.current;
+    const existingCam = room.localParticipant.getTrackPublication(Track.Source.Camera);
+    if (camTrack && camOnRef.current && !audioOnlyRef.current) {
+      if (!existingCam || existingCam.track !== camTrack) {
+        if (existingCam?.track) {
+          await room.localParticipant.unpublishTrack(existingCam.track, false).catch(() => undefined);
+        }
+        await room.localParticipant
+          .publishTrack(camTrack, {
+            source: Track.Source.Camera,
+            simulcast: true,
+          })
+          .catch(() => undefined);
+      }
+    } else if (existingCam?.track) {
+      await room.localParticipant.unpublishTrack(existingCam.track, false).catch(() => undefined);
+    }
+
+    const rawScreenTrack = screenStreamRef.current?.getVideoTracks()[0] || null;
+    const existingScreen = room.localParticipant.getTrackPublication(Track.Source.ScreenShare);
+    if (rawScreenTrack && rawScreenTrack.readyState === 'live') {
+      const currentWrapped = localScreenTrackRef.current;
+      if (!currentWrapped || currentWrapped.mediaStreamTrack !== rawScreenTrack) {
+        if (existingScreen?.track) {
+          await room.localParticipant.unpublishTrack(existingScreen.track, false).catch(() => undefined);
+        }
+        if (currentWrapped) {
+          currentWrapped.detach();
+        }
+        const wrapped = new LocalVideoTrack(rawScreenTrack, undefined, true);
+        localScreenTrackRef.current = wrapped;
+        await room.localParticipant
+          .publishTrack(wrapped, {
+            source: Track.Source.ScreenShare,
+            simulcast: false,
+          })
+          .catch(() => undefined);
+      }
+    } else {
+      if (existingScreen?.track) {
+        await room.localParticipant.unpublishTrack(existingScreen.track, false).catch(() => undefined);
+      }
+      if (localScreenTrackRef.current) {
+        localScreenTrackRef.current.detach();
+        localScreenTrackRef.current = null;
+      }
+    }
+  }, [isObserver]);
+
+  const unlockRoomAudio = useCallback(() => {
+    const room = roomRef.current;
+    if (!room) return;
+    void room
+      .startAudio()
+      .then(() => {
+        setMediaStatus((prev) =>
+          prev.audioPlaybackBlocked ? { ...prev, audioPlaybackBlocked: false } : prev
+        );
+      })
+      .catch(() => undefined);
+  }, []);
+
+  // Acquire local microphone track via LiveKit helper
   useEffect(() => {
     if (
       !enabled ||
@@ -207,8 +312,16 @@ export function useWebRTCRoom({
       typeof navigator === 'undefined' ||
       !navigator.mediaDevices?.getUserMedia
     ) {
-      localAudioStreamRef.current?.getTracks().forEach((t) => t.stop());
-      localAudioStreamRef.current = null;
+      const existing = localAudioTrackRef.current;
+      if (existing) {
+        const room = roomRef.current;
+        if (room && roomConnectedRef.current) {
+          void room.localParticipant.unpublishTrack(existing, false).catch(() => undefined);
+        }
+        existing.stop();
+        localAudioTrackRef.current = null;
+      }
+      setLocalAudioStream(null);
       setMediaStatus((prev) => ({
         ...prev,
         micReady: false,
@@ -218,44 +331,37 @@ export function useWebRTCRoom({
     }
 
     let cancelled = false;
-    let acquired: MediaStream | null = null;
+    let createdTrack: LocalAudioTrack | null = null;
 
     const acquireMic = async () => {
-      const preferredConstraints: MediaStreamConstraints = {
-        audio: audioDeviceId
-          ? {
-              deviceId: { exact: audioDeviceId },
-              echoCancellation: true,
-              noiseSuppression: true,
-              autoGainControl: true,
-            }
-          : {
-              echoCancellation: true,
-              noiseSuppression: true,
-              autoGainControl: true,
-            },
-        video: false,
-      };
       try {
-        return await navigator.mediaDevices.getUserMedia(preferredConstraints);
+        return await createLocalAudioTrack({
+          ...(audioDeviceId ? { deviceId: audioDeviceId } : {}),
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        });
       } catch {
-        return await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        return await createLocalAudioTrack({
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        });
       }
     };
 
     void acquireMic()
-      .then((stream) => {
+      .then(async (track) => {
         if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
+          track.stop();
           return;
         }
-        acquired = stream;
-        stream.getAudioTracks().forEach((t) => {
-          t.enabled = Boolean(micOnRef.current && !isObserver);
-        });
-        localAudioStreamRef.current = stream;
+        createdTrack = track;
+        track.mediaStreamTrack.enabled = Boolean(micOnRef.current && !isObserver);
+        localAudioTrackRef.current = track;
+        setLocalAudioStream(new MediaStream([track.mediaStreamTrack]));
         setMediaStatus((prev) => ({ ...prev, micReady: true, micError: null }));
-        syncTracksToAllPeers();
+        await syncLocalPublicationsToRoom();
       })
       .catch((err) => {
         if (cancelled) return;
@@ -268,14 +374,21 @@ export function useWebRTCRoom({
 
     return () => {
       cancelled = true;
-      acquired?.getTracks().forEach((t) => t.stop());
-      if (localAudioStreamRef.current === acquired) {
-        localAudioStreamRef.current = null;
+      if (createdTrack) {
+        const room = roomRef.current;
+        if (room && roomConnectedRef.current) {
+          void room.localParticipant.unpublishTrack(createdTrack, false).catch(() => undefined);
+        }
+        createdTrack.stop();
+        if (localAudioTrackRef.current === createdTrack) {
+          localAudioTrackRef.current = null;
+          setLocalAudioStream(null);
+        }
       }
     };
-  }, [enabled, isObserver, classId, audioDeviceId, micRetryToken]);
+  }, [enabled, isObserver, classId, audioDeviceId, micRetryToken, syncLocalPublicationsToRoom]);
 
-  // Acquire / release local camera stream based on camOn & audioOnly
+  // Acquire / release local camera track based on camOn & audioOnly
   useEffect(() => {
     if (
       !enabled ||
@@ -285,46 +398,48 @@ export function useWebRTCRoom({
       typeof navigator === 'undefined' ||
       !navigator.mediaDevices?.getUserMedia
     ) {
-      localCamStreamRef.current?.getTracks().forEach((t) => t.stop());
-      localCamStreamRef.current = null;
+      const existing = localCamTrackRef.current;
+      if (existing) {
+        const room = roomRef.current;
+        if (room && roomConnectedRef.current) {
+          void room.localParticipant.unpublishTrack(existing, false).catch(() => undefined);
+        }
+        existing.stop();
+        localCamTrackRef.current = null;
+      }
       setLocalCamStream(null);
       setMediaStatus((prev) => ({ ...prev, camError: null }));
-      syncTracksToAllPeers();
+      void syncLocalPublicationsToRoom();
       return;
     }
 
     let cancelled = false;
-    let acquired: MediaStream | null = null;
+    let createdTrack: LocalVideoTrack | null = null;
 
     const acquireCam = async () => {
-      const preferred: MediaStreamConstraints = {
-        video: videoDeviceId
-          ? {
-              deviceId: { exact: videoDeviceId },
-              width: { ideal: 640 },
-              height: { ideal: 360 },
-            }
-          : { width: { ideal: 640 }, height: { ideal: 360 } },
-        audio: false,
-      };
       try {
-        return await navigator.mediaDevices.getUserMedia(preferred);
+        return await createLocalVideoTrack({
+          ...(videoDeviceId ? { deviceId: videoDeviceId } : {}),
+          resolution: VideoPresets.h360.resolution,
+        });
       } catch {
-        return await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        return await createLocalVideoTrack({
+          resolution: VideoPresets.h360.resolution,
+        });
       }
     };
 
     void acquireCam()
-      .then((stream) => {
+      .then(async (track) => {
         if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
+          track.stop();
           return;
         }
-        acquired = stream;
-        localCamStreamRef.current = stream;
-        setLocalCamStream(stream);
+        createdTrack = track;
+        localCamTrackRef.current = track;
+        setLocalCamStream(new MediaStream([track.mediaStreamTrack]));
         setMediaStatus((prev) => ({ ...prev, camError: null }));
-        syncTracksToAllPeers();
+        await syncLocalPublicationsToRoom();
       })
       .catch((err) => {
         if (cancelled) return;
@@ -337,306 +452,240 @@ export function useWebRTCRoom({
 
     return () => {
       cancelled = true;
-      acquired?.getTracks().forEach((t) => t.stop());
-      if (localCamStreamRef.current === acquired) {
-        localCamStreamRef.current = null;
-        setLocalCamStream(null);
-        syncTracksToAllPeers();
+      if (createdTrack) {
+        const room = roomRef.current;
+        if (room && roomConnectedRef.current) {
+          void room.localParticipant.unpublishTrack(createdTrack, false).catch(() => undefined);
+        }
+        createdTrack.stop();
+        if (localCamTrackRef.current === createdTrack) {
+          localCamTrackRef.current = null;
+          setLocalCamStream(null);
+        }
       }
     };
-  }, [enabled, camOn, audioOnly, isObserver, videoDeviceId]);
+  }, [enabled, camOn, audioOnly, isObserver, videoDeviceId, syncLocalPublicationsToRoom]);
 
-  // Toggle audio mute immediately & push camera / screen share swaps to all peers
+  // Instant mic mute/unmute & screen share publish/unpublish
   useEffect(() => {
-    localAudioStreamRef.current?.getAudioTracks().forEach((t) => {
-      t.enabled = Boolean(micOn && !isObserver);
-    });
-    syncTracksToAllPeers();
-  }, [micOn, camOn, audioOnly, screenStream, isObserver]);
+    const audioTrack = localAudioTrackRef.current;
+    if (audioTrack) {
+      const shouldEnable = Boolean(micOn && !isObserver);
+      audioTrack.mediaStreamTrack.enabled = shouldEnable;
+      if (roomConnectedRef.current) {
+        if (shouldEnable) {
+          void audioTrack.unmute().catch(() => undefined);
+        } else {
+          void audioTrack.mute().catch(() => undefined);
+        }
+      }
+    }
+    void syncLocalPublicationsToRoom();
+  }, [micOn, camOn, audioOnly, screenStream, isObserver, syncLocalPublicationsToRoom]);
 
-  // Join room presence, handle Perfect Negotiation WebRTC mesh & Firestore signaling
+  // Connect to LiveKit Cloud room + Firestore classroom presence
   useEffect(() => {
     if (!enabled || !myUid || !classId) {
       setRoomParticipants([]);
       setRemoteStreams({});
-      setMediaStatus((prev) => ({ ...prev, connectedPeerCount: 0 }));
+      setRemoteScreenStreams({});
+      setMediaStatus((prev) => ({
+        ...prev,
+        connectedPeerCount: 0,
+        iceState: 'waiting',
+        connectionError: null,
+      }));
       return;
     }
 
     let cancelled = false;
+    let unsubParticipants: (() => void) | null = null;
     lastCloudMicRef.current = null;
-    processedSignalsRef.current.clear();
-    signalChainsRef.current.clear();
 
-    const enqueuePeerTask = (remoteUid: string, task: () => Promise<void>) => {
-      const prev = signalChainsRef.current.get(remoteUid) || Promise.resolve();
-      const next = prev.then(task, task).catch(() => undefined);
-      signalChainsRef.current.set(remoteUid, next);
-      return next;
+    const room = new Room({
+      adaptiveStream: true,
+      dynacast: true,
+      publishDefaults: {
+        videoSimulcastLayers: [VideoPresets.h180, VideoPresets.h360],
+      },
+    });
+    roomRef.current = room;
+    roomConnectedRef.current = false;
+
+    const mapConnectionState = (state: ConnectionState): WebRTCMediaStatus['iceState'] => {
+      if (state === ConnectionState.Connected) return 'connected';
+      if (
+        state === ConnectionState.Connecting ||
+        state === ConnectionState.Reconnecting ||
+        state === ConnectionState.SignalReconnecting
+      ) {
+        return 'connecting';
+      }
+      return 'waiting';
     };
 
-    const createPeer = (remoteUid: string, addInitialTransceivers: boolean): PeerEntry => {
-      const existing = peersRef.current.get(remoteUid);
-      if (existing) return existing;
-
-      const pc = new RTCPeerConnection(ICE_CONFIG);
-      const remoteStream = new MediaStream();
-      const entry: PeerEntry = {
-        pc,
-        pendingIce: [],
-        remoteStream,
-        makingOffer: false,
-        ignoreOffer: false,
-        isSettingRemoteAnswerPending: false,
-        offerSent: false,
-      };
-      peersRef.current.set(remoteUid, entry);
-
-      if (addInitialTransceivers) {
-        const audioTx = pc.addTransceiver('audio', { direction: 'sendrecv' });
-        const videoTx = pc.addTransceiver('video', { direction: 'sendrecv' });
-        const audioTrack = getActiveAudioTrack();
-        const videoTrack = getActiveVideoTrack();
-        if (audioTrack) void audioTx.sender.replaceTrack(audioTrack).catch(() => undefined);
-        if (videoTrack) void videoTx.sender.replaceTrack(videoTrack).catch(() => undefined);
-      }
-
-      pc.ontrack = (ev) => {
-        if (!ev.track) return;
-        // Replace older ended or same-kind track cleanly so audio/screen swap triggers fresh stream
-        remoteStream
-          .getTracks()
-          .filter((t) => t.kind === ev.track.kind && t.id !== ev.track.id)
-          .forEach((oldTrack) => remoteStream.removeTrack(oldTrack));
-        if (!remoteStream.getTracks().some((t) => t.id === ev.track.id)) {
-          remoteStream.addTrack(ev.track);
-        }
-        ev.track.onunmute = () => {
-          if (!cancelled) publishRemoteStreamsSnapshot();
-        };
-        ev.track.onended = () => {
-          if (!cancelled) publishRemoteStreamsSnapshot();
-        };
-        publishRemoteStreamsSnapshot();
-      };
-
-      pc.onicecandidate = (ev) => {
-        if (ev.candidate && !cancelled) {
-          void sendWebRTCSignal(classId, {
-            toUid: remoteUid,
-            type: 'ice',
-            payload: JSON.stringify(ev.candidate.toJSON()),
-          });
-        }
-      };
-
-      pc.onconnectionstatechange = () => {
+    room
+      .on(RoomEvent.ConnectionStateChanged, (state) => {
         if (cancelled) return;
-        publishRemoteStreamsSnapshot();
-        if (pc.connectionState === 'failed' && !entry.restartAttempted) {
-          entry.restartAttempted = true;
-          void enqueuePeerTask(remoteUid, async () => {
-            if (cancelled || peersRef.current.get(remoteUid) !== entry) return;
-            await sendOfferToPeer(remoteUid, true);
-          });
+        roomConnectedRef.current = state === ConnectionState.Connected;
+        setMediaStatus((prev) => ({
+          ...prev,
+          iceState: mapConnectionState(state),
+        }));
+        if (state === ConnectionState.Connected) {
+          void syncLocalPublicationsToRoom();
+          syncRemoteSnapshot();
         }
-      };
+      })
+      .on(RoomEvent.ParticipantConnected, () => {
+        if (!cancelled) syncRemoteSnapshot();
+      })
+      .on(RoomEvent.ParticipantDisconnected, () => {
+        if (!cancelled) syncRemoteSnapshot();
+      })
+      .on(RoomEvent.TrackSubscribed, () => {
+        if (!cancelled) syncRemoteSnapshot();
+      })
+      .on(RoomEvent.TrackUnsubscribed, () => {
+        if (!cancelled) syncRemoteSnapshot();
+      })
+      .on(RoomEvent.TrackMuted, () => {
+        if (!cancelled) syncRemoteSnapshot();
+      })
+      .on(RoomEvent.TrackUnmuted, () => {
+        if (!cancelled) syncRemoteSnapshot();
+      })
+      .on(RoomEvent.AudioPlaybackStatusChanged, () => {
+        if (cancelled) return;
+        setMediaStatus((prev) => ({
+          ...prev,
+          audioPlaybackBlocked: !room.canPlaybackAudio,
+        }));
+      })
+      .on(RoomEvent.Disconnected, () => {
+        if (cancelled) return;
+        roomConnectedRef.current = false;
+        syncRemoteSnapshot();
+      });
 
-      pc.oniceconnectionstatechange = () => {
-        if (!cancelled) publishRemoteStreamsSnapshot();
-      };
+    void (async () => {
+      setMediaStatus((prev) => ({
+        ...prev,
+        iceState: 'connecting',
+        connectionError: null,
+      }));
 
-      return entry;
-    };
-
-    const removePeer = (remoteUid: string) => {
-      const entry = peersRef.current.get(remoteUid);
-      if (!entry) return;
-      if (entry.fallbackTimer) {
-        window.clearTimeout(entry.fallbackTimer);
-      }
-      entry.pc.onicecandidate = null;
-      entry.pc.ontrack = null;
-      entry.pc.onconnectionstatechange = null;
-      entry.pc.oniceconnectionstatechange = null;
-      entry.pc.close();
-      peersRef.current.delete(remoteUid);
-      signalChainsRef.current.delete(remoteUid);
-      publishRemoteStreamsSnapshot();
-    };
-
-    const sendOfferToPeer = async (remoteUid: string, iceRestart = false) => {
+      await joinRoomPresence(classId, {
+        name: myName,
+        role: myRole,
+        mic: isObserver ? false : micOnRef.current,
+        cam: isObserver ? false : camOnRef.current,
+        audioOnly: audioOnlyRef.current,
+        hand: handRaisedRef.current,
+      });
       if (cancelled) return;
-      const entry = peersRef.current.get(remoteUid) || createPeer(remoteUid, true);
-      const { pc } = entry;
-      if (pc.getTransceivers().length === 0) {
-        pc.addTransceiver('audio', { direction: 'sendrecv' });
-        pc.addTransceiver('video', { direction: 'sendrecv' });
-      }
-      if (!iceRestart && pc.signalingState !== 'stable') return;
-      entry.makingOffer = true;
-      entry.offerSent = true;
+
+      unsubParticipants = subscribeRoomParticipants(classId, (list) => {
+        if (cancelled) return;
+        setRoomParticipants(list);
+
+        const meRow = list.find((p) => p.uid === myUid);
+        if (meRow && !isObserver) {
+          if (
+            lastCloudMicRef.current === true &&
+            meRow.mic === false &&
+            micOnRef.current === true
+          ) {
+            onForcedMuteRef.current?.();
+          }
+          lastCloudMicRef.current = meRow.mic;
+        }
+      });
+
+      const currentUser = auth.currentUser;
+      if (!currentUser) return;
+
       try {
-        await applyLocalTracksToPeer(pc);
-        const offer = await pc.createOffer(iceRestart ? { iceRestart: true } : undefined);
-        if (cancelled || (pc.signalingState !== 'stable' && !iceRestart)) return;
-        await pc.setLocalDescription(offer);
-        await sendWebRTCSignal(classId, {
-          toUid: remoteUid,
-          type: 'offer',
-          payload: JSON.stringify(pc.localDescription),
+        const idToken = await currentUser.getIdToken();
+        if (cancelled) return;
+        const resp = await fetch('/api/livekit/token', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            classId,
+            participantName: myName,
+            isObserver,
+          }),
         });
-      } catch {
-        entry.offerSent = false;
-      } finally {
-        entry.makingOffer = false;
-      }
-    };
-
-    const handleSignal = async (sig: RoomSignal) => {
-      if (cancelled || processedSignalsRef.current.has(sig.id)) return;
-      processedSignalsRef.current.add(sig.id);
-      void deleteWebRTCSignal(classId, sig.id);
-
-      // Ignore stale signals left in Firestore from closed tabs (> 90s old)
-      const sigTs = extractSignalTimestamp(sig.id);
-      if (sigTs !== null && Date.now() - sigTs > 90_000) {
-        return;
-      }
-
-      const remoteUid = sig.fromUid;
-      if (!remoteUid || remoteUid === myUid) return;
-
-      const polite = myUid > remoteUid;
-      const entry = peersRef.current.get(remoteUid) || createPeer(remoteUid, false);
-      const { pc } = entry;
-
-      if (entry.fallbackTimer) {
-        window.clearTimeout(entry.fallbackTimer);
-        entry.fallbackTimer = undefined;
-      }
-
-      try {
-        if (sig.type === 'offer') {
-          const readyForOffer =
-            !entry.makingOffer &&
-            (pc.signalingState === 'stable' || entry.isSettingRemoteAnswerPending);
-          const offerCollision = !readyForOffer;
-          entry.ignoreOffer = !polite && offerCollision;
-          if (entry.ignoreOffer) {
-            return;
-          }
-
-          const desc = JSON.parse(sig.payload) as RTCSessionDescriptionInit;
-          if (pc.signalingState !== 'stable') {
-            await pc.setLocalDescription({ type: 'rollback' }).catch(() => undefined);
-          }
-          await pc.setRemoteDescription(new RTCSessionDescription(desc));
-          await applyLocalTracksToPeer(pc);
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
-          entry.offerSent = true;
-          await sendWebRTCSignal(classId, {
-            toUid: remoteUid,
-            type: 'answer',
-            payload: JSON.stringify(pc.localDescription),
-          });
-          while (entry.pendingIce.length > 0) {
-            const cand = entry.pendingIce.shift();
-            if (cand) await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => undefined);
-          }
-        } else if (sig.type === 'answer') {
-          if (pc.signalingState === 'have-local-offer') {
-            const desc = JSON.parse(sig.payload) as RTCSessionDescriptionInit;
-            entry.isSettingRemoteAnswerPending = true;
-            try {
-              await pc.setRemoteDescription(new RTCSessionDescription(desc));
-            } finally {
-              entry.isSettingRemoteAnswerPending = false;
-            }
-            while (entry.pendingIce.length > 0) {
-              const cand = entry.pendingIce.shift();
-              if (cand) await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => undefined);
-            }
-          }
-        } else if (sig.type === 'ice') {
-          if (entry.ignoreOffer) return;
-          const cand = JSON.parse(sig.payload) as RTCIceCandidateInit;
-          if (pc.remoteDescription) {
-            await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => undefined);
-          } else {
-            entry.pendingIce.push(cand);
-          }
+        if (!resp.ok) {
+          const errBody = (await resp.json().catch(() => ({}))) as { error?: string };
+          if (cancelled) return;
+          setMediaStatus((prev) => ({
+            ...prev,
+            iceState: 'failed',
+            transport: resp.status === 503 ? 'unavailable' : 'livekit',
+            hasTurn: resp.status !== 503,
+            connectionError:
+              errBody.error ||
+              (resp.status === 503
+                ? 'LiveKit server keys are not configured yet.'
+                : 'Unable to authorize live media session.'),
+          }));
+          return;
         }
-      } catch {
-        // Ignore stale or superseded WebRTC negotiation messages
+
+        const data = (await resp.json()) as { token: string; url: string };
+        if (cancelled) return;
+
+        await room.connect(data.url, data.token, { autoSubscribe: true });
+        if (cancelled) {
+          await room.disconnect().catch(() => undefined);
+          return;
+        }
+        roomConnectedRef.current = true;
+        setMediaStatus((prev) => ({
+          ...prev,
+          iceState: 'connected',
+          transport: 'livekit',
+          hasTurn: true,
+          connectionError: null,
+          audioPlaybackBlocked: !room.canPlaybackAudio,
+        }));
+        await syncLocalPublicationsToRoom();
+        syncRemoteSnapshot();
+      } catch (err) {
+        if (cancelled) return;
+        setMediaStatus((prev) => ({
+          ...prev,
+          iceState: 'failed',
+          connectionError:
+            err instanceof Error && err.message
+              ? err.message
+              : 'LiveKit connection failed — check network or LiveKit Secrets.',
+        }));
       }
-    };
-
-    void joinRoomPresence(classId, {
-      name: myName,
-      role: myRole,
-      mic: isObserver ? false : micOnRef.current,
-      cam: isObserver ? false : camOnRef.current,
-      audioOnly: audioOnlyRef.current,
-      hand: handRaisedRef.current,
-    });
-
-    const unsubParticipants = subscribeRoomParticipants(classId, (list) => {
-      if (cancelled) return;
-      setRoomParticipants(list);
-
-      const meRow = list.find((p) => p.uid === myUid);
-      if (meRow && !isObserver) {
-        if (lastCloudMicRef.current === true && meRow.mic === false && micOnRef.current === true) {
-          onForcedMuteRef.current?.();
-        }
-        lastCloudMicRef.current = meRow.mic;
-      }
-
-      const activeRemoteUids = new Set(list.filter((p) => p.uid !== myUid).map((p) => p.uid));
-
-      // Remove stale peers that left the room
-      Array.from(peersRef.current.keys()).forEach((uid) => {
-        if (!activeRemoteUids.has(uid)) {
-          removePeer(uid);
-        }
-      });
-
-      // Connect to active remote peers (lower UID offers immediately; higher UID falls back after 2.8s if rejoin occurred)
-      activeRemoteUids.forEach((remoteUid) => {
-        const isPrimaryOfferer = myUid < remoteUid;
-        const existing = peersRef.current.get(remoteUid);
-        const entry = existing || createPeer(remoteUid, isPrimaryOfferer);
-        if (isPrimaryOfferer && !entry.offerSent && entry.pc.signalingState === 'stable') {
-          void enqueuePeerTask(remoteUid, () => sendOfferToPeer(remoteUid, false));
-        } else if (!isPrimaryOfferer && !entry.offerSent && !entry.fallbackTimer) {
-          entry.fallbackTimer = window.setTimeout(() => {
-            if (cancelled) return;
-            const current = peersRef.current.get(remoteUid);
-            if (current && !current.pc.remoteDescription && !current.offerSent) {
-              void enqueuePeerTask(remoteUid, () => sendOfferToPeer(remoteUid, false));
-            }
-          }, 2800);
-        }
-      });
-    });
-
-    const unsubSignals = subscribeIncomingWebRTCSignals(classId, myUid, (signals) => {
-      signals.forEach((sig) => {
-        const remoteUid = sig.fromUid || '_unknown';
-        void enqueuePeerTask(remoteUid, () => handleSignal(sig));
-      });
-    });
+    })();
 
     return () => {
       cancelled = true;
-      unsubParticipants();
-      unsubSignals();
-      Array.from(peersRef.current.keys()).forEach((uid) => removePeer(uid));
+      roomConnectedRef.current = false;
+      unsubParticipants?.();
+      if (localScreenTrackRef.current) {
+        localScreenTrackRef.current.detach();
+        localScreenTrackRef.current = null;
+      }
+      if (roomRef.current === room) {
+        roomRef.current = null;
+      }
+      remoteMediaCacheRef.current.clear();
+      remoteScreenCacheRef.current.clear();
+      void room.disconnect().catch(() => undefined);
       void leaveRoomPresence(classId);
     };
-  }, [classId, myUid, myName, myRole, enabled, isObserver]);
+  }, [classId, myUid, myName, myRole, enabled, isObserver, syncLocalPublicationsToRoom, syncRemoteSnapshot]);
 
   // Sync own presence toggles (mic, cam, audioOnly, hand) to Firestore
   useEffect(() => {
@@ -649,10 +698,31 @@ export function useWebRTCRoom({
     });
   }, [enabled, myUid, classId, isObserver, micOn, camOn, audioOnly, handRaised]);
 
+  // Keep presence lastSeen fresh & clear on browser tab close
+  useEffect(() => {
+    if (!enabled || !myUid || !classId) return;
+    const heartbeatIv = window.setInterval(() => {
+      void updateRoomParticipantSelf(classId, {});
+    }, 20000);
+    const handleUnload = () => {
+      void leaveRoomPresence(classId);
+    };
+    window.addEventListener('pagehide', handleUnload);
+    window.addEventListener('beforeunload', handleUnload);
+    return () => {
+      window.clearInterval(heartbeatIv);
+      window.removeEventListener('pagehide', handleUnload);
+      window.removeEventListener('beforeunload', handleUnload);
+    };
+  }, [enabled, myUid, classId]);
+
   return {
     roomParticipants,
     localCamStream,
+    localAudioStream,
     remoteStreams,
+    remoteScreenStreams,
     mediaStatus,
+    unlockRoomAudio,
   };
 }

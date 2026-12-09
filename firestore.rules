@@ -349,9 +349,9 @@ service cloud.firestore {
         (!('roomLocked' in data) || data.roomLocked is bool) &&
         (!('allowStudentMics' in data) || data.allowStudentMics is bool) &&
         (!('stageMode' in data) || (data.stageMode is string && data.stageMode.size() <= 40)) &&
-        (!('kitabIdx' in data) || (data.kitabIdx is int && data.kitabIdx >= 0 && data.kitabIdx <= 50)) &&
+        (!('kitabIdx' in data) || (data.kitabIdx is int && data.kitabIdx >= 0 && data.kitabIdx <= 5000)) &&
         (!('activePassage' in data) || (data.activePassage is int && data.activePassage >= 0 && data.activePassage <= 100)) &&
-        (!('slideIdx' in data) || (data.slideIdx is int && data.slideIdx >= 0 && data.slideIdx <= 100)) &&
+        (!('slideIdx' in data) || (data.slideIdx is int && data.slideIdx >= 0 && data.slideIdx <= 5000)) &&
         (!('studentDrawAllowed' in data) || data.studentDrawAllowed is bool) &&
         data.updatedAt is timestamp;
     }
@@ -400,6 +400,21 @@ service cloud.firestore {
         data.pageIndex is int && data.pageIndex >= 0 && data.pageIndex <= 50 &&
         data.dataUrl is string && data.dataUrl.size() <= 600000 &&
         data.bg in ['blank', 'dots', 'lined'] &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSharedMaterial(data) {
+      return data.keys().hasAll(['authorUid', 'channel', 'title', 'kind', 'pageIndex', 'totalPages', 'updatedAt']) &&
+        data.keys().hasOnly(['authorUid', 'channel', 'title', 'kind', 'pageIndex', 'totalPages', 'sizeLabel', 'dataUrl', 'textContent', 'updatedAt']) &&
+        isValidId(data.authorUid) &&
+        data.channel in ['kitab', 'slides', 'file'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.kind in ['image', 'pdf', 'text', 'other'] &&
+        data.pageIndex is int && data.pageIndex >= 0 && data.pageIndex <= 5000 &&
+        data.totalPages is int && data.totalPages >= 1 && data.totalPages <= 5000 &&
+        (!('sizeLabel' in data) || (data.sizeLabel is string && data.sizeLabel.size() <= 40)) &&
+        (!('dataUrl' in data) || (data.dataUrl is string && data.dataUrl.size() <= 650000)) &&
+        (!('textContent' in data) || (data.textContent is string && data.textContent.size() <= 350000)) &&
         data.updatedAt is timestamp;
     }
 
@@ -761,11 +776,14 @@ service cloud.firestore {
         incoming().updatedAt == request.time;
       allow update: if isValidId(classId) && isValidLiveClass(incoming()) && incoming().updatedAt == request.time && (
         isAdmin() ||
-        (isAuthenticatedMember() && existing().teacherUid == request.auth.uid &&
+        (isAuthenticatedMember() &&
+          (existing().teacherUid == request.auth.uid ||
+            (exists(/databases/$(database)/documents/teachers/$(existing().teacherId)) &&
+              get(/databases/$(database)/documents/teachers/$(existing().teacherId)).data.ownerUid == request.auth.uid)) &&
           existing().status != 'Completed' &&
-          incoming().teacherUid == existing().teacherUid &&
+          (incoming().teacherUid == existing().teacherUid || incoming().teacherUid == request.auth.uid) &&
           incoming().courseId == existing().courseId &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'date', 'time', 'sessionCode', 'roomLocked', 'allowStudentMics', 'liveActivity', 'startedAtIso', 'startedMinsAgo', 'endedAtIso', 'bookTitle', 'students', 'stageMode', 'kitabIdx', 'activePassage', 'slideIdx', 'studentDrawAllowed', 'updatedAt'])) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'date', 'time', 'sessionCode', 'roomLocked', 'allowStudentMics', 'liveActivity', 'startedAtIso', 'startedMinsAgo', 'endedAtIso', 'bookTitle', 'students', 'att', 'teacherUid', 'stageMode', 'kitabIdx', 'activePassage', 'slideIdx', 'studentDrawAllowed', 'updatedAt'])) ||
         (isAuthenticatedMember() && existing().status in ['Live', 'Upcoming'] && existing().roomLocked != true &&
           incoming().students.size() >= existing().students.size() &&
           incoming().students.size() <= existing().students.size() + 1 &&
@@ -853,6 +871,41 @@ service cloud.firestore {
           incoming().updatedAt == request.time;
         allow delete: if isValidId(classId) && isValidId(pageId) && isAdmin();
       }
+
+      match /shared_materials/{materialId} {
+        allow get: if isValidId(classId) && isValidId(materialId) && isAuthenticatedMember() &&
+          exists(/databases/$(database)/documents/classes/$(classId));
+        allow list: if isAdmin() || (isAuthenticatedMember() && resource.data.channel in ['kitab', 'slides', 'file']);
+        allow create: if isValidId(classId) && isValidId(materialId) && isAuthenticatedMember() &&
+          exists(/databases/$(database)/documents/classes/$(classId)) &&
+          isValidSharedMaterial(incoming()) &&
+          incoming().authorUid == request.auth.uid &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            get(/databases/$(database)/documents/classes/$(classId)).data.teacherUid == request.auth.uid ||
+            (exists(/databases/$(database)/documents/teachers/$(get(/databases/$(database)/documents/classes/$(classId)).data.teacherId)) &&
+              get(/databases/$(database)/documents/teachers/$(get(/databases/$(database)/documents/classes/$(classId)).data.teacherId)).data.ownerUid == request.auth.uid)
+          );
+        allow update: if isValidId(classId) && isValidId(materialId) && isAuthenticatedMember() &&
+          exists(/databases/$(database)/documents/classes/$(classId)) &&
+          isValidSharedMaterial(incoming()) &&
+          incoming().authorUid == request.auth.uid &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            get(/databases/$(database)/documents/classes/$(classId)).data.teacherUid == request.auth.uid ||
+            (exists(/databases/$(database)/documents/teachers/$(get(/databases/$(database)/documents/classes/$(classId)).data.teacherId)) &&
+              get(/databases/$(database)/documents/teachers/$(get(/databases/$(database)/documents/classes/$(classId)).data.teacherId)).data.ownerUid == request.auth.uid)
+          );
+        allow delete: if isValidId(classId) && isValidId(materialId) && (
+          isAdmin() ||
+          (isAuthenticatedMember() &&
+            exists(/databases/$(database)/documents/classes/$(classId)) && (
+              get(/databases/$(database)/documents/classes/$(classId)).data.teacherUid == request.auth.uid ||
+              (exists(/databases/$(database)/documents/teachers/$(get(/databases/$(database)/documents/classes/$(classId)).data.teacherId)) &&
+                get(/databases/$(database)/documents/teachers/$(get(/databases/$(database)/documents/classes/$(classId)).data.teacherId)).data.ownerUid == request.auth.uid)
+            ))
+        );
+      }
     }
 
     match /portal_messages/{messageId} {
@@ -903,8 +956,11 @@ service cloud.firestore {
       allow create: if isValidId(notifId) && (
         isAdmin() ||
         (isAuthenticatedMember() &&
-          exists(/databases/$(database)/documents/classes/$(incoming().sessionId)) &&
-          get(/databases/$(database)/documents/classes/$(incoming().sessionId)).data.teacherUid == request.auth.uid)
+          exists(/databases/$(database)/documents/classes/$(incoming().sessionId)) && (
+            get(/databases/$(database)/documents/classes/$(incoming().sessionId)).data.teacherUid == request.auth.uid ||
+            (exists(/databases/$(database)/documents/teachers/$(get(/databases/$(database)/documents/classes/$(incoming().sessionId)).data.teacherId)) &&
+              get(/databases/$(database)/documents/teachers/$(get(/databases/$(database)/documents/classes/$(incoming().sessionId)).data.teacherId)).data.ownerUid == request.auth.uid)
+          ))
       ) &&
         exists(/databases/$(database)/documents/classes/$(incoming().sessionId)) &&
         isValidLiveNotification(incoming()) &&
@@ -912,16 +968,22 @@ service cloud.firestore {
       allow update: if isValidId(notifId) && (
         isAdmin() ||
         (isAuthenticatedMember() &&
-          exists(/databases/$(database)/documents/classes/$(incoming().sessionId)) &&
-          get(/databases/$(database)/documents/classes/$(incoming().sessionId)).data.teacherUid == request.auth.uid)
+          exists(/databases/$(database)/documents/classes/$(incoming().sessionId)) && (
+            get(/databases/$(database)/documents/classes/$(incoming().sessionId)).data.teacherUid == request.auth.uid ||
+            (exists(/databases/$(database)/documents/teachers/$(get(/databases/$(database)/documents/classes/$(incoming().sessionId)).data.teacherId)) &&
+              get(/databases/$(database)/documents/teachers/$(get(/databases/$(database)/documents/classes/$(incoming().sessionId)).data.teacherId)).data.ownerUid == request.auth.uid)
+          ))
       ) &&
         isValidLiveNotification(incoming()) &&
         incoming().updatedAt == request.time;
       allow delete: if isValidId(notifId) && (
         isAdmin() ||
         (isAuthenticatedMember() &&
-          exists(/databases/$(database)/documents/classes/$(existing().sessionId)) &&
-          get(/databases/$(database)/documents/classes/$(existing().sessionId)).data.teacherUid == request.auth.uid)
+          exists(/databases/$(database)/documents/classes/$(existing().sessionId)) && (
+            get(/databases/$(database)/documents/classes/$(existing().sessionId)).data.teacherUid == request.auth.uid ||
+            (exists(/databases/$(database)/documents/teachers/$(get(/databases/$(database)/documents/classes/$(existing().sessionId)).data.teacherId)) &&
+              get(/databases/$(database)/documents/teachers/$(get(/databases/$(database)/documents/classes/$(existing().sessionId)).data.teacherId)).data.ownerUid == request.auth.uid)
+          ))
       );
     }
 

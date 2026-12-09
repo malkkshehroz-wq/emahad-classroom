@@ -32,7 +32,8 @@ import { evaluatePasswordStrength, isAdminTierRole } from '../authData';
 import { useApp } from '../context/AppContext';
 import { ACCESS_MODULE_LABELS } from '../data';
 import { resolveAssetUrl } from '../lib/assetUrl';
-import { LiveClass, RoleModuleAccess, Student } from '../types';
+import { auth } from '../lib/firebase';
+import { LiveClass, RoleModuleAccess, Student, Teacher } from '../types';
 import { Badge, Btn, Modal, StatCard, ThemeColorPicker } from './UI';
 
 export const TeacherPortal: React.FC = () => {
@@ -60,12 +61,48 @@ export const TeacherPortal: React.FC = () => {
     identityConfig,
   } = useApp();
 
-  const me = teachers.find((x) => x.id === currentUser?.profileId) || teachers[0];
-  const myAccount = accounts.find((a) => a.profileId === me.id && a.role === 'teacher');
+  const fbUid = auth.currentUser?.uid || null;
   const isAdminViewer = isAdminTierRole(currentUser?.role);
+  const matchedTeacher =
+    teachers.find((x) => x.id === currentUser?.profileId || (fbUid && x.firebaseUid === fbUid)) ||
+    (isAdminViewer ? teachers[0] : null) ||
+    null;
+  const me: Teacher = matchedTeacher || {
+    id: '',
+    name: currentUser?.name || 'Faculty Scholar',
+    email: currentUser?.email || '',
+    phone: '',
+    country: '',
+    city: '',
+    initials: (currentUser?.name || 'FS').slice(0, 2).toUpperCase(),
+    color: 'bg-brand-700',
+    title: 'Academy Lecturer',
+    bio: '',
+    academic: [],
+    islamic: [],
+    exp: 0,
+    specs: [],
+    langs: [],
+    subjects: [],
+    rating: 5,
+    reviews: 0,
+    rate: 0,
+    students: 0,
+    classes: 0,
+    status: 'Approved',
+    verified: true,
+    avail: [],
+    tz: 'UTC',
+    earned: 0,
+    pending: 0,
+  };
+  const myAccount = matchedTeacher
+    ? accounts.find((a) => a.profileId === me.id && a.role === 'teacher')
+    : undefined;
   const effectiveAccess = getEffectiveAccess('teacher', me.id);
   const allowed = (k: keyof RoleModuleAccess) => isAdminViewer || effectiveAccess[k];
   const [duplicateSessionPrompt, setDuplicateSessionPrompt] = useState<{ courseId: string; courseTitle: string; existingSession: LiveClass } | null>(null);
+  const [selectedStartCourseId, setSelectedStartCourseId] = useState<string>('');
 
   const [tab, setTab] = useState('overview');
   const [selectedPeerUid, setSelectedPeerUid] = useState<string>('');
@@ -73,6 +110,19 @@ export const TeacherPortal: React.FC = () => {
   const [sendingMsg, setSendingMsg] = useState(false);
   const [materials, setMaterials] = useState<{ id: string; name: string; size: string; type: string; url: string }[]>([]);
   const materialInputRef = React.useRef<HTMLInputElement | null>(null);
+  const materialUrlsRef = React.useRef<string[]>([]);
+  materialUrlsRef.current = materials.map((m) => m.url).filter((u) => u.startsWith('blob:'));
+  useEffect(() => {
+    return () => {
+      materialUrlsRef.current.forEach((url) => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // ignore
+        }
+      });
+    };
+  }, []);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [gradeDrafts, setGradeDrafts] = useState<Record<string, { score: string; feedback: string }>>({});
   const [profileForm, setProfileForm] = useState({ name: me.name, tz: me.tz, city: me.city, country: me.country, bio: me.bio });
@@ -157,6 +207,25 @@ export const TeacherPortal: React.FC = () => {
     }
   };
 
+  const selectedStartCourse = myCourses.find((c) => c.id === selectedStartCourseId) || myCourses[0] || null;
+  const activeLiveForSelectedStart = selectedStartCourse
+    ? classes.find((cl) => cl.courseId === selectedStartCourse.id && cl.status === 'Live')
+    : undefined;
+
+  if (!matchedTeacher) {
+    return (
+      <div className="min-h-[calc(100vh-64px)] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white dark:bg-[#33312E] border border-[#C3C6BF] dark:border-[#4D4A45] rounded-2xl p-6 text-center space-y-3">
+          <GraduationCap className="w-8 h-8 text-brand-600 mx-auto" />
+          <h2 className="text-lg font-bold">Teacher Profile Pending Assignment</h2>
+          <p className="text-xs text-[#66625C] dark:text-[#C3C6BF]">
+            Your instructor profile is being synced or has not been assigned by the Academy Admin yet.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-[calc(100vh-64px)]">
       <aside className="w-60 bg-brand-shell text-[#ECE6D9] hidden md:flex flex-col p-3 space-y-1 shrink-0 border-e border-white/10">
@@ -232,15 +301,44 @@ export const TeacherPortal: React.FC = () => {
                 </p>
               </div>
               {allowed('classroom') ? (
-                myCourses[0] ? (
-                  <Btn
-                    variant="primary"
-                    size="lg"
-                    onClick={() => handleStartLiveForCourse(myCourses[0].id, myCourses[0].title)}
-                  >
-                    <Radio className="w-4 h-4" strokeWidth={1.75} />
-                    <span>START LIVE CLASS</span>
-                  </Btn>
+                selectedStartCourse ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {myCourses.length > 1 && (
+                      <select
+                        aria-label="Select course to start live class"
+                        value={selectedStartCourse.id}
+                        onChange={(e) => setSelectedStartCourseId(e.target.value)}
+                        className="px-3 py-2 rounded-xl border border-[#C3C6BF] dark:border-[#4D4A45] bg-[#F7F4ED] dark:bg-[#2B2926] text-xs font-semibold outline-none max-w-[220px]"
+                      >
+                        {myCourses.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.title}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {activeLiveForSelectedStart ? (
+                      <>
+                        <Btn variant="primary" size="lg" onClick={() => openTeacherRoom(activeLiveForSelectedStart.id)}>
+                          <Radio className="w-4 h-4" strokeWidth={1.75} />
+                          <span>ENTER LIVE CLASS</span>
+                        </Btn>
+                        <Btn variant="danger" size="sm" onClick={() => endLiveClassSession(activeLiveForSelectedStart.id)}>
+                          <Square className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          <span>END</span>
+                        </Btn>
+                      </>
+                    ) : (
+                      <Btn
+                        variant="primary"
+                        size="lg"
+                        onClick={() => handleStartLiveForCourse(selectedStartCourse.id, selectedStartCourse.title)}
+                      >
+                        <Radio className="w-4 h-4" strokeWidth={1.75} />
+                        <span>START LIVE CLASS</span>
+                      </Btn>
+                    )}
+                  </div>
                 ) : (
                   <Btn variant="primary" size="lg" onClick={() => setTab('courses')}>
                     <span>View My Courses</span>
@@ -804,46 +902,81 @@ export const TeacherPortal: React.FC = () => {
                 <h2 className="text-xl font-extrabold">My Internal Classrooms & Schedule ({myClasses.length})</h2>
                 <p className="text-xs text-stone-500">Start or manage live internal classrooms. Lectures are strictly live and never recorded.</p>
               </div>
-              {myCourses[0] && (
-                <Btn size="sm" variant="gold" onClick={() => handleStartLiveForCourse(myCourses[0].id, myCourses[0].title)}>
-                  <Radio className="w-3.5 h-3.5" />
-                  START LIVE CLASS
-                </Btn>
+              {selectedStartCourse && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {myCourses.length > 1 && (
+                    <select
+                      aria-label="Course for new class"
+                      value={selectedStartCourse.id}
+                      onChange={(e) => setSelectedStartCourseId(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-semibold outline-none max-w-[200px]"
+                    >
+                      {myCourses.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.title}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <Btn
+                    size="sm"
+                    variant="gold"
+                    onClick={() => handleStartLiveForCourse(selectedStartCourse.id, selectedStartCourse.title)}
+                  >
+                    <Radio className="w-3.5 h-3.5" />
+                    START LIVE CLASS
+                  </Btn>
+                </div>
               )}
             </div>
             <div className="space-y-2">
-              {myClasses.map((cl) => (
-                <div
-                  key={cl.id}
-                  className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-800 flex flex-wrap justify-between items-center gap-2 text-xs"
-                >
-                  <div>
-                    <div className="font-bold text-sm">{cl.title}</div>
-                    <div className="text-stone-500">
-                      {cl.course} {cl.bookTitle ? `· Book: ${cl.bookTitle}` : ''} · {cl.date} {cl.time} · {cl.type}
+              {myClasses.length === 0 ? (
+                <div className="bg-white dark:bg-stone-900 p-6 rounded-2xl border border-stone-200 dark:border-stone-800 text-center space-y-3 text-xs text-stone-500">
+                  <div>No scheduled or completed class sessions yet.</div>
+                  {selectedStartCourse && (
+                    <Btn
+                      size="sm"
+                      variant="primary"
+                      onClick={() => handleStartLiveForCourse(selectedStartCourse.id, selectedStartCourse.title)}
+                    >
+                      <Radio className="w-3.5 h-3.5" />
+                      Start Live Class for {selectedStartCourse.title}
+                    </Btn>
+                  )}
+                </div>
+              ) : (
+                myClasses.map((cl) => (
+                  <div
+                    key={cl.id}
+                    className="bg-white dark:bg-stone-900 p-4 rounded-2xl border border-stone-200 dark:border-stone-800 flex flex-wrap justify-between items-center gap-2 text-xs"
+                  >
+                    <div>
+                      <div className="font-bold text-sm">{cl.title}</div>
+                      <div className="text-stone-500">
+                        {cl.course} {cl.bookTitle ? `· Book: ${cl.bookTitle}` : ''} · {cl.date} {cl.time} · {cl.type}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant={cl.status === 'Live' ? 'red' : cl.status === 'Upcoming' ? 'gold' : 'camel'}>{cl.status}</Badge>
+                      {cl.status === 'Live' ? (
+                        <>
+                          <Btn size="sm" onClick={() => openTeacherRoom(cl.id)}>
+                            JOIN ACTIVE CLASS
+                          </Btn>
+                          <Btn size="sm" variant="danger" onClick={() => endLiveClassSession(cl.id)}>
+                            END CLASS
+                          </Btn>
+                        </>
+                      ) : (
+                        <Btn size="sm" variant="gold" onClick={() => handleStartLiveForCourse(cl.courseId, cl.course, cl.bookTitle)}>
+                          <Radio className="w-3.5 h-3.5" />
+                          {cl.status === 'Upcoming' ? 'START LIVE CLASS' : 'START NEW CLASS'}
+                        </Btn>
+                      )}
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={cl.status === 'Live' ? 'red' : cl.status === 'Upcoming' ? 'gold' : 'camel'}>{cl.status}</Badge>
-                    {cl.status === 'Live' ? (
-                      <>
-                        <Btn size="sm" onClick={() => openTeacherRoom(cl.id)}>
-                          JOIN ACTIVE CLASS
-                        </Btn>
-                        <Btn size="sm" variant="danger" onClick={() => endLiveClassSession(cl.id)}>
-                          END CLASS
-                        </Btn>
-                      </>
-                    ) : cl.status === 'Upcoming' ? (
-                      <Btn size="sm" variant="gold" onClick={() => handleStartLiveForCourse(cl.courseId, cl.course, cl.bookTitle)}>
-                        START LIVE CLASS
-                      </Btn>
-                    ) : (
-                      <Badge variant="neutral">Session Ended</Badge>
-                    )}
-                  </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
         )}
